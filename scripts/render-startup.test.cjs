@@ -23,6 +23,7 @@ test('startup exits on a stalled database and does not log credentials on failur
   let deadline,exitCode;const logs=[];
   const context={process:{env:{RENDER_EXTERNAL_URL:'https://api.example'},exit:code=>{exitCode=code;}},console:{info:v=>logs.push(v),error:v=>logs.push(v)},setTimeout:fn=>{deadline=fn;return 1;},clearTimeout:()=>{},require:name=>{
    if(name.endsWith('load-env'))return {};
+   if(name.endsWith('ai-routing'))return {configured:()=>false};
    if(name.endsWith('product-server'))return {start:({onStartup})=>{onStartup('database_connect_and_migrate');return failure?Promise.reject(failure):new Promise(()=>{});}};
    throw Error('Unexpected module');
   }};

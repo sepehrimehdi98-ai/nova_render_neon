@@ -1,6 +1,7 @@
 "use strict";
 const {createHash}=require('node:crypto');
 const hash=s=>createHash('sha256').update(s).digest('hex');
+const {queryTerms,lexicalScore}=require('./retrieval-terms');
 function extract(document){
  if(!document||!['text/plain','text/markdown'].includes(document.mime)||typeof document.text!=='string')throw Error('DOCUMENT_FORMAT_UNSUPPORTED');
  const text=document.text.normalize('NFKC').replace(/\r\n?/g,'\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').trim();
@@ -24,8 +25,10 @@ async function syncSource(store,source,client){
 }
 async function retrieve(store,{courseId,sources,lesson,question,client}){
  const text=JSON.stringify(lesson),vectors=await client.embed([question,text]);validate(vectors,2);
- const candidates=[{id:'lesson:'+lesson.id+':'+lesson.version,text,score:cosine(vectors[0],vectors[1])}];
- for(const source of sources){for(const row of await syncSource(store,{...source,course_id:courseId},client)){candidates.push({id:'source:'+source.id+':'+row.id,sourceId:source.id,text:row.body,score:cosine(vectors[0],JSON.parse(row.vector_json))});}}
+ const terms=queryTerms(question),rank=text=>lexicalScore(text,terms)/(1+Math.max(1,[...terms.values()].reduce((a,b)=>a+b,0)));
+ const hybrid=(body,vector)=>0.65*cosine(vectors[0],vector)+0.35*rank(body);
+ const candidates=[{id:'lesson:'+lesson.id+':'+lesson.version,title:lesson.title,text,score:hybrid(text,vectors[1])}];
+ for(const source of sources){for(const row of await syncSource(store,{...source,course_id:courseId},client)){candidates.push({id:'source:'+source.id+':'+row.id,sourceId:source.id,title:source.title,text:row.body,score:hybrid(row.body,JSON.parse(row.vector_json))});}}
  // Keep the lesson as grounding even when documents rank higher.
  return [candidates[0],...candidates.slice(1).filter(c=>c.score>0).sort((a,b)=>b.score-a.score).slice(0,5)];
 }

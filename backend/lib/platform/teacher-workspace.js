@@ -23,8 +23,8 @@ async function parseDocument(file){
  return {...f,pages};
 }
 function extractAnswer(doc,question){
- const pages=JSON.parse(doc.pages_json);const terms=(question.toLowerCase().match(/[\p{L}\p{N}_]{3,}/gu)||[]);const summary=/خلاصه|نکات|summary|summari/i.test(question);const count=/کوتاه|short/i.test(question)?2:4;
- let parts=pages.flatMap(p=>p.text.split(/\n\s*\n|(?<=[.!؟])\s+/).filter(s=>s.trim().length>15).map((text,index)=>({page:p.page,index,text:text.trim(),score:terms.filter(t=>text.toLowerCase().includes(t)).length})));
+ const pages=JSON.parse(doc.pages_json);const {queryTerms,lexicalScore}=require('./retrieval-terms'),terms=queryTerms(question);const summary=/خلاصه|نکات|summary|summari/i.test(question);const count=/کوتاه|short/i.test(question)?2:4;
+ let parts=pages.flatMap(p=>p.text.split(/\n\s*\n|(?<=[.!؟])\s+/).filter(s=>s.trim().length>15).map((text,index)=>({page:p.page,index,text:text.trim(),score:lexicalScore(text,terms)})));
  if(!summary)parts=parts.filter(p=>p.score>0).sort((a,b)=>b.score-a.score||a.page-b.page||a.index-b.index);
  const selected=parts.slice(0,count);return {answer:selected.length?(summary?'گزیدهٔ نکات سند شما':'بخش‌های مرتبط با پرسش شما')+'\n\n'+selected.map(p=>'• '+p.text.slice(0,650)).join('\n\n'):'بخشی مرتبط با این پرسش در متن سند پیدا نشد. پرسش را با واژه‌های موجود در فایل دقیق‌تر کنید.',sources:selected.map(p=>({documentId:doc.id,title:doc.name,page:p.page,unit:doc.mime==='application/pdf'?'صفحه':'بخش',excerpt:p.text.slice(0,650)})),mode:'local',verification:'extractive-not-generative'};
 }
