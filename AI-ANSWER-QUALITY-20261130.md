@@ -69,3 +69,18 @@ The concept vocabulary does not cover arbitrary paraphrases, all Persian morphol
 Commit `51aa3f2` became live on all four services. Real API requests confirmed the original citation regression was fixed and a student label remained available after four intervening greeting jobs. Greetings still made zero provider calls. Unknown document facts were acknowledged as missing, and AI summary proposals did not change draft revisions or published versions.
 
 Human review found an imprecise Persian explanation, an unrelated Vietnamese phrase in a document answer, and a citation preview showing introductory filler instead of the answer-bearing passage. The follow-up strengthens the assignment/comparison guidance, rejects unrequested accented translation fragments, and selects relevant citation previews. The fixed corpus and local HTTP regression now cover the latter two failures. This is why language-script presence and a successful job status are not sufficient quality checks. Final live follow-up results are recorded separately below when verified.
+
+## Verified final live follow-up
+
+Application commit `1cce92cedbe862f50299649a65cebf2438980825` is live on the API, student, teacher and admin services. All four health endpoints returned HTTP 200; the API reported PostgreSQL and AI readiness. Authentication succeeded for each supplied role.
+
+Real provider requests were submitted and polled to completion. Final checks passed for:
+
+- Student explanation of reassignment and the exact original citation-regression wording, returning the newly supplied practice label.
+- Persian assignment/equality explanation after the terminology refinement.
+- A Persian paraphrase over an English passage near the end of a long uploaded document. The response had source metadata, a supporting excerpt containing the actual loop passage, readable references and no accented foreign-language debris.
+- An unspecified classroom number correctly acknowledged as missing from the document.
+
+The earlier deployed evaluation also verified recall after four intervening zero-provider greeting jobs, a review-only summary proposal, unchanged draft/published versions, and student denial from teacher tools. The follow-up did not change those mechanisms. The final model answers were reviewed as samples, not treated as proof of general accuracy.
+
+The synthetic test course was archived again and all three testing sessions logged out. Temporary local credential and cookie files were removed. The separate release report retains actual responses, checks, timing and initial failures for review. This documentation-only verification commit skips Render deployment; the running application remains the verified code commit above.
