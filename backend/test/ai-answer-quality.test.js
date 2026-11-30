@@ -64,6 +64,13 @@ test('history selects older relevant original turns plus recent turns within a f
  assert.equal(answerGuidance('I am an advanced programmer',selected).learnerLevel,'advanced');
 });
 
+test('Persian validation rejects observed accented translation debris while preserving requested names and code',()=>{
+ const {validateReplyLanguage}=require('../lib/platform/reply-language');
+ assert.throws(()=>validateReplyLanguage({answer:'تکرار یعنی پردازش tuần tự عناصر.'},{question:'تکرار چیست؟ فارسی جواب بده.'}),/INVALID_AI_RESPONSE/);
+ assert.doesNotThrow(()=>validateReplyLanguage({answer:'نام José را در مثال استفاده می‌کنیم.'},{question:'نام José را در مثال فارسی حفظ کن.'}));
+ assert.doesNotThrow(()=>validateReplyLanguage({answer:'متن رشته را تغییر نده: `print("tuần")`'},{question:'کد را فارسی توضیح بده.'}));
+});
+
 test('hybrid source retrieval rescues a bilingual match without new embedding APIs or index migrations',async()=>{
  const {openStore}=require('../lib/platform/store'),{retrieve}=require('../lib/platform/document-index');
  const store=await openStore({filename:':memory:',url:''}),uid=randomUUID(),cid=randomUUID(),sid=randomUUID(),date=new Date().toISOString();let embeddings=0;
@@ -110,10 +117,11 @@ test('API AI processing recalls older private context, shares it with review and
   const unsupported=(await call('student',root,{lessonId:lid,threadId:tid,question:'According only to the lesson, what does assignment mean?'},202)).id;
   await processAi(store,{client:{embeddingModel:'local-keyword-v1',embed:async texts=>texts.map(()=>[1,0]),json:async()=>({answer:'An uncited claim.',citations:[],basis:'general',needsTeacher:false})}});
   result=JSON.parse((await call('student',root+'?jobId='+unsupported)).jobs[0].result_json);assert.equal(result.verification,'withheld');assert.match(result.answer,/could not verify/);
-  const doc=(await call('teacher','/courses/'+cid+'/documents',{file:{name:'qa.txt',base64:Buffer.from('A Python variable name refers to a value. Assignment binds a name to a value.').toString('base64')}},201)).id;
+  const doc=(await call('teacher','/courses/'+cid+'/documents',{file:{name:'qa.txt',base64:Buffer.from('Historical introductory course background. '.repeat(220)+'A Python variable name refers to a value. Assignment binds a name to a value.').toString('base64')}},201)).id;
   const documentJob=(await call('teacher','/courses/'+cid+'/documents/'+doc+'/chat',{question:'این فایل درباره متغیر چه می‌گوید؟ فقط فارسی پاسخ بده.',mode:'online'},202)).id;
-  let attempts=0;await processAi(store,{client:{json:async()=>({answer:++attempts===1?'متغیر 前に':'بر اساس page:1، نام متغیر به یک مقدار اشاره می‌کند.',citations:['page:1']})}});
+  let attempts=0;await processAi(store,{client:{json:async(_,input)=>{assert.ok(input.evidence[0].text.length<=2200);assert.match(input.evidence[0].text,/variable name refers/);return {answer:++attempts===1?'متغیر 前に':'بر اساس page:1، نام متغیر به یک مقدار اشاره می‌کند.',citations:['page:1']}}}});
   result=JSON.parse((await call('teacher',root+'?jobId='+documentJob)).jobs[0].result_json);
   assert.equal(attempts,2);assert.equal(result.generationAttempts,2);assert.ok(!result.answer.includes('page:1'));assert.match(result.answer,/بخش 1/);assert.equal(result.sources[0].documentId,doc);assert.equal(result.sources[0].page,1);
+  assert.match(result.sources[0].excerpt,/variable name refers/);assert.ok(result.sources[0].excerpt.length<=650);
  }finally{await app.close();for(const [key,value]of Object.entries(previous)){if(value===undefined)delete process.env[key];else process.env[key]=value}}
 });

@@ -16,8 +16,8 @@ This release focuses on AI answers, retrieval and authorized context. It does no
 | Retrieval | Existing vectors are combined with a bounded bilingual lexical score. Persian letter/digit variants and a small, auditable Python concept vocabulary improve matching across English/Persian and common paraphrases. Exact query terms carry more weight than expansions. |
 | Document grounding | Dedicated document Q&A now uses at most three selected page excerpts, each at most 2,200 characters, instead of sending the entire extracted document. Original page numbers and document identity are retained. Broad summaries use beginning/middle/end coverage; specific questions select relevant pages and passages. |
 | Teaching guidance | Prompts respond to explicitly stated level and confusion. They encourage a direct explanation, a useful hint for practice, and at most one optional comprehension check. Exact-format and brief requests take precedence. No grades, mastery or learner attributes are invented. |
-| Persian responses | Consistent technical terminology and literal-code preservation are reinforced. Dedicated document answers now use the existing bounded validation/repair mechanism too. Structured citation IDs are not mistaken for unwanted English prose. |
-| Citation presentation | Valid internal reference IDs in prose are replaced with readable titles and page/section labels. Source metadata, URLs, inline/fenced code and exact unrelated identifiers remain unchanged. |
+| Persian responses | Consistent technical terminology and literal-code preservation are reinforced. Dedicated document answers now use the existing bounded validation/repair mechanism too. Structured citation IDs are not mistaken for unwanted English prose. Observed accented foreign-language fragments in Persian prose are rejected unless explicitly requested; literal code is preserved. |
+| Citation presentation | Valid internal reference IDs in prose are replaced with readable titles and page/section labels. Source metadata, URLs, inline/fenced code and exact unrelated identifiers remain unchanged. Document citation previews select a relevant passage within the evidence instead of always taking its opening text. |
 
 The hybrid score is 65% existing cosine similarity and 35% normalized lexical coverage. The vocabulary is intentionally small; this is not a new semantic embedding model. Source approval, visibility, ownership and revocation checks remain authoritative. Existing source vectors do not need to be rebuilt.
 
@@ -39,9 +39,10 @@ The hybrid score is 65% existing cosine similarity and 35% normalized lexical co
 3. A fixed multilingual/paraphrase retrieval corpus, including Arabic/Persian letter variants and rare identifiers.
 4. Older relevant conversation selection, recent-turn retention, explicit learner level and text-budget limits.
 5. Hybrid retrieval when the existing vectors have no cross-language overlap, followed by source revocation.
-6. The real local HTTP routes and worker with controlled provider replies: older private context reaches generation and review; revoked evidence is excluded; another role cannot retrieve the job; uncited source answers are still withheld; Persian document replies repair once and retain the correct source page.
+6. Rejection of observed Vietnamese translation debris in Persian prose, with preservation of explicitly requested names and literal code.
+7. The real local HTTP routes and worker with controlled provider replies: older private context reaches generation and review; revoked evidence is excluded; another role cannot retrieve the job; uncited source answers are still withheld; Persian document replies repair once and retain the correct source page.
 
-Local verification passed: 76 backend tests, the complete root test command (including note-autosave lifecycle checks), TypeScript and all three production portal builds, and all three Render gateway/startup checks. Controlled-provider checks do not replace live model evaluation.
+Local verification passed: 77 backend tests, the complete root test command (including note-autosave lifecycle checks), TypeScript and all three production portal builds, and all three Render gateway/startup checks. Controlled-provider checks do not replace live model evaluation.
 
 Local release checks:
 
@@ -62,3 +63,9 @@ The authorized `main` push automatically deploys all four existing Render servic
 ## Remaining evaluation work
 
 The concept vocabulary does not cover arbitrary paraphrases, all Persian morphology or all programming topics. Expanded context should be measured on longer conversations and adversarial documents. Teaching quality and Persian fluency require human review across a larger fixed question set; prompt guidance alone cannot certify an improvement on every answer. Browser/mobile UI, load testing, induced provider outages and isolated code-runner execution are outside this release's answer-quality verification.
+
+## First deployed evaluation and follow-up
+
+Commit `51aa3f2` became live on all four services. Real API requests confirmed the original citation regression was fixed and a student label remained available after four intervening greeting jobs. Greetings still made zero provider calls. Unknown document facts were acknowledged as missing, and AI summary proposals did not change draft revisions or published versions.
+
+Human review found an imprecise Persian explanation, an unrelated Vietnamese phrase in a document answer, and a citation preview showing introductory filler instead of the answer-bearing passage. The follow-up strengthens the assignment/comparison guidance, rejects unrequested accented translation fragments, and selects relevant citation previews. The fixed corpus and local HTTP regression now cover the latter two failures. This is why language-script presence and a successful job status are not sufficient quality checks. Final live follow-up results are recorded separately below when verified.
