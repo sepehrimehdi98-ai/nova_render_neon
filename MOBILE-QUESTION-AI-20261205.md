@@ -19,4 +19,20 @@ Backend routing, privacy, web-intent, presentation and workflow tests pass. Fron
 
 The production presentation course contains four lessons, three exams and five learners. Student and teacher APIs returned the expected records; the example completed student exam had six correct, one wrong and one unanswered question (75%, 15/20). Teacher class reports returned five learners with varied completion/activity and scores. These remain explicitly synthetic presentation data.
 
-Live AI file/web response results and final cleanup are recorded after deployment below.
+## Live release verification
+
+Code commit `f332014913cc9eda5bbee2abada2c027ab1aec7a` became live on the API, student, teacher and admin Render services.
+
+- Six real AI requests finished successfully: student file, web and fenced-code responses; teacher file and web responses; and lesson-builder document consultation. Jobs were polled to their final state and their returned content was inspected.
+- Distinct private documents contained 25 minutes for the student and 35 for the teacher. Both assistants answered their own value and returned the matching document/page citation. The lesson builder also read the teacher's 35-minute value and suggested a relevant learning objective without modifying a lesson.
+- Both assistants retrieved a public `docs.python.org` page (`webStatus: retrieved`) and correctly explained that `range(3)` yields 0, 1, 2. This verifies public web retrieval, not unrestricted access to every website.
+- Teacher requests encountered `AI_DAILY_LIMIT` on the preferred model and completed through the configured free backup. HTTP 402 credit exhaustion and cooldown are covered by backend tests; this live sample exercised daily quota failover.
+- The student returned a correct `for i in range(3): print(i)` fenced example without the old disclaimer. Its exact code was independently executed during verification and printed 0, 1, 2 on separate lines. Nova itself truthfully reported `not_executed` internally because its isolated execution runtime is unavailable; this follow-up did not add a runtime.
+- A student request referencing the teacher's private document was rejected with HTTP 403 before generation.
+
+86 backend tests and 18 frontend/support/component tests passed, with all three portal builds and typechecking successful. Mobile behavior was checked through component rendering and keyboard viewport calculations; physical-phone visual testing remains outstanding.
+
+Test-chat cleanup is restricted to identified QA/test conversations in the three authorized presentation accounts; genuine conversations and learner records are retained.
+
+Cleanup completed: four identified test conversations and 32 associated jobs removed; the final admin preview reported zero remaining test-chat candidates.
+
