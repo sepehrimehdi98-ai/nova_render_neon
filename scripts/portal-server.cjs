@@ -1,5 +1,6 @@
 'use strict';
 const http=require('node:http'),https=require('node:https'),fs=require('node:fs'),path=require('node:path');
+function acceptsGzip(header=''){const encodings=String(header).split(',').map(part=>part.trim().split(';').map(s=>s.trim())),match=encodings.find(p=>p[0]==='gzip')||encodings.find(p=>p[0]==='*');return Boolean(match&&!match.slice(1).some(p=>/^q=0(?:\.0*)?$/.test(p)));}
 function startPortal(options={}){
 const role=options.role||process.env.PORTAL_ROLE;if(!['student','teacher','admin'].includes(role))throw Error('PORTAL_ROLE must be student, teacher or admin');
 const root=path.resolve(options.root||process.env.STATIC_DIRECTORY||path.join(__dirname,'../portals',role,'dist'));
@@ -40,7 +41,8 @@ delete headers['x-forwarded-for'];delete headers['x-forwarded-host'];delete head
  const target=path.resolve(root,'.'+pathname);if(target!==root&&!target.startsWith(root+path.sep)){res.writeHead(403);return res.end()}
  const file=fs.existsSync(target)&&fs.statSync(target).isFile()?target:!path.extname(pathname)?path.join(root,'index.html'):null;
  if(!file||!fs.existsSync(file)){res.writeHead(404);return res.end('Not found')}
- res.writeHead(200,{'Content-Type':types[path.extname(file)]||'application/octet-stream','Cache-Control':path.extname(file)==='.html'?'no-cache':'public, max-age=3600','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'strict-origin-when-cross-origin'});if(req.method==='HEAD')return res.end();fs.createReadStream(file).pipe(res);
+ const gzip=/^\/python\//.test(pathname)&&acceptsGzip(req.headers['accept-encoding'])&&fs.existsSync(file+'.gz');
+ res.writeHead(200,{...(gzip?{'Content-Encoding':'gzip'}:{}),...(/^\/python\//.test(pathname)?{'Vary':'Accept-Encoding'}:{}),'Content-Type':types[path.extname(file)]||'application/octet-stream','Cache-Control':path.extname(file)==='.html'?'no-cache':'public, max-age=3600','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'strict-origin-when-cross-origin'});if(req.method==='HEAD')return res.end();fs.createReadStream(gzip?file+'.gz':file).pipe(res);
 });server.listen(options.port??Number(process.env.PORT||3101),process.env.HOST||'127.0.0.1');return server;
 }
 if(require.main===module){const server=startPortal();server.on('listening',()=>console.log('Nova portal listening on '+JSON.stringify(server.address())));}

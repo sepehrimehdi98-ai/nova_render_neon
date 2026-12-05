@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { openStore } = require('./lib/platform/store');
 const { createPlatform } = require('./lib/platform/service');
+function acceptsGzip(header=''){const encodings=String(header).split(',').map(part=>part.trim().split(';').map(s=>s.trim())),match=encodings.find(p=>p[0]==='gzip')||encodings.find(p=>p[0]==='*');return Boolean(match&&!match.slice(1).some(p=>/^q=0(?:\.0*)?$/.test(p)));}
 async function start({ onStartup = () => {}, port = Number(process.env.PORT || 3003), host = process.env.HOST || (process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1'), store: providedStore, origin = process.env.APP_ORIGIN || (process.env.NODE_ENV === 'production' ? '' : 'http://127.0.0.1:3003'), demo = process.env.NOVA_DEMO_MODE === 'true' } = {}) {
     onStartup('configuration_validation');
     const parsed = new URL(origin);
@@ -50,8 +51,10 @@ async function start({ onStartup = () => {}, port = Number(process.env.PORT || 3
         const target=path.resolve(root,'.'+route);if(target!==root&&!target.startsWith(root+path.sep)){res.writeHead(403);return res.end();}
         const entry=path.join(target,'index.html');const file=fs.existsSync(entry)&&fs.statSync(entry).isFile()?entry:fs.existsSync(target)&&fs.statSync(target).isFile()?target:!path.extname(route)?path.join(root,'index.html'):null;
         if(!file||!fs.existsSync(file)){res.writeHead(404);return res.end('Build the frontend first: npm run build');}
+        const gzip=/^\/python\//.test(route)&&acceptsGzip(req.headers['accept-encoding'])&&fs.existsSync(file+'.gz');
+        if(/^\/python\//.test(route))res.setHeader('Vary','Accept-Encoding');if(gzip)res.setHeader('Content-Encoding','gzip');
         res.setHeader('Content-Type',types[path.extname(file)]||'application/octet-stream');res.setHeader('Cache-Control',path.basename(file)==='index.html'?'no-cache':'public, max-age=3600');
-        if(req.method==='HEAD')return res.end();fs.createReadStream(file).pipe(res);
+        if(req.method==='HEAD')return res.end();fs.createReadStream(gzip?file+'.gz':file).pipe(res);
     });
     server.requestTimeout=15000;server.headersTimeout=10000;server.keepAliveTimeout=5000;
     onStartup('http_listen');
