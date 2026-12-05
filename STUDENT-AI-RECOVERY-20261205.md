@@ -18,8 +18,10 @@ A further production round still withheld a code request (`missing_example_contr
 
 The sampled Persian student requests repeatedly needed fallback because the configured primary content model omitted fields or produced mixed-script prose. Student Persian/document drafts and independent tutor reviews now use the stable free Ultra route with the dedicated content credential by default (`OPENROUTER_TUTOR_MODEL` optionally overrides it). Ordinary English student drafting retains the fast chat route; teacher routes and all credentials are unchanged. The Persian validator also rejects observed Devanagari translation debris outside quoted code, with an explicit Hindi-language exception.
 
+Live testing also exposed malformed reviewer verdicts. The independent review now has its own validation-only system role and a short English verdict contract; it must not answer the student question. A malformed verdict gets one bounded repair against the same authorized draft and evidence, without regenerating or releasing the draft. A genuine negative verdict remains negative, provider quota/auth errors propagate, and persistent verdict-protocol failures produce `INVALID_REVIEW` rather than pretending the question itself was unverifiable.
+
 ## Automated checks
 
-81 backend tests passed, including HTTP-level recovery from a missing response field, reviewed code with absent isolation and a visible disclaimer, bounded malformed-JSON fallback, example-contract validation and continued rejection of incorrect output/timeouts. Existing private-file, enrollment, source authorization, citation and grading tests also passed. Two Render startup/health tests passed. No frontend or database schema changes.
+82 backend tests passed, including HTTP-level recovery from a missing response field, reviewed code with absent isolation and a visible disclaimer, bounded malformed-JSON fallback, example-contract validation and continued rejection of incorrect output/timeouts. Existing private-file, enrollment, source authorization, citation and grading tests also passed. Two Render startup/health tests passed. No frontend or database schema changes.
 
 Production verification for the final release is recorded below after deployment; passing mocks alone does not establish live response quality.

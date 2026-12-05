@@ -143,3 +143,13 @@ test('API AI processing recalls older private context, shares it with review and
   assert.match(result.sources[0].excerpt,/variable name refers/);assert.ok(result.sources[0].excerpt.length<=650);
  }finally{await app.close();for(const [key,value]of Object.entries(previous)){if(value===undefined)delete process.env[key];else process.env[key]=value}}
 });
+
+test('malformed review is repaired against the same authorized draft; rejection and quota stay strict',async()=>{
+ const {reviewReply}=require('../lib/platform/review-reply');
+ const input={question:'Explain a variable',draft:{answer:'A name refers to a value.'},evidence:{sources:[{id:'lesson:allowed'}]}};let repairs=0;
+ const result=await reviewReply({json:async()=>({answer:'Accidentally answered the question'}),repairJson:async(instruction,data)=>{repairs++;assert.deepEqual(data.draft,input.draft);assert.deepEqual(data.evidence,input.evidence);assert.match(data.reviewValidationError,/boolean/);return {accepted:true,feedback:'Correct.'}}},'Independently check',input);
+ assert.equal(result.accepted,true);assert.equal(repairs,1);
+ assert.equal((await reviewReply({json:async()=>({accepted:false,feedback:'Incorrect.'})},'Independently check',input)).accepted,false);
+ let calls=0;await assert.rejects(reviewReply({json:async()=>{calls++;return {answer:'wrong schema'}}},'Independently check',input),/INVALID_REVIEW/);assert.equal(calls,2);
+ calls=0;await assert.rejects(reviewReply({json:async()=>{calls++;throw Error('AI_DAILY_LIMIT')},repairJson:async()=>{throw Error('must not repair quota')}},'Independently check',input),/AI_DAILY_LIMIT/);assert.equal(calls,1);
+});

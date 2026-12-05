@@ -59,7 +59,7 @@ test('Persian student drafts and tutor reviews use the stable free route with th
   await client.json('Independently check relevance',{question:'Explain a variable'});
   await client.json('Act as a student tutor',{question:'Explain a variable briefly'});
   for(const r of requests.slice(0,2)){assert.equal(r.model,'nvidia/nemotron-3-ultra-550b-a55b:free');assert.equal(r.key,'Bearer content-test-only')}
-  assert.equal(requests[2].model,env.OPENROUTER_CHAT_MODEL);assert.equal(requests[2].key,'Bearer chat-test-only');
+  assert.match(requests[1].messages[0].content,/strict response-validation service/);assert.match(requests[1].messages[0].content,/Do NOT answer/);assert.equal(JSON.parse(requests[1].messages[1].content).responseLanguage,'English');assert.equal(requests[2].model,env.OPENROUTER_CHAT_MODEL);assert.equal(requests[2].key,'Bearer chat-test-only');
   assert.throws(()=>provider({...env,OPENROUTER_TUTOR_MODEL:'paid-model'}),/FREE_MODEL_REQUIRED/);
  }finally{global.fetch=old}
 });
