@@ -1,3 +1,5 @@
+import {useTransientNotice} from '../../useTransientNotice';
+import {useAutosizeTextarea} from '../../useAutosizeTextarea';
 import AiGuide from '../../AiGuide';
 import ChatHistoryList,{type ChatThread} from '../../ChatHistoryList';
 import {useChatViewport} from '../../useChatViewport';
@@ -22,6 +24,7 @@ type Message = {
   lesson?: boolean
   error?: boolean
   context?: string
+  retry?: boolean
 }
 
 const starters = [
@@ -36,7 +39,7 @@ export default function AssistantPage() {
   const [input, setInput] = useState('')
   const [purpose,setPurpose]=useState('auto')
   const [webAvailable,setWebAvailable]=useState(false);
-  const [webSearch,setWebSearch]=useState(false),[threads,setThreads]=useState<ChatThread[]>([]),[threadId,setThreadId]=useState(''),[threadRefresh,setThreadRefresh]=useState(0),[userId,setUserId]=useState('');const posting=useRef(false),chatContext=useRef({courseId:'',threadId:''});
+  const [webSearch,setWebSearch]=useState(false),[threads,setThreads]=useState<ChatThread[]>([]),[threadId,setThreadId]=useState(''),[threadRefresh,setThreadRefresh]=useState(0),[userId,setUserId]=useState('');const sentJobs=useRef(new Set<string>()),readError=useRef(''),optionsRef=useRef<HTMLDetailsElement>(null);const posting=useRef(false),chatContext=useRef({courseId:'',threadId:''});
   const [documents,setDocuments]=useState<Row[]>([]),[uploading,setUploading]=useState(false),[uploadError,setUploadError]=useState('');const fileInput=useRef<HTMLInputElement>(null);
 
   const [messages, setMessages] = useState<Message[]>([])
@@ -44,12 +47,12 @@ export default function AssistantPage() {
   const [sidebar, setSidebar] = useState(false)
   const [mobile,setMobile]=useState(()=>typeof window!=='undefined'&&window.matchMedia('(max-width:1023px)').matches)
   useEffect(()=>{const media=window.matchMedia('(max-width:1023px)');const change=()=>setMobile(media.matches);media.addEventListener('change',change);const escape=(e:KeyboardEvent)=>{if(e.key==='Escape')setSidebar(false)};window.addEventListener('keydown',escape);return()=>{media.removeEventListener('change',change);window.removeEventListener('keydown',escape)}},[])
-  const [userName,setUserName]=useState(''),[service,setService]=useState('loading'),[notice,setNotice]=useState('')
+  const [userName,setUserName]=useState(''),[service,setService]=useState('loading'),[notice,setNotice]=useTransientNotice()
   const [courses,setCourses]=useState<Row[]>([]),[courseId,setCourseId]=useState(''),[lessons,setLessons]=useState<Row[]>([]),[lockedLessons,setLockedLessons]=useState<string[]>([]),[lessonId,setLessonId]=useState(''),[contextLoading,setContextLoading]=useState(true),[contextError,setContextError]=useState(''),[contextAttempt,setContextAttempt]=useState(0)
   useEffect(()=>{const c=new AbortController();api('/courses',undefined,c.signal).then(r=>{setCourses(r.courses);setCourseId(previous=>r.courses.some((x:Row)=>x.id===previous)?previous:r.courses[0]?.id||'');if(!r.courses.length)setContextLoading(false)}).catch(e=>{if(!c.signal.aborted){setContextError(e.message);setContextLoading(false)}});return()=>c.abort()},[contextAttempt])
   useEffect(()=>{setLessons([]);setLockedLessons([]);setLessonId('');if(!courseId)return;const c=new AbortController();setContextLoading(true);setContextError('');Promise.all([api('/courses/'+courseId,undefined,c.signal),api('/courses/'+courseId+'/structure',undefined,c.signal)]).then(([r,structure])=>{if(!c.signal.aborted){setLessons(r.lessons);setLockedLessons(structure.locked||[]);setLessonId(previous=>r.lessons.some((l:Row)=>l.id===previous&&!structure.locked?.includes(l.id))?previous:r.lessons.find((l:Row)=>!structure.locked?.includes(l.id))?.id||'');setContextLoading(false)}}).catch(e=>{if(!c.signal.aborted){setContextError(e.message);setContextLoading(false)}});return()=>c.abort()},[courseId,contextAttempt])
   useEffect(()=>{setDocuments([]);setUploadError('')},[courseId]);
-  const inputRef=useRef<HTMLTextAreaElement>(null)
+  const inputRef=useAutosizeTextarea(input)
   useEffect(()=>{const c=new AbortController();api('/me',undefined,c.signal).then(r=>{setUserName(r.user.name);setUserId(r.user.id)}).catch(()=>{});api('/capabilities',undefined,c.signal).then(r=>{setService(r.ai?'online':'local');setWebAvailable(Boolean(r.webSearch))}).catch(()=>{if(!c.signal.aborted)setService('unknown')});return()=>c.abort()},[])
   const endRef = useRef<HTMLDivElement>(null)
 
@@ -60,20 +63,20 @@ export default function AssistantPage() {
   chatContext.current={courseId,threadId};
   function refreshThreads(cid=courseId){return api('/courses/'+cid+'/student-chats').then(r=>{if(chatContext.current.courseId===cid)setThreads(r.threads)})}
   useEffect(()=>{setMessages([]);setThreads([]);setThreadId('');if(!courseId||!userId)return;let live=true;api('/courses/'+courseId+'/student-chats').then(r=>{if(live){setThreads(r.threads);setThreadId('');setDocuments([]);setInput('');setNotice('');}}).catch(e=>{if(live)setNotice(e.message)});return()=>{live=false}},[courseId,userId]);
-  useEffect(()=>{if(!courseId||!threadId)return;try{sessionStorage.setItem('nova-student-thread:'+userId+':'+courseId,threadId)}catch{}let live=true,initial=true,timer:ReturnType<typeof setTimeout>;async function read(){try{const r=await api('/courses/'+courseId+'/student-chats/'+threadId);if(!live)return;if(initial){const last=r.turns.at(-1);setDocuments((last?.context.documents||[]).map((d:Row)=>({...d,courseId})));if(last&&last.status!=='blocked')setLessonId(last.context.lessonId);initial=false}const next:Message[]=[];for(const [turnIndex,turn] of r.turns.entries()){const failed=turn.status==='blocked'||turn.result?.verification==='withheld';if(failed&&r.turns.slice(turnIndex+1).some((later:Row)=>later.question===turn.question&&later.status==='completed'&&later.result?.verification!=='withheld'))continue;next.push({role:'user',text:turn.question,context:[turn.context.lessonTitle,...(turn.context.documents||[]).map((d:Row)=>d.name)].filter(Boolean).join(' · ')});if(turn.status==='completed'&&turn.result.verification!=='withheld')next.push({role:'bot',text:formatConsultResult(turn.result,turn.question)});else if(['blocked','completed'].includes(turn.status))next.push({role:'bot',text:'پاسخ این پیام در زمان ارسال آماده نشد؛ می‌توانید آن را دوباره بفرستید.',error:true})}setMessages(next);const pending=r.turns.find((t:Row)=>t.status==='queued'||t.status==='running');setTyping(Boolean(pending)||posting.current);if(pending)timer=setTimeout(()=>poll(pending.jobId),900)}catch(e){if(live){setNotice((e as Error).message);setTyping(false)}}}async function poll(jobId:string){if(!live)return;try{const r=await api('/courses/'+courseId+'/ai/jobs?jobId='+jobId);if(!live)return;const j=r.jobs[0];if(j&&['queued','running'].includes(j.status))timer=setTimeout(()=>poll(jobId),1200);else await read()}catch(e){if(live){setNotice((e as Error).message);timer=setTimeout(()=>poll(jobId),3000)}}}void read();return()=>{live=false;clearTimeout(timer)}},[courseId,threadId,threadRefresh]);
+  useEffect(()=>{if(!courseId||!threadId)return;try{sessionStorage.setItem('nova-student-thread:'+userId+':'+courseId,threadId)}catch{}let live=true,initial=true,timer:ReturnType<typeof setTimeout>;async function read(){try{const r=await api('/courses/'+courseId+'/student-chats/'+threadId);if(!live)return;readError.current='';if(initial){const last=r.turns.at(-1);setDocuments((last?.context.documents||[]).map((d:Row)=>({...d,courseId})));if(last&&last.status!=='blocked')setLessonId(last.context.lessonId);initial=false}const next:Message[]=[];for(const [turnIndex,turn] of r.turns.entries()){const failed=turn.status==='blocked'||turn.result?.verification==='withheld';if(failed&&r.turns.slice(turnIndex+1).some((later:Row)=>later.question===turn.question&&later.status==='completed'&&later.result?.verification!=='withheld'))continue;next.push({role:'user',text:turn.question,retry:failed,context:[turn.context.lessonTitle,...(turn.context.documents||[]).map((d:Row)=>d.name)].filter(Boolean).join(' · ')});if(turn.status==='completed'&&turn.result.verification!=='withheld'){sentJobs.current.delete(turn.jobId);next.push({role:'bot',text:formatConsultResult(turn.result,turn.question)})}else if(failed&&sentJobs.current.delete(turn.jobId))setNotice(turn.status==='blocked'?aiFailureMessage(turn.result):'پاسخ این پیام آماده نشد؛ می‌توانید پیام را ویرایش و دوباره ارسال کنید.')}setMessages(next);const pending=r.turns.find((t:Row)=>t.status==='queued'||t.status==='running');setTyping(Boolean(pending)||posting.current);if(pending)timer=setTimeout(()=>poll(pending.jobId),900)}catch(e){if(live){const message=(e as Error).message;if(readError.current!==message){readError.current=message;setNotice(message)}setTyping(false)}}}async function poll(jobId:string){if(!live)return;try{const r=await api('/courses/'+courseId+'/ai/jobs?jobId='+jobId);if(!live)return;readError.current='';const j=r.jobs[0];if(j&&['queued','running'].includes(j.status))timer=setTimeout(()=>poll(jobId),1200);else await read()}catch(e){if(live){const message=(e as Error).message;if(readError.current!==message){readError.current=message;setNotice(message)}timer=setTimeout(()=>poll(jobId),3000)}}}void read();return()=>{live=false;clearTimeout(timer)}},[courseId,threadId,threadRefresh]);
   async function newChat(){if(typing||!courseId)return;setTyping(true);try{const t=await api('/courses/'+courseId+'/student-chats',{});setMessages([]);setThreadId(t.id);setInput('');setSidebar(false);setNotice('');await refreshThreads();inputRef.current?.focus()}catch(e){setNotice((e as Error).message)}finally{setTyping(false)}}
 
   async function attach(file:File){if(!courseId)return;setUploadError('');if(file.size>1500000||!file.size){setUploadError('فایل باید بین ۱ بایت و ۱٫۵ مگابایت باشد.');return}if(!/\.(pdf|docx|txt|md)$/i.test(file.name)){setUploadError('فقط PDF متنی، DOCX، TXT و Markdown پذیرفته می‌شود.');return}if(documents.length>=6){setUploadError('حداکثر شش فایل برای هر پیام انتخاب کنید.');return}setUploading(true);const captured=courseId;try{const base64=await new Promise<string>((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=()=>reject(Error('خواندن فایل ممکن نشد.'));r.readAsDataURL(file)});const doc=await api('/courses/'+captured+'/documents',{file:{name:file.name,base64}});setDocuments(d=>[...d,{...doc,courseId:captured}])}catch(e){setUploadError((e as Error).message)}finally{setUploading(false)}}
   async function send(text = input) {
     if(!text.trim()||typing||posting.current||uploading||contextLoading||!lessonId||!courseId)return;
-    posting.current=true;setTyping(true);setNotice('');const documentIds=documents.filter(d=>d.courseId===courseId).map(d=>d.id);
+    posting.current=true;if(optionsRef.current)optionsRef.current.open=false;readError.current='';setTyping(true);setNotice('');const documentIds=documents.filter(d=>d.courseId===courseId).map(d=>d.id);
     try{let tid=threadId;if(!tid){const t=await api('/courses/'+courseId+'/student-chats',{title:'گفت‌وگوی جدید'});tid=t.id;setThreadId(tid)}const cap=['online','local'].includes(service)?{ai:service==='online'}:await api('/capabilities');setService(cap.ai?'online':'local');if('webSearch' in cap)setWebAvailable(Boolean(cap.webSearch));
-      await api(cap.ai?'/courses/'+courseId+'/ai/jobs':'/courses/'+courseId+'/student-chats/'+tid+'/local',{threadId:tid,lessonId,question:text.trim(),purpose,documentIds,publicTopic:webSearch?text.trim().slice(0,200):''});setInput('');await refreshThreads();setThreadRefresh(n=>n+1);
+      const submitted=await api(cap.ai?'/courses/'+courseId+'/ai/jobs':'/courses/'+courseId+'/student-chats/'+tid+'/local',{threadId:tid,lessonId,question:text.trim(),purpose,documentIds,publicTopic:webSearch?text.trim().slice(0,200):''});if(cap.ai&&submitted.id)sentJobs.current.add(submitted.id);setInput('');await refreshThreads();setThreadRefresh(n=>n+1);
     }catch(e){setNotice(e instanceof Error?e.message:'ارسال انجام نشد؛ متن درخواست حفظ شده است.');setTyping(false)}finally{posting.current=false;setThreadRefresh(n=>n+1)}
   }
 
   return (
-    <div className="student-conversation-layout flex h-dvh overflow-hidden bg-white text-[#233e2e]" style={chatHeight?{height:chatHeight}:undefined} dir="rtl">
+    <div className="student-conversation-layout flex h-dvh overflow-hidden bg-white text-[#233e2e]" style={chatHeight?{height:chatHeight}:undefined} dir="rtl" data-compact={chatHeight!==undefined&&chatHeight<420}>
       {sidebar && (
         <button
           aria-label="بستن منو"
@@ -212,7 +215,7 @@ export default function AssistantPage() {
                       {message.role === 'bot' ? 'دستیار نووا' : 'شما'}
                     </b>
                     {message.context&&<small className="student-ai-message-context">{message.context}</small>}
-                    <AiMessage text={message.text}/>
+                    <AiMessage text={message.text}/>{message.retry&&<button type="button" className="chat-retry-message" onClick={()=>{setInput(message.text);setNotice('');inputRef.current?.focus()}}>ویرایش و ارسال دوباره</button>}
                     {message.role==='bot'&&<div className="student-ai-response-actions"><button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(message.text);setNotice('پاسخ کپی شد.')}catch{setNotice('کپی خودکار ممکن نیست؛ متن پاسخ را انتخاب کنید.')}}}><Copy size={14}/>کپی پاسخ</button>{message.error&&<button type="button" disabled={typing} onClick={()=>{setInput([...messages.slice(0,index)].reverse().find(m=>m.role==='user')?.text||'');inputRef.current?.focus()}}><RotateCcw size={14}/>ویرایش و ارسال دوباره</button>}</div>}
                   </div>
                 </div>
@@ -238,25 +241,25 @@ export default function AssistantPage() {
           <div className="mx-auto max-w-[780px]">
             <div className="student-input-surface rounded-[18px] border border-[#dcdfe4] bg-white p-2">
               <div className="student-ai-files">{documents.filter(d=>d.courseId===courseId).map(d=><span key={d.id}>{d.name}<button type="button" aria-label={'حذف پیوست '+d.name} disabled={typing} onClick={()=>setDocuments(items=>items.filter(x=>x.id!==d.id))}><X size={13}/></button></span>)}</div>{uploadError&&<p role="alert">{uploadError}</p>}<input hidden ref={fileInput} type="file" accept=".pdf,.docx,.txt,.md" onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void attach(file)}}/>
-              <label className="student-web-toggle"><input type="checkbox" checked={webSearch} disabled={typing||service!=='online'||!webAvailable} onChange={e=>setWebSearch(e.target.checked)}/>جست‌وجوی منابع عمومی وب</label><ChatPurpose value={purpose} onChange={setPurpose} text={input} disabled={typing}/>
+
               <textarea
                 ref={inputRef}
                 aria-label="پیام دستیار"
                 maxLength={4000}
                 value={input}
-                onChange={(event) => setInput(event.target.value)}
+                onChange={(event) => {setInput(event.target.value);setNotice('')}}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                     event.preventDefault()
                     send()
                   }
                 }}
-                rows={2}
+                rows={1}
                 placeholder="پیام یا لینک مرجع را اینجا بنویس…"
                 className="max-h-32 w-full resize-none bg-transparent px-3 py-2 text-xs leading-6 outline-none"
               />
               <div className="flex items-center justify-between px-1">
-                <button type="button" className="student-attach" disabled={typing||uploading||contextLoading||!courseId} onClick={()=>fileInput.current?.click()}><Paperclip size={17}/>{uploading?'در حال بارگذاری…':'افزودن فایل'}</button>
+                <button type="button" className="student-attach" disabled={typing||uploading||contextLoading||!courseId} onClick={()=>fileInput.current?.click()}><Paperclip size={17}/>{uploading?'در حال بارگذاری…':'افزودن فایل'}</button><details ref={optionsRef} className="student-composer-tools"><summary>ابزارها</summary><div><label className="student-web-toggle"><input type="checkbox" checked={webSearch} disabled={typing||service!=='online'||!webAvailable} onChange={e=>setWebSearch(e.target.checked)}/>جست‌وجوی منابع عمومی وب</label><ChatPurpose value={purpose} onChange={setPurpose} text={input} disabled={typing}/></div></details>
                 <button
                   aria-label="ارسال پیام دستیار"
                   onClick={() => send()}
@@ -267,7 +270,7 @@ export default function AssistantPage() {
                 </button>
               </div>
             </div>
-            {notice&&<p className="student-ai-action-notice" role="alert">{notice}</p>}
+            {notice&&<div className="student-ai-action-notice chat-transient-notice" role="status"><span>{notice}</span><button type="button" aria-label="بستن اعلان گفتگو" onClick={()=>setNotice('')}>×</button></div>}
             <p className="mt-2 text-center text-[8px] text-[#aaa4ae]">
               دستیار نووا ممکن است اشتباه کند؛ پاسخ‌های مهم را با محتوای درس بررسی کن.
             </p>

@@ -2,7 +2,7 @@
 
 ## Changes
 
-- Student AI daily quota errors now fail over through configured free backup credentials. A credential already exhausted in this request is skipped, shared keys share cooldown, authentication/credit failures remain explicit, and fallback is bounded. If all configured accounts are exhausted, the real quota error is returned; the change does not create unlimited capacity.
+- Student AI daily quota errors now fail over through configured free backup credentials. A credential already exhausted in this request is skipped, shared keys share cooldown, authentication failures remain explicit, and fallback is bounded. Credit exhaustion also switches to a configured independent backup, with a short credential cooldown to avoid repeated empty-account requests. If all configured accounts are exhausted, the real quota error is returned; the change does not create unlimited capacity.
 - The automatic execution-status paragraph was removed from new answers and from rendering historical answers. Internal `code-not-executed` metadata remains accurate; no generated code runs on the API host and no execution claim was added.
 - Opening the student assistant starts with an empty conversation. Existing conversations remain available in history. Historical withheld/error answers are excluded from model context, and recovered repeats do not keep displaying the earlier failure as a second answer.
 - The student model and reviewer receive the same authorized personal record: name, self-entered learning profile, current-course completed lessons, released exam scores and correct/wrong/unanswered counts, and that student's pending plans. Other students' records, hidden results and assessment answer keys are excluded.

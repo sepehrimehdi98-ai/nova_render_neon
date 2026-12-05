@@ -16,10 +16,10 @@ async function cleanup(q,ids,fail){
   const rows=await q.all('SELECT id,input_json,status FROM nova_ai_jobs WHERE user_id=? AND course_id=?',[t.user_id,t.course_id]);const own=rows.filter(j=>JSON.parse(j.input_json).threadId===t.id);
   if(own.some(j=>['queued','running'].includes(j.status)))fail(409,'پردازش آزمایشی هنوز فعال است؛ پس از اتمام پاک‌سازی کنید.');
   if(t.kind==='student'){
-   const n=Number((await q.one('SELECT COUNT(*) AS n FROM nova_student_turns WHERE thread_id=?',[t.id])).n);
+   const removedTurns=await q.all('SELECT created_at FROM nova_student_turns WHERE thread_id=?',[t.id]);
    await q.run('DELETE FROM nova_student_turns WHERE thread_id=?',[t.id]);
-   const key=createHash('sha256').update('student-chat:'+t.user_id).digest('hex');const throttle=await q.one('SELECT failures FROM nova_throttles WHERE key_hash=?',[key]);
-   if(throttle)await q.run('UPDATE nova_throttles SET failures=? WHERE key_hash=?',[Math.max(0,Number(throttle.failures)-n),key]);
+   const key=createHash('sha256').update('student-chat:'+t.user_id).digest('hex');const throttle=await q.one('SELECT failures,window_at FROM nova_throttles WHERE key_hash=?',[key]);
+   if(throttle)await q.run('UPDATE nova_throttles SET failures=? WHERE key_hash=?',[Math.max(0,Number(throttle.failures)-removedTurns.filter(turn=>Date.parse(turn.created_at)>=Number(throttle.window_at)).length),key]);
    await q.run('DELETE FROM nova_student_threads WHERE id=?',[t.id]);
   }else{await q.run('DELETE FROM nova_teacher_messages WHERE thread_id=?',[t.id]);await q.run('DELETE FROM nova_teacher_threads WHERE id=?',[t.id]);}
   for(const j of own){await q.run('DELETE FROM nova_ai_jobs WHERE id=?',[j.id]);jobs++;}threads++;

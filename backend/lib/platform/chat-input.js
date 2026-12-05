@@ -13,4 +13,5 @@ async function resolveChatLinks(question,fetcher=require('./chat-reference').fet
  return {sources,notices};
 }
 function responseLanguage(question){return require('./response-style').responseStyle(question).language}
-module.exports={parseChatInput,resolveChatLinks,purposes,responseLanguage};
+function wantsWebSearch(question){return /(?:search|browse|look up).{0,45}(?:web|internet|online|official|documentation|docs)|(?:web|internet).{0,30}(?:search|look up)|(?:در|از)\s*(?:وب|اینترنت).{0,30}(?:جست|سرچ|پیدا)|(?:جست.?وجو|سرچ).{0,45}(?:وب|اینترنت|مستندات|منابع رسمی)/i.test(String(question||''))}
+module.exports={wantsWebSearch,parseChatInput,resolveChatLinks,purposes,responseLanguage};

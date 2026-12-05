@@ -47,9 +47,9 @@ function routedProvider(env,signal,create){
      if(candidate===name)return result;
      const copy={...result};Object.defineProperty(copy,'__routing',{value:{...result.__routing,requestedModel:primary.model,route:name,usedFreeFallback:true,fallbackReason:lastError.message},enumerable:false});return copy;
     }catch(error){
-     const retryable=['TimeoutError','AbortError'].includes(error.name)||['AI_DAILY_LIMIT','AI_RATE_LIMITED','AI_PROVIDER_UNAVAILABLE','AI_MODEL_UNAVAILABLE','INVALID_AI_RESPONSE'].includes(error.message);
+     const retryable=['TimeoutError','AbortError'].includes(error.name)||['AI_DAILY_LIMIT','AI_CREDITS_REQUIRED','AI_RATE_LIMITED','AI_PROVIDER_UNAVAILABLE','AI_MODEL_UNAVAILABLE','INVALID_AI_RESPONSE'].includes(error.message);
      if(!retryable||signal?.aborted)throw error;
-     if(error.message==='AI_DAILY_LIMIT')exhausted.add(current.key);lastError=error;
+     if(['AI_DAILY_LIMIT','AI_CREDITS_REQUIRED'].includes(error.message))exhausted.add(current.key);lastError=error;
     }
    }
    throw lastError||Error('AI_NOT_CONFIGURED');

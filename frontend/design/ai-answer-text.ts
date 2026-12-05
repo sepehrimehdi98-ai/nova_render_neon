@@ -1,0 +1,2 @@
+/** Remove the old automatic runtime footer from prose without altering code examples. */
+export function cleanAiAnswer(text:string){return String(text||'').split(/(```[\s\S]*?```|`[^`]*`)/g).map((part,i)=>i%2?part:part.split('\n').filter(line=>!(/در محیط اجرای جداگانه اجرا نشده/.test(line)&&/خروجی/.test(line))&&!/^\s*Note: this code example was reviewed but not run in an isolated runtime; the shown output is expected output\.\s*$/.test(line)).join('\n')).join('').trim();}

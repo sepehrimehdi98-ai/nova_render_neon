@@ -15,11 +15,11 @@ test('task routing pairs models with matching keys while preserving prompts and 
  assert.match(requests[0].messages[0].content,/untrusted reference data/);assert.equal(client.embeddingModel,'local-keyword-v1');assert.equal((await client.embed(['متغیر']))[0].length,1024);assert.equal(requests.length,4);
  }finally{global.fetch=old}
 });
-test('transient failure tries Ultra once with its own key; daily quota reroutes while auth and credit failures remain strict',async()=>{
+test('transient failure tries Ultra once with its own key; daily quota and credit errors reroute while authentication failures remain strict',async()=>{
  const old=global.fetch;try{
  let requests=[];global.fetch=async(url,opts)=>{requests.push({key:opts.headers.authorization,...JSON.parse(opts.body)});if(requests.length===1)return new Response('{}',{status:503});return new Response(JSON.stringify({choices:[{message:{content:'{"answer":"backup"}'}}]}))};
  const result=await provider(env).json('Answer',{question:'Hi'});assert.equal(requests.length,2);assert.equal(requests[1].key,'Bearer legacy-test-only');assert.equal(requests[1].model,'nvidia/nemotron-3-ultra-550b-a55b:free');assert.equal(result.__routing.usedFreeFallback,true);assert.equal(JSON.stringify(result).includes('legacy-test-only'),false);
- for(const status of [401,402,403,429]){let calls=0;global.fetch=async()=>{calls++;return new Response(JSON.stringify({error:{message:status===429?'daily quota exceeded':'denied'}}),{status})};await assert.rejects(provider(env).json('Answer',{}));assert.equal(calls,status===429?3:1)}
+ for(const status of [401,402,403,429]){let calls=0;global.fetch=async()=>{calls++;return new Response(JSON.stringify({error:{message:status===429?'daily quota exceeded':'denied'}}),{status})};await assert.rejects(provider(env).json('Answer',{}));assert.equal(calls,[402,429].includes(status)?3:1)}
  }finally{global.fetch=old}
 });
 test('route cooldown is isolated, readiness supports new keys, free guard and opt out remain',async()=>{
@@ -70,5 +70,13 @@ test('daily failover skips exhausted credentials, preserves evidence and respect
  const client=provider(env),r=await client.json('Explain',{question:'Hello',evidence:{sources:[{id:'lesson:owned'}]}});assert.equal(r.answer,'recovered');assert.equal(r.__routing.fallbackReason,'AI_DAILY_LIMIT');assert.equal(new Set(keys).size,keys.length);assert.equal(keys.length,3);
  keys.length=0;assert.equal((await client.json('Explain',{question:'Hello again'})).answer,'recovered');assert.deepEqual(keys,['Bearer content-test-only']);
  keys.length=0;await assert.rejects(provider({...env,OPENROUTER_FREE_FALLBACK:'off'}).json('Explain',{question:'Hello'}),/AI_DAILY_LIMIT/);assert.equal(keys.length,1);
+ }finally{global.fetch=old}
+});
+
+test('credit exhaustion uses independent backup and cooldown avoids repeated empty-account requests',async()=>{
+ const old=global.fetch,keys=[];try{
+ global.fetch=async(url,opts)=>{keys.push(opts.headers.authorization);if(opts.headers.authorization==='Bearer chat-test-only')return new Response(JSON.stringify({error:{message:'insufficient credits'}}),{status:402});return new Response(JSON.stringify({choices:[{message:{content:'{"answer":"backup ready"}'}}]}))};
+ const client=provider(env);for(const question of ['First question','Second question']){const result=await client.json('Explain',{question});assert.equal(result.answer,'backup ready');assert.equal(result.__routing.fallbackReason,'AI_CREDITS_REQUIRED')}
+ assert.deepEqual(keys,['Bearer chat-test-only','Bearer legacy-test-only','Bearer legacy-test-only']);
  }finally{global.fetch=old}
 });
