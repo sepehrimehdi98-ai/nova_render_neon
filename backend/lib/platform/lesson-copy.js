@@ -18,6 +18,7 @@ function cleanLessonProposal(value){
   if(!operation.block)return operation;
   const block={...operation.block};
   for(const field of ['title','description','feedback','explanation'])if(typeof block[field]==='string')block[field]=lessonProse(block[field]);
+  if(block.kind==='summary'&&(!block.title?.trim()||/^(?:lesson summary|summary)$/i.test(block.title.trim())))block.title='خلاصه درس';
   if(block.kind!=='code'&&typeof block.body==='string')block.body=lessonProse(block.body);
 
   return {...operation,block};

@@ -36,3 +36,9 @@ Test-chat cleanup is restricted to identified QA/test conversations in the three
 
 Cleanup completed: four identified test conversations and 32 associated jobs removed; the final admin preview reported zero remaining test-chat candidates.
 
+## Small presentation follow-up
+
+- Student tools now open within the width of the whole composer, with wrapping labels and a full-width answer-purpose selector, so the menu is not anchored beyond the screen edge in RTL mobile layouts.
+- Newly generated generic summary titles are normalized to `خلاصه درس`; descriptive custom titles remain unchanged. The lesson-builder prompt and summary response example use the Persian default too. Existing saved lesson content is not rewritten automatically.
+- Admin presentation tools include a 30-day history refresh. It writes explicitly synthetic activity for only the four synthetic presentation learners, plus four completed weekly assessments and sixteen attempts. Daily samples use stable per-learner/date IDs and 15-second ticks, so repeated refreshes do not duplicate records. Existing presenter exam results are preserved. Reporting is available in both teacher and admin progress views, including 7/30/90-day filters and per-student daily details. Presentation course/version dates are extended to precede the synthetic history.
+- Full automated suite: 104 passing checks; typecheck and all three production portal builds pass. Integration checks verify history access control, recent activity in teacher/admin reports, non-duplication, preservation of existing results, and normalization of the default summary title. Physical-phone visual inspection remains outstanding.

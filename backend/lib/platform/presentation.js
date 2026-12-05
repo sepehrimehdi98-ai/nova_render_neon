@@ -70,6 +70,6 @@ async function prepare(q,u,fail){
 }
 async function presentationRoutes(c){const {q,u,route,req,data,send,res,fail,audit}=c;if(route!=='/admin/presentation')return null;if(u.role!=='admin')fail(403,'فقط مدیر');
  if(req.method==='GET')return send(res,200,{courseId:COURSE,prepared:!!await q.one('SELECT id FROM nova_courses WHERE id=?',[COURSE]),testChats:await candidates(q)});
- if(req.method!=='POST')fail(405,'روش مجاز نیست.');let result;if(data.action==='prepare')result=await prepare(q,u,fail);else if(data.action==='cleanup')result=await cleanup(q,data.threadIds,fail);else fail(400,'عملیات نامعتبر');await audit(q,u,'presentation.'+data.action,COURSE);return send(res,200,result);
+ if(req.method!=='POST')fail(405,'روش مجاز نیست.');let result;if(data.action==='prepare')result=await prepare(q,u,fail);else if(data.action==='history')result=await require('./presentation-history').refreshHistory(q,u,fail);else if(data.action==='cleanup')result=await cleanup(q,data.threadIds,fail);else fail(400,'عملیات نامعتبر');await audit(q,u,'presentation.'+data.action,COURSE);return send(res,200,result);
 }
 module.exports={presentationRoutes,prepare,cleanup,COURSE};

@@ -20,6 +20,15 @@ test('presentation setup, private cleanup and released exam reports work across 
  const createdPlan=await call('student','/planner',{courseId:cid,title:'برنامه آزمون مسیر',details:'مرور کوتاه',kind:'study',priority:'normal',startsAt:new Date(Date.now()+3600000).toISOString(),endsAt:new Date(Date.now()+7200000).toISOString()},201);
  const updated=await call('student','/planner',{id:createdPlan.id,revision:1,courseId:cid,title:'برنامه آزمون مسیر',details:'مرور کوتاه',kind:'study',priority:'normal',status:'done',startsAt:new Date(Date.now()+3600000).toISOString(),endsAt:new Date(Date.now()+7200000).toISOString()});assert.equal(updated.revision,2);
  await call('admin','/courses/'+cid+'/progress?days=30');
+ await call('teacher','/admin/presentation',{action:'history'},403);
+ const history=await call('admin','/admin/presentation',{action:'history'});assert.equal(history.days,30);assert.equal(history.learners,4);assert.equal(history.historicalExams,4);assert.ok(history.activitySamples>5000);
+ const selected=stats.students.find(s=>s.username.startsWith('nova-presentation-'));
+ const detailed=await call('teacher','/courses/'+cid+'/progress?days=30&student='+selected.id);assert.ok(detailed.selected.daily.length>=24);assert.equal(detailed.selected.daily.at(-1).day,new Date().toISOString().slice(0,10));assert.ok(detailed.selected.results.filter(r=>r.score!==null).length>=6);
+ const adminReport=await call('admin','/courses/'+cid+'/progress?days=7&student='+selected.id);assert.ok(adminReport.selected.daily.length>=5);
+ const counts=()=>store.tx(q=>q.one('SELECT (SELECT COUNT(*) FROM nova_activity_events) AS activity,(SELECT COUNT(*) FROM nova_exam_attempts) AS attempts'));
+ const countBefore=await counts();await call('admin','/admin/presentation',{action:'history'});assert.deepEqual(await counts(),countBefore,'refresh does not duplicate activity or attempts');
+ const presenterAfter=await call('student','/exams/'+done.id+'/attempt');assert.deepEqual(presenterAfter.review,report.review,'existing presenter results are preserved');
+
  const lid=course.lessons[0].id,thread=(await call('student','/courses/'+cid+'/student-chats',{title:'QA presentation temporary'},201)).id;
  // Fixture uses demo logins, so whitelist account names explicitly for the cleanup test only.
  await store.tx(q=>q.run("UPDATE nova_users SET username='mehdi-student' WHERE role='student' AND id=(SELECT user_id FROM nova_student_threads WHERE id=?)",[thread]));
