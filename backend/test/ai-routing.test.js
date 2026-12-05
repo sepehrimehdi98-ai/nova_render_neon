@@ -10,7 +10,7 @@ test('task routing pairs models with matching keys while preserving prompts and 
  await client.forTask('tutor',{}).json('Independently check relevance',{draft:{answer:'ok'}});
  await client.forTask('tutor',{documentIds:['doc']}).json('Answer from file',{question:'Summarize',evidence:{sources:[]}});
  assert.deepEqual(requests[0].response_format,{type:'json_object'});assert.equal(requests[0].reasoning.enabled,false);assert.equal(requests[0].model,env.OPENROUTER_CHAT_MODEL);assert.equal(requests[0].key,'Bearer chat-test-only');
- for(const r of requests.slice(1)){assert.equal(r.model,env.OPENROUTER_CONTENT_MODEL);assert.equal(r.key,'Bearer content-test-only')}
+ assert.equal(requests[1].model,env.OPENROUTER_CONTENT_MODEL);for(const r of requests.slice(2))assert.equal(r.model,'nvidia/nemotron-3-ultra-550b-a55b:free');for(const r of requests.slice(1))assert.equal(r.key,'Bearer content-test-only');
  assert.equal(JSON.parse(requests[0].messages[1].content).history[0].answer,'previous');assert.equal(JSON.parse(requests[1].messages[1].content).evidence[0].text,'print(8)');
  assert.match(requests[0].messages[0].content,/untrusted reference data/);assert.equal(client.embeddingModel,'local-keyword-v1');assert.equal((await client.embed(['متغیر']))[0].length,1024);assert.equal(requests.length,4);
  }finally{global.fetch=old}
@@ -47,5 +47,19 @@ test('malformed provider JSON gets one bounded free fallback without changing ev
   assert.equal(requests[0].messages[1].content,requests[1].messages[1].content);
   requests.length=0;global.fetch=async()=>{requests.push(1);return new Response(JSON.stringify({choices:[{message:{content:'not JSON'}}]}))};
   await assert.rejects(provider(env).json('Explain',{}),/INVALID_AI_RESPONSE/);assert.equal(requests.length,2);
+ }finally{global.fetch=old}
+});
+
+test('Persian student drafts and tutor reviews use the stable free route with the content key',async()=>{
+ const old=global.fetch,requests=[];
+ try{
+  global.fetch=async(url,opts)=>{requests.push({key:opts.headers.authorization,...JSON.parse(opts.body)});return new Response(JSON.stringify({choices:[{message:{content:'{"answer":"ok"}'}}]}))};
+  const client=provider(env).forTask('tutor',{});
+  await client.json('Act as a student tutor',{question:'متغیر چیست؟'});
+  await client.json('Independently check relevance',{question:'Explain a variable'});
+  await client.json('Act as a student tutor',{question:'Explain a variable briefly'});
+  for(const r of requests.slice(0,2)){assert.equal(r.model,'nvidia/nemotron-3-ultra-550b-a55b:free');assert.equal(r.key,'Bearer content-test-only')}
+  assert.equal(requests[2].model,env.OPENROUTER_CHAT_MODEL);assert.equal(requests[2].key,'Bearer chat-test-only');
+  assert.throws(()=>provider({...env,OPENROUTER_TUTOR_MODEL:'paid-model'}),/FREE_MODEL_REQUIRED/);
  }finally{global.fetch=old}
 });

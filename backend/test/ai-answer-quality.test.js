@@ -66,6 +66,8 @@ test('history selects older relevant original turns plus recent turns within a f
 
 test('Persian validation rejects observed accented translation debris while preserving requested names and code',()=>{
  const {validateReplyLanguage}=require('../lib/platform/reply-language');
+ assert.throws(()=>validateReplyLanguage({answer:'مقداردهی نام را به مقدار می-बندد.'},{question:'مقداردهی چیست؟'}),/INVALID_AI_RESPONSE/);
+ assert.doesNotThrow(()=>validateReplyLanguage({answer:'`print("ब")` را اجرا کنید.'},{question:'این کد را فارسی توضیح بده.'}));
  assert.throws(()=>validateReplyLanguage({answer:'تکرار یعنی پردازش tuần tự عناصر.'},{question:'تکرار چیست؟ فارسی جواب بده.'}),/INVALID_AI_RESPONSE/);
  assert.doesNotThrow(()=>validateReplyLanguage({answer:'نام José را در مثال استفاده می‌کنیم.'},{question:'نام José را در مثال فارسی حفظ کن.'}));
  assert.doesNotThrow(()=>validateReplyLanguage({answer:'متن رشته را تغییر نده: `print("tuần")`'},{question:'کد را فارسی توضیح بده.'}));
