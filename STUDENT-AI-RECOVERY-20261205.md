@@ -14,8 +14,10 @@ The first recovery deployment added bounded validation repair through the existi
 - Educational Python examples still require a valid expected-input/output contract and independent content review. When isolation is explicitly unconfigured/unavailable, reviewed examples can be shown with a visible **not executed / expected output** notice and `code-not-executed` metadata. This is model review, not execution verification. No code runs on the API host. Automatic assessment grading is unchanged.
 - Known incorrect output, runtime errors, timeouts, malformed examples, unknown runner errors, unsupported source claims and assessment solutions remain rejected. Unavailable isolation cannot override an earlier failed example.
 
+A further production round still withheld a code request (`missing_example_contract`, then `invalid_json`) and a brief follow-up (`needs_teacher_shape`, then `invalid_json`). The next change supplies an explicit tutor output shape, actionable example-contract repair instructions, and larger bounded JSON budgets for Persian/code/repair responses. Malformed JSON logs expose only finish reason and character count to distinguish truncation without retaining response contents. English guidance also separates ordinary `=` assignment from the distinct `:=` assignment expression.
+
 ## Automated checks
 
-79 backend tests passed, including HTTP-level recovery from a missing response field, reviewed code with absent isolation and a visible disclaimer, bounded malformed-JSON fallback, example-contract validation and continued rejection of incorrect output/timeouts. Existing private-file, enrollment, source authorization, citation and grading tests also passed. Two Render startup/health tests passed. No frontend or database schema changes.
+80 backend tests passed, including HTTP-level recovery from a missing response field, reviewed code with absent isolation and a visible disclaimer, bounded malformed-JSON fallback, example-contract validation and continued rejection of incorrect output/timeouts. Existing private-file, enrollment, source authorization, citation and grading tests also passed. Two Render startup/health tests passed. No frontend or database schema changes.
 
 Production verification for the final release is recorded below after deployment; passing mocks alone does not establish live response quality.

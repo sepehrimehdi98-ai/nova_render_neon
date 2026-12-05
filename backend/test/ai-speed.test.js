@@ -20,3 +20,11 @@ test('vague file questions cover the beginning, middle and end while specific qu
  const {documentEvidence}=require('../lib/platform/builder-ai'),document={id:'doc-test',name:'guide.txt',pages_json:JSON.stringify(Array.from({length:9},(_,i)=>({page:i+1,text:i===7?'The mascot is Amber Otter.':'Generic educational material.'})))};
  const broad=documentEvidence([document],'Summarize this file');assert.deepEqual(broad.map(p=>p.page),[1,5,9]);assert.ok(broad.every(p=>p.totalPages===9&&p.coverage==='selected excerpts'));assert.equal(documentEvidence([document],'What is the mascot?')[0].page,8);
 });
+
+test('tutor JSON budgets leave room for Persian, code contracts and bounded repair',()=>{
+ const instruction='Act as a student tutor: give hints and explanations';
+ assert.ok(responseBudget(instruction,{question:'متغیر چیست؟ کوتاه بگو.'})>=1800);
+ assert.ok(responseBudget(instruction,{question:'Show a code example'})>=2400);
+ assert.equal(responseBudget(instruction,{question:'brief',critique:{accepted:false}}),3000);
+ assert.equal(responseBudget('Independently check',{question:'کد'}),500);
+});
