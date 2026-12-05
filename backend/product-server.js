@@ -53,7 +53,7 @@ async function start({ onStartup = () => {}, port = Number(process.env.PORT || 3
         if(!file||!fs.existsSync(file)){res.writeHead(404);return res.end('Build the frontend first: npm run build');}
         const gzip=/^\/python\//.test(route)&&acceptsGzip(req.headers['accept-encoding'])&&fs.existsSync(file+'.gz');
         if(/^\/python\//.test(route))res.setHeader('Vary','Accept-Encoding');if(gzip)res.setHeader('Content-Encoding','gzip');
-        res.setHeader('Content-Type',types[path.extname(file)]||'application/octet-stream');res.setHeader('Cache-Control',path.basename(file)==='index.html'?'no-cache':'public, max-age=3600');
+        res.setHeader('Content-Type',types[path.extname(file)]||'application/octet-stream');res.setHeader('Cache-Control',path.basename(file)==='index.html'?'no-cache':(/^\/python\/\d+\.\d+\.\d+\//.test(route)?'public, max-age=31536000, immutable':'public, max-age=3600'));
         if(req.method==='HEAD')return res.end();fs.createReadStream(gzip?file+'.gz':file).pipe(res);
     });
     server.requestTimeout=15000;server.headersTimeout=10000;server.keepAliveTimeout=5000;
