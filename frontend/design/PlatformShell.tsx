@@ -1,4 +1,4 @@
-import {pythonRuntime} from '../src/live/python-runtime';
+import {fastPythonRuntime} from '../src/live/python-runtime';
 import MobileDrawer from './MobileDrawer';
 import './interface-refinement.css';
 import './mobile-workspaces.css';
@@ -12,7 +12,7 @@ import './mobile-layout.css';
 import './compact-chat.css';
 export default function PlatformShell({role,children}:{role:Role;children:ReactNode}){
  const [avatar,setAvatar]=useState<{preset:number;image:string|null}>({preset:1,image:null}),[name,setName]=useState(''),[current,setCurrent]=useState(location.pathname+location.search),[error,setError]=useState('');useEffect(()=>{const refreshProfile=()=>Promise.all([api('/me'),api('/profile')]).then(([r,p])=>{setName(r.user.name);setAvatar({preset:p.avatar,image:p.avatarImage})}).catch(()=>{});void refreshProfile();window.addEventListener('nova:profile-updated',refreshProfile);const refresh=()=>setCurrent(location.pathname+location.search);window.addEventListener('popstate',refresh);window.addEventListener('nova:navigation',refresh);return()=>{window.removeEventListener('nova:profile-updated',refreshProfile);window.removeEventListener('popstate',refresh);window.removeEventListener('nova:navigation',refresh)}},[]);
- useEffect(()=>{if(role==='admin'||(navigator as Navigator&{connection?:{saveData?:boolean}}).connection?.saveData)return;const timer=setTimeout(()=>pythonRuntime.warm(),500);return()=>clearTimeout(timer)},[role]);
+ useEffect(()=>{if(role==='admin'||(navigator as Navigator&{connection?:{saveData?:boolean}}).connection?.saveData)return;const timer=setTimeout(()=>fastPythonRuntime.warm(),500);return()=>clearTimeout(timer)},[role]);
  const links=role==='teacher'?[['خانه','/'],['دوره‌ها','/?page=lessons'],['آزمون‌ها','/?page=exams'],['پیشرفت','/?page=progress'],['تیکت‌ها','/?page=tickets'],['برنامه‌ریز','/?page=planner'],['دستیار','/?page=assistant']]:role==='student'?[['خانه','/'],['دوره‌ها','/lessons'],['آزمون‌ها','/exams'],['عملکرد من','/progress'],['برنامه‌ریز','/planner'],['دستیار','/assistant']]:[['نظارت','/'],['تیکت‌ها','/?page=tickets'],['دانش‌آموزان','/?page=students'],['سلامت سرویس','/?page=health']];
  const mobileLinks=role==='admin'?[['نمای کلی','/'],['حساب‌ها','/?page=students'],['دوره‌ها','/?page=courses'],['تیکت‌ها','/?page=tickets'],['بازیابی حساب‌ها','/?page=recovery'],['پیشرفت دانش‌آموزان','/?page=progress'],['رسانه‌ها','/?page=media'],['اطلاعات ذخیره‌شده','/?page=records'],['سلامت و رویدادها','/?page=health'],['حساب مدیر','/?page=settings']]:links;
  const mobileHref=(href:string)=>{const target=new URL(href,location.origin),selectedCourse=new URL(current,location.origin).searchParams.get('course');if(selectedCourse&&!target.searchParams.has('course'))target.searchParams.set('course',selectedCourse);return target.pathname+target.search};

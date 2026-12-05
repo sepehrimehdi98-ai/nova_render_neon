@@ -32,3 +32,5 @@ export function createPythonRuntime(factory:()=>PythonWorker,limits={loading:120
  return {warm,run,dispose:()=>{discard();const pending=active?[active,...queue]:[...queue];active=null;queue.length=0;for(const job of pending)job.reject(Object.assign(new Error('اجرا متوقف شد.'),{name:'AbortError'}))}};
 }
 export const pythonRuntime=createPythonRuntime(()=>new Worker('/python-worker.js?v=parallel-5'));
+
+export const fastPythonRuntime=createPythonRuntime(()=>new Worker('/python-fast-worker.js?v=1'));
