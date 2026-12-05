@@ -95,7 +95,7 @@ function validateLesson(input, publishing = false) {
             fail(400, 'گزینه‌های سؤال معتبر نیستند.');
         return { prompt: text(question.prompt, 1000), options: question.options.map(x => text(x, 500)), correct: integer(question.correct, 0, question.options.length - 1),explanation:text(question.explanation||'',2000,0) };
     });
-    if (publishing && (!clean.some(b => b.kind === 'video') || !exercise.prompt || !questions.length))
+    if (publishing && (input.completion?.video!==false&&!clean.some(b => b.kind === 'video') || !exercise.prompt || !questions.length))
         fail(400, 'برای انتشار، ویدیو، تمرین و حداقل یک سؤال کامل لازم است.');
     const references=(input.references||[]);if(!Array.isArray(references)||references.length>8)fail(400,'حداکثر هشت مرجع مجاز است.');for(const link of references){let u;try{u=new URL(link)}catch{fail(400,'لینک مرجع معتبر نیست.')}if(u.protocol!=='https:'||u.username||u.password||link.length>2000)fail(400,'مرجع باید HTTPS باشد.');}
     const meta=input.metadata||{};if(typeof meta!=='object'||Array.isArray(meta))fail(400,'جزئیات درس معتبر نیست.');const metadata={summary:text(meta.summary||'',2000,0),keywords:text(meta.keywords||'',300,0),difficulty:meta.difficulty||'beginner',durationMinutes:integer(meta.durationMinutes??20,1,600)};if(!['beginner','intermediate','advanced'].includes(metadata.difficulty))fail(400,'سطح درس معتبر نیست.');
@@ -281,6 +281,7 @@ async function createPlatform(store, { demo = false, origin = 'http://127.0.0.1:
  const workers=await q.all('SELECT * FROM nova_worker_health');
  return send(res,200,{workers:workers.map(w=>({...w,stale:Date.now()-Date.parse(w.last_seen)>900000})),ai:await q.all('SELECT status,COUNT(*) AS count FROM nova_ai_jobs GROUP BY status'),grading:await q.all('SELECT status,COUNT(*) AS count FROM nova_grading_jobs GROUP BY status')});
  }
+ const presentationResult=await require('./presentation').presentationRoutes({q,u,route,req,data,send,res,fail,audit});if(presentationResult)return presentationResult;
  const adminDataResult=await require('./admin-data').adminDataRoutes({q,u,route,req,url,send,res,fail});if(adminDataResult)return adminDataResult;
  const studentChats=await require('./student-chats').studentChatRoutes({q,u,route,req,data,scope,lessonScope,send,res,fail,id,text});if(studentChats)return studentChats;
  const homeResult=await require('./home').homeRoutes({q,u,route,req,send,res,fail});if(homeResult)return homeResult;
@@ -513,7 +514,7 @@ async function createPlatform(store, { demo = false, origin = 'http://127.0.0.1:
                             if (prev) {
                                 if (prev.user_id !== u.id || prev.lesson_id !== lid || prev.version !== version || prev.answers_json !== encoded)
                                     fail(409, 'شناسه تلاش تکراری است.');
-                                return send(res, 200, { score: prev.score, passed: prev.score >= doc.passScore });
+                                return send(res, 200, { score: prev.score, passed: prev.score >= doc.passScore,review:require('./assessment-review').assessmentReview(doc.quiz,answers,{passScore:doc.passScore}) });
                             }
                             const n = await q.one('SELECT COUNT(*) AS n FROM nova_attempts WHERE user_id=? AND lesson_id=? AND version=?', [u.id, lid, version]);
                             if (Number(n.n) >= 20)
@@ -521,7 +522,7 @@ async function createPlatform(store, { demo = false, origin = 'http://127.0.0.1:
                             const score = Math.round(100 * answers.filter((x, i) => x === doc.quiz[i].correct).length / doc.quiz.length);
                             await q.run('INSERT INTO nova_attempts(id,user_id,lesson_id,version,answers_json,score,created_at) VALUES(?,?,?,?,?,?,?)', [attempt, u.id, lid, version, encoded, score, now()]);
                             for(const block of doc.blocks.filter(b=>b.kind==='mcq'))await q.run('INSERT INTO nova_lesson_block_state VALUES(?,?,?,?,?) ON CONFLICT(user_id,lesson_id,version,block_id) DO NOTHING',[u.id,lid,version,block.id,now()]);
-                            return send(res, 200, { score, passed: score >= doc.passScore,explanations:doc.quiz.map(q=>q.explanation||'') });
+                            return send(res, 200, { score, passed: score >= doc.passScore,explanations:doc.quiz.map(q=>q.explanation||''),review:require('./assessment-review').assessmentReview(doc.quiz,answers,{passScore:doc.passScore}) });
                         }
                         if (action === 'progress') {
                             if (data.videoAcknowledged !== true)

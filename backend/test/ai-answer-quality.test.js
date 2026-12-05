@@ -103,14 +103,14 @@ test('API AI processing recalls older private context, shares it with review and
   // More than the old four-turn window; include deliberately unauthorized historical evidence.
   await store.tx(async q=>{for(let i=0;i<14;i++){
    const jid=randomUUID(),at=new Date(Date.now()-60000+i*1000).toISOString(),question=i===0?'I am a beginner. Remember my practice label Iris-604.':i===12?'Revoked secret marker':'Explain topic '+i;
-   const result={answer:i===12?'REVOKED_SECRET':'Prior explanation',sources:i===12?[{sourceId:'revoked-source'}]:[]};
+   const result={verification:i===11?'withheld':undefined,answer:i===12?'REVOKED_SECRET':i===11?'STALE_VALIDATION_FAILURE':'Prior explanation',sources:i===12?[{sourceId:'revoked-source'}]:[]};
    await q.run('INSERT INTO nova_ai_jobs VALUES(?,?,?,?,?,?,?,?,?,?,?)',[jid,student.id,cid,lid,'tutor',JSON.stringify({question,threadId:tid,lessonId:lid}),'completed',JSON.stringify(result),null,null,at]);
    await q.run('INSERT INTO nova_student_turns VALUES(?,?,?,?,?,?,?,?)',[randomUUID(),tid,jid,question,'','{}','completed',at]);
   }});
   let generation=0,review=0;
   const jid=(await call('student',root,{lessonId:lid,threadId:tid,question:'What exact practice label did I give you earlier? It is not the workshop code from the lesson. Reply only with the label.'},202)).id;
   await processAi(store,{client:{embeddingModel:'local-keyword-v1',embed:async texts=>texts.map(()=>[1,0]),json:async(instruction,input)=>{
-   const history=input.evidence.history;assert.ok(history.some(h=>h.question.includes('Iris-604')));assert.ok(!JSON.stringify(history).includes('REVOKED_SECRET'));
+   const history=input.evidence.history;assert.ok(history.some(h=>h.question.includes('Iris-604')));assert.ok(!JSON.stringify(history).includes('REVOKED_SECRET'));assert.ok(!JSON.stringify(history).includes('STALE_VALIDATION_FAILURE'));assert.equal(input.evidence.learner.name,student.name);assert.equal(input.evidence.learner.courseTitle,'AI quality fixture');
    if(instruction.startsWith('Independently')){review++;assert.match(instruction,/conversation history do not require document citations/);return {accepted:true,feedback:'Exact fact stated in authorized history.'}}
    generation++;assert.equal(input.teachingGuidance.learnerLevel,'beginner');return {answer:'Iris-604',citations:[],basis:'general',needsTeacher:false};
   }}});
@@ -134,7 +134,7 @@ test('API AI processing recalls older private context, shares it with review and
    return {answer:'```python\nprint(2)\n```',examples:[{stdin:'',stdout:'2'}],citations:[],basis:'general',needsTeacher:false};
   }}});
   result=JSON.parse((await call('student',root+'?jobId='+codeJob)).jobs[0].result_json);
-  assert.equal(codeReviews,1);assert.equal(result.verification,'model-reviewed; code-not-executed');assert.match(result.answer,/not run in an isolated runtime/);assert.match(result.answer,/print\(2\)/);
+  assert.equal(codeReviews,1);assert.equal(result.verification,'model-reviewed; code-not-executed');assert.doesNotMatch(result.answer,/not run in an isolated runtime/);assert.match(result.answer,/print\(2\)/);
   const doc=(await call('teacher','/courses/'+cid+'/documents',{file:{name:'qa.txt',base64:Buffer.from('Historical introductory course background. '.repeat(220)+'A Python variable name refers to a value. Assignment binds a name to a value.').toString('base64')}},201)).id;
   const documentJob=(await call('teacher','/courses/'+cid+'/documents/'+doc+'/chat',{question:'این فایل درباره متغیر چه می‌گوید؟ فقط فارسی پاسخ بده.',mode:'online'},202)).id;
   let attempts=0;await processAi(store,{client:{json:async(_,input)=>{assert.ok(input.evidence[0].text.length<=2200);assert.match(input.evidence[0].text,/variable name refers/);return {answer:++attempts===1?'متغیر 前に':'بر اساس page:1، نام متغیر به یک مقدار اشاره می‌کند.',citations:['page:1']}}}});
