@@ -37,3 +37,15 @@ test('Persian replies select content model directly while explicit English keeps
 test('invalid teacher reply uses existing single repair on Ultra with preserved context',async()=>{
  const old=global.fetch,requests=[];try{global.fetch=async(url,opts)=>{const payload=JSON.parse(opts.body);requests.push({key:opts.headers.authorization,...payload});return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify(requests.length===1?{answer:'متغیر 前に',operations:[]}:{answer:'متغیر نامی برای اشاره به یک مقدار است.',operations:[]})}}]}))};const client=provider(env),reply=await require('../lib/platform/builder-ai').jsonWithValidation(client,'Consult naturally',{question:'متغیر چیست؟',history:[{answer:'earlier'}]},()=>{});assert.equal(requests.length,2);assert.equal(requests[1].model,'nvidia/nemotron-3-ultra-550b-a55b:free');assert.equal(requests[1].key,'Bearer legacy-test-only');assert.equal(JSON.parse(requests[1].messages[1].content).history[0].answer,'earlier');assert.equal(reply.__routing.fallbackReason,'response_validation');assert.equal(reply.__attempts,2)}finally{global.fetch=old}
 });
+
+test('malformed provider JSON gets one bounded free fallback without changing evidence',async()=>{
+ const old=global.fetch,requests=[];
+ try{
+  global.fetch=async(url,opts)=>{requests.push(JSON.parse(opts.body));return new Response(JSON.stringify({choices:[{message:{content:requests.length===1?'not JSON':'{"answer":"recovered"}'}}]}))};
+  const reply=await provider(env).json('Explain',{question:'متغیر چیست؟',evidence:{sources:[{id:'lesson:test',text:'Authorized text'}]}});
+  assert.equal(reply.answer,'recovered');assert.equal(requests.length,2);assert.equal(reply.__routing.fallbackReason,'INVALID_AI_RESPONSE');
+  assert.equal(requests[0].messages[1].content,requests[1].messages[1].content);
+  requests.length=0;global.fetch=async()=>{requests.push(1);return new Response(JSON.stringify({choices:[{message:{content:'not JSON'}}]}))};
+  await assert.rejects(provider(env).json('Explain',{}),/INVALID_AI_RESPONSE/);assert.equal(requests.length,2);
+ }finally{global.fetch=old}
+});

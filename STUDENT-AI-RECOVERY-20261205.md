@@ -1,0 +1,21 @@
+# Student AI response recovery — 2026-12-05
+
+## Incident and initial evidence
+
+Authenticated production requests for both a brief Persian concept explanation (explicitly without code) and a small addition example returned the same generic withheld message. The previous automated suite passed 77 tests but did not cover the current provider's malformed/language-invalid replies and production's absent isolated execution runtime together.
+
+The first recovery deployment added bounded validation repair through the existing free fallback model and privacy-safe rejection reason codes. Production then answered the concept question correctly after one `reply_language` rejection and fallback. The code request still failed with `INVALID_AI_RESPONSE`, identifying another provider recovery gap. These observations do not establish that every historical failure had the same cause.
+
+## Behavior changes
+
+- Tutor validation failures use one bounded repair attempt with the configured fallback, preserving authorized evidence, history, language and critique.
+- Malformed provider JSON can use the existing bounded free fallback; malformed draft/review JSON participates in the tutor's two-attempt limit. Authentication, credit and daily quota failures do not reroute.
+- Logs record only rejection reason codes, task kind and attempt count, never prompts, draft answers, account keys or private source contents. Results carry safe reason codes for diagnosis.
+- Educational Python examples still require a valid expected-input/output contract and independent content review. When isolation is explicitly unconfigured/unavailable, reviewed examples can be shown with a visible **not executed / expected output** notice and `code-not-executed` metadata. This is model review, not execution verification. No code runs on the API host. Automatic assessment grading is unchanged.
+- Known incorrect output, runtime errors, timeouts, malformed examples, unknown runner errors, unsupported source claims and assessment solutions remain rejected. Unavailable isolation cannot override an earlier failed example.
+
+## Automated checks
+
+79 backend tests passed, including HTTP-level recovery from a missing response field, reviewed code with absent isolation and a visible disclaimer, bounded malformed-JSON fallback, example-contract validation and continued rejection of incorrect output/timeouts. Existing private-file, enrollment, source authorization, citation and grading tests also passed. Two Render startup/health tests passed. No frontend or database schema changes.
+
+Production verification for the final release is recorded below after deployment; passing mocks alone does not establish live response quality.

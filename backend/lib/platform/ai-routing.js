@@ -35,7 +35,7 @@ function routedProvider(env,signal,create){
    const work=(async()=>{
    const name=contentRequest(instruction,data)?'content':task||'chat',primary=route(name);
    try{return await primary.client.json(instruction,data,online)}catch(error){
-    const transient=['TimeoutError','AbortError'].includes(error.name)||['AI_RATE_LIMITED','AI_PROVIDER_UNAVAILABLE','AI_MODEL_UNAVAILABLE'].includes(error.message);
+    const transient=['TimeoutError','AbortError'].includes(error.name)||['AI_RATE_LIMITED','AI_PROVIDER_UNAVAILABLE','AI_MODEL_UNAVAILABLE','INVALID_AI_RESPONSE'].includes(error.message);
     if(!transient||signal?.aborted||!env.OPENROUTER_API_KEY||env.OPENROUTER_FREE_FALLBACK==='off')throw error;
     const fallback=route('ultra');if(fallback.model===primary.model&&fallback.key===primary.key)throw error;
     const result=await fallback.client.json(instruction,data,online);

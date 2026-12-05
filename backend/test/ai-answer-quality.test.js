@@ -117,6 +117,22 @@ test('API AI processing recalls older private context, shares it with review and
   const unsupported=(await call('student',root,{lessonId:lid,threadId:tid,question:'According only to the lesson, what does assignment mean?'},202)).id;
   await processAi(store,{client:{embeddingModel:'local-keyword-v1',embed:async texts=>texts.map(()=>[1,0]),json:async()=>({answer:'An uncited claim.',citations:[],basis:'general',needsTeacher:false})}});
   result=JSON.parse((await call('student',root+'?jobId='+unsupported)).jobs[0].result_json);assert.equal(result.verification,'withheld');assert.match(result.answer,/could not verify/);
+  const repairedJob=(await call('student',root,{lessonId:lid,threadId:tid,question:'Explain a Python name briefly.'},202)).id;
+  let repairs=0;
+  await processAi(store,{client:{embeddingModel:'local-keyword-v1',embed:async texts=>texts.map(()=>[1,0]),
+   json:async instruction=>instruction.startsWith('Independently')?{accepted:true,feedback:'Correct.'}:{answer:'A name refers to a value.',citations:[],basis:'general'},
+   repairJson:async(instruction,input)=>{repairs++;assert.equal(input.critique.feedback,'INVALID_CITATIONS_OR_SHAPE');return {answer:'A name refers to a value.',citations:[],basis:'general',needsTeacher:false}}
+  }});
+  result=JSON.parse((await call('student',root+'?jobId='+repairedJob)).jobs[0].result_json);
+  assert.equal(repairs,1);assert.equal(result.attempts,2);assert.equal(result.answer,'A name refers to a value.');
+  const codeJob=(await call('student',root,{lessonId:lid,threadId:tid,question:'Show a tiny unrelated Python output example.'},202)).id;
+  let codeReviews=0;
+  await processAi(store,{exampleRunner:async()=>{throw Error('GRADER_NOT_CONFIGURED')},client:{embeddingModel:'local-keyword-v1',embed:async texts=>texts.map(()=>[1,0]),json:async(instruction,input)=>{
+   if(instruction.startsWith('Independently')){codeReviews++;assert.equal(input.execution.status,'not_executed');return {accepted:true,feedback:'Correct standalone example.'}}
+   return {answer:'```python\nprint(2)\n```',examples:[{stdin:'',stdout:'2'}],citations:[],basis:'general',needsTeacher:false};
+  }}});
+  result=JSON.parse((await call('student',root+'?jobId='+codeJob)).jobs[0].result_json);
+  assert.equal(codeReviews,1);assert.equal(result.verification,'model-reviewed; code-not-executed');assert.match(result.answer,/not run in an isolated runtime/);assert.match(result.answer,/print\(2\)/);
   const doc=(await call('teacher','/courses/'+cid+'/documents',{file:{name:'qa.txt',base64:Buffer.from('Historical introductory course background. '.repeat(220)+'A Python variable name refers to a value. Assignment binds a name to a value.').toString('base64')}},201)).id;
   const documentJob=(await call('teacher','/courses/'+cid+'/documents/'+doc+'/chat',{question:'این فایل درباره متغیر چه می‌گوید؟ فقط فارسی پاسخ بده.',mode:'online'},202)).id;
   let attempts=0;await processAi(store,{client:{json:async(_,input)=>{assert.ok(input.evidence[0].text.length<=2200);assert.match(input.evidence[0].text,/variable name refers/);return {answer:++attempts===1?'متغیر 前に':'بر اساس page:1، نام متغیر به یک مقدار اشاره می‌کند.',citations:['page:1']}}}});
