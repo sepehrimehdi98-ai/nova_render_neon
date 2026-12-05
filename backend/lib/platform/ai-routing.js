@@ -8,7 +8,8 @@ function routedProvider(env,signal,create){
  const clients=new Map(),quotas=new Map(),pending=new Map(),cache=require('./ai-efficiency').validatedCache();
  function route(name){
   if(clients.has(name))return clients.get(name);
-  const specific=['content','tutor'].includes(name)?env.OPENROUTER_CONTENT_API_KEY:env.OPENROUTER_CHAT_API_KEY;
+  // Student drafting and review share the existing chat account quota; teacher content stays separate.
+  const specific=name==='tutor'?(env.OPENROUTER_TUTOR_API_KEY||env.OPENROUTER_CHAT_API_KEY):name==='content'?env.OPENROUTER_CONTENT_API_KEY:env.OPENROUTER_CHAT_API_KEY;
   const key=name==='ultra'?env.OPENROUTER_API_KEY:specific||env.OPENROUTER_API_KEY||env.OPENROUTER_CHAT_API_KEY||env.OPENROUTER_CONTENT_API_KEY;
   const model=name==='tutor'?(env.OPENROUTER_TUTOR_MODEL||env.OPENROUTER_FALLBACK_MODEL||ULTRA):name==='ultra'?(env.OPENROUTER_FALLBACK_MODEL||ULTRA):name==='content'?(env.OPENROUTER_CONTENT_MODEL||'nvidia/nemotron-3.5-super-vl:free'):(env.OPENROUTER_CHAT_MODEL||'nvidia/nemotron-3.5-lightning:free');
   const fingerprint=require('node:crypto').createHash('sha256').update(key).digest('hex');if(!quotas.has(fingerprint))quotas.set(fingerprint,{dailyUntil:0,minuteUntil:0});
