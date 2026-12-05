@@ -5,6 +5,9 @@ async function verifyExamples(draft,runner=runDocker,{allowUnexecuted=false}={})
  const code=fences.filter(m=>['','python','py','python3'].includes(m[1].trim().toLowerCase())).map(m=>m[2]);
  if(!code.length)return {accepted:true,status:'no_python_blocks',checks:[]};
  if(code.length>3||code.some(c=>c.length>4000))return {accepted:false,status:'example_limit',checks:[]};
+ // Expected-output metadata is useful for execution, but its absence is not a content failure
+ // when production explicitly has no isolated runner. The caller must still review and label it.
+ if(draft.examples===undefined&&allowUnexecuted&&runner===runDocker&&!process.env.NOVA_GRADER_IMAGE)return {accepted:true,status:'not_executed',checks:[],notice:'isolated_runtime_unavailable'};
  if(!Array.isArray(draft.examples)||draft.examples.length!==code.length)return {accepted:false,status:'missing_example_contract',checks:[]};
  if(draft.examples.some(example=>!example||typeof example.stdin!=='string'||example.stdin.length>2000||typeof example.stdout!=='string'||example.stdout.length>4000))return {accepted:false,status:'invalid_example_contract',checks:[]};
  const checks=[];

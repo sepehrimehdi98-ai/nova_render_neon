@@ -21,6 +21,12 @@ test('educational examples distinguish absent isolation from execution failures'
  assert.equal((await verifyExamples(draft,async()=>({ok:false,reason:'timeout'}),{allowUnexecuted:true})).accepted,false);
  assert.equal((await verifyExamples(draft,async()=>{throw Error('unexpected')},{allowUnexecuted:true})).accepted,false);
  assert.equal((await verifyExamples({answer:draft.answer+'\n'+draft.answer,examples:[draft.examples[0],null]},async()=>{throw Error('GRADER_NOT_CONFIGURED')},{allowUnexecuted:true})).status,'invalid_example_contract');
+ const oldImage=process.env.NOVA_GRADER_IMAGE;delete process.env.NOVA_GRADER_IMAGE;
+ try{
+  const noContract=await verifyExamples({answer:draft.answer},undefined,{allowUnexecuted:true});assert.equal(noContract.status,'not_executed');assert.equal(noContract.accepted,true);
+  assert.equal((await verifyExamples({answer:draft.answer})).accepted,false);
+  assert.equal((await verifyExamples({answer:draft.answer,examples:null},undefined,{allowUnexecuted:true})).accepted,false);
+ }finally{if(oldImage===undefined)delete process.env.NOVA_GRADER_IMAGE;else process.env.NOVA_GRADER_IMAGE=oldImage}
  const two={answer:draft.answer+'\n'+draft.answer,examples:[...draft.examples,...draft.examples]};let calls=0;
  assert.equal((await verifyExamples(two,async()=>{if(++calls===1)return {ok:true,stdout:'wrong'};throw Error('GRADER_RUNTIME_UNAVAILABLE')},{allowUnexecuted:true})).accepted,false);
 });
