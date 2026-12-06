@@ -29,7 +29,7 @@ async function start({ onStartup = () => {}, port = Number(process.env.PORT || 3
         res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
         if (process.env.NODE_ENV === 'production') {
             res.setHeader('Strict-Transport-Security', 'max-age=31536000');
-            res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https:; font-src 'self'; connect-src 'self'; media-src 'self' blob: data:;  frame-src https://stream.novextech.ir https://kavimo.com https://*.kavimo.com https://kavimo.ir https://*.kavimo.ir; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'");
+            res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: blob: data:; font-src 'self'; connect-src 'self'; media-src 'self' blob: data:;  frame-src https://stream.novextech.ir https://kavimo.com https://*.kavimo.com https://kavimo.ir https://*.kavimo.ir; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'");
         }
         let route; try { route=decodeURIComponent(new URL(req.url,origin).pathname); } catch {res.writeHead(400);return res.end('Bad URL');}
         if(route.split('/').some(p=>p.startsWith('.'))){res.writeHead(404);return res.end('Not found');}

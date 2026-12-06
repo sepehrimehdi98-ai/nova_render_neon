@@ -281,6 +281,7 @@ async function createPlatform(store, { demo = false, origin = 'http://127.0.0.1:
  const workers=await q.all('SELECT * FROM nova_worker_health');
  return send(res,200,{workers:workers.map(w=>({...w,stale:Date.now()-Date.parse(w.last_seen)>900000})),ai:await q.all('SELECT status,COUNT(*) AS count FROM nova_ai_jobs GROUP BY status'),grading:await q.all('SELECT status,COUNT(*) AS count FROM nova_grading_jobs GROUP BY status')});
  }
+ const setupResult=await require('./course-setup').courseSetupRoutes({q,u,route,req,data,send,res,fail,id,text,integer,audit,scope});if(setupResult)return setupResult;
  const presentationResult=await require('./presentation').presentationRoutes({q,u,route,req,data,send,res,fail,audit});if(presentationResult)return presentationResult;
  const adminDataResult=await require('./admin-data').adminDataRoutes({q,u,route,req,url,send,res,fail});if(adminDataResult)return adminDataResult;
  const studentChats=await require('./student-chats').studentChatRoutes({q,u,route,req,data,scope,lessonScope,send,res,fail,id,text});if(studentChats)return studentChats;
@@ -377,7 +378,7 @@ async function createPlatform(store, { demo = false, origin = 'http://127.0.0.1:
                 if (route === '/courses') {
                     if (req.method === 'GET') {
                         const courses = await q.all(u.role === 'admin' ? 'SELECT * FROM nova_courses ORDER BY created_at' : u.role === 'teacher' ? 'SELECT c.* FROM nova_courses c JOIN nova_teachers t ON t.course_id=c.id WHERE t.user_id=? ORDER BY c.created_at' : "SELECT c.* FROM nova_courses c JOIN nova_enrollments e ON e.course_id=c.id WHERE e.user_id=? AND e.status='active' AND c.status='published' ORDER BY c.created_at", u.role === 'admin' ? [] : [u.id]);
-                        return send(res, 200, { courses });
+                        return send(res, 200, { courses:await require('./course-setup').decorateCourses(q,courses) });
                     }
                     if (u.role !== 'admin')
                         fail(403, 'فقط مدیر دوره ایجاد می‌کند.');
