@@ -1,0 +1,9 @@
+# Teacher conversation versus lesson-builder context
+
+General teacher conversation already accepts ordinary questions with optional documents/web; it does not require selecting a published lesson. The student general-mode change does not turn the lesson builder into an ungrounded general chatbot.
+
+Builder jobs now receive server-side `courseContext` after the existing staff/course authorization checks. It contains the course description, up to 30 chapter headings and bounded teaching excerpts from up to eight immediately preceding lessons in course order. For an unsaved new lesson, the eight most recent existing course lessons are treated as preceding lessons. The current unsaved draft, teacher request, authorized private conversation, selected documents and existing web controls remain intact.
+
+Stored lesson excerpts are untrusted context. They guide prerequisites, sequencing and avoiding repetition; they do not authorize edits to earlier lessons. Current-lesson summaries must stay about the current lesson. No quiz keys, MCQ answers, explanations of correct options or exercise grading tests are included in prior-lesson context. Each prior lesson includes at most four concept blocks of 400 characters and a 500-character summary, not the complete unbounded course archive.
+
+Validation: nine targeted integration/unit tests passed, including existing builder discussion, proposal/summary confirmation, history isolation and role connections. The new real HTTP/worker test checks previous-versus-future lesson ordering, unsaved draft preservation, chapter visibility, absence of assessment secrets, cross-course denial and membership revocation. Model generation uses a deterministic test provider; this validates context delivery and authorization, not factual accuracy of an external model. No frontend or styling change is included.
