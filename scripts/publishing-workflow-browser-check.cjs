@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),path=require('node:path');
 const root=path.resolve(__dirname,'..');
 (async()=>{
  const browserTools=process.env.NOVA_BROWSER_TOOLS||'/tmp/nova-browser/node_modules';
- const {chromium}=require(path.join(browserTools,'playwright-core'));
+ const engine=process.env.NOVA_BROWSER_ENGINE||'chromium',browserType=require(path.join(browserTools,'playwright-core'))[engine];
  const {openStore}=require(root+'/backend/lib/platform/store'),{start}=require(root+'/backend/product-server'),{startPortal}=require(root+'/scripts/portal-server.cjs');
  const store=await openStore({filename:':memory:',url:''}),app=await start({port:0,demo:true,store}),base='http://127.0.0.1:'+app.server.address().port;
  const portals=[],contexts=[],cookies={},errors=[];let browser;
@@ -13,7 +13,7 @@ const root=path.resolve(__dirname,'..');
  async function fits(page){for(const width of [390,820,1440]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth)<=width+1,'overflow at '+width)}await page.setViewportSize({width:390,height:844})}
  try{
   for(const role of ['admin','teacher','student'])await api(role,'/login',{demoRole:role});const users=(await api('admin','/users')).users,teacher=users.find(u=>u.role==='teacher'),student=users.find(u=>u.role==='student');
-  browser=await chromium.launch({executablePath:process.env.NOVA_CHROMIUM_PATH||'/tmp/chromium',args:['--no-sandbox','--disable-dev-shm-usage','--no-zygote'],headless:true});
+  browser=await browserType.launch(engine==='chromium'?{executablePath:process.env.NOVA_CHROMIUM_PATH||'/tmp/chromium',args:['--no-sandbox','--disable-dev-shm-usage','--no-zygote'],headless:true}:{headless:true});
   const {page:a,url:au}=await ui('admin');await a.goto(au+'/?page=create-course');await a.getByLabel('عنوان دوره').fill('دورهٔ بررسی انتشار');await a.getByLabel('توضیح کوتاه دوره').fill('دورهٔ جداگانه برای آزمون مسیر انتشار');await a.getByLabel('توضیحات کامل دوره').fill('محتوای آزمایشی؛ اطلاعات کاربران واقعی نیست.');
   const draft=await posted(a,'/admin/course-setup',()=>a.getByRole('button',{name:'ذخیره و ادامه',exact:true}).click()),cid=draft.id;
   assert.ok(cid);await a.getByLabel('دبیر اصلی').selectOption(teacher.id);await posted(a,'/admin/course-setup',()=>a.getByRole('button',{name:'ذخیره و ادامه',exact:true}).click());
