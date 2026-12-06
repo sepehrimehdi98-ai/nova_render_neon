@@ -281,6 +281,7 @@ async function createPlatform(store, { demo = false, origin = 'http://127.0.0.1:
  const workers=await q.all('SELECT * FROM nova_worker_health');
  return send(res,200,{workers:workers.map(w=>({...w,stale:Date.now()-Date.parse(w.last_seen)>900000})),ai:await q.all('SELECT status,COUNT(*) AS count FROM nova_ai_jobs GROUP BY status'),grading:await q.all('SELECT status,COUNT(*) AS count FROM nova_grading_jobs GROUP BY status')});
  }
+ const brandingResult=await require('./course-branding').brandingRoutes({q,u,route,req,data,scope,send,res,fail,id,text,integer,audit});if(brandingResult)return brandingResult;
  const setupResult=await require('./course-setup').courseSetupRoutes({q,u,route,req,data,send,res,fail,id,text,integer,audit,scope});if(setupResult)return setupResult;
  const presentationResult=await require('./presentation').presentationRoutes({q,u,route,req,data,send,res,fail,audit});if(presentationResult)return presentationResult;
  const adminDataResult=await require('./admin-data').adminDataRoutes({q,u,route,req,url,send,res,fail});if(adminDataResult)return adminDataResult;
@@ -289,7 +290,7 @@ async function createPlatform(store, { demo = false, origin = 'http://127.0.0.1:
  const homeResult=await require('./home').homeRoutes({q,u,route,req,send,res,fail});if(homeResult)return homeResult;
  const plannerResult=await require('./planner').plannerRoutes({q,u,route,req,data,url,scope,send,res,fail,id,text});if(plannerResult)return plannerResult;
  const profileResult=await require('./student-profile').profileRoutes({q,u,route,req,data,url,send,res,fail,text,integer,audit});if(profileResult)return profileResult;
- const conversationResult=await require('./teacher-conversation').conversationRoutes({q,u,route,req,data,url,scope,send,res,fail,id,text});if(conversationResult)return conversationResult;
+ const conversationResult=await require('./teacher-conversation').conversationRoutes({q,u,route,req,data,url,scope,lessonScope,send,res,fail,id,text});if(conversationResult)return conversationResult;
  const studioResult=await require('./lesson-studio').studioRoutes({q,u,route,req,data,url,scope,lessonScope,send,res,fail,id,text,integer,audit});if(studioResult)return studioResult;
  const catalogResult=await require('./course-catalog').catalogRoutes({q,u,route,req,data,url,scope,send,res,fail,id,text,integer,audit});if(catalogResult)return catalogResult;
  const workspaceResult=await require('./teacher-workspace').teacherWorkspace({q,u,route,req,data,url,scope,send,res,fail,id,text});if(workspaceResult)return workspaceResult;
