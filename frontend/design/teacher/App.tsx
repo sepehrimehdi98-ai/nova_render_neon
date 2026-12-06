@@ -485,7 +485,7 @@ function درس‌هاPage() {
   const [right,setRight]=useState("نگهداری داده‌ها");
   const [wrong,setWrong]=useState("تنها نمایش تصویر");
   const [busy,setBusy]=useState(false);
-  useEffect(()=>{api("/courses").then(r=>{setCourses(r.courses);setCourse(r.courses[0]?.id||"")}).catch(e=>setToast(e.message))},[]);
+  useEffect(()=>{api("/courses").then(r=>{setCourses(r.courses);setCourse(current=>{const preferred=current||new URLSearchParams(location.search).get('course');return r.courses.some((c:Row)=>c.id===preferred)?preferred:r.courses[0]?.id||''})}).catch(e=>setToast(e.message))},[]);
   useEffect(()=>{if(!course)return;let active=true;api("/courses/"+course).then(r=>{if(active)setServerLessons(r.lessons)}).catch(e=>setToast(e.message));return()=>{active=false}},[course,builder]);
   useEffect(()=>{setExams([]);setExamId('');if(!course)return;const c=new AbortController();api('/courses/'+course+'/exams',undefined,c.signal).then(r=>setExams(r.exams)).catch(e=>{if(e.name!=='AbortError')setToast(e.message)});return()=>c.abort()},[course]);
   useEffect(()=>{if(!course)return;let active=true;api('/courses/'+course+'/structure').then(r=>{if(active){setChapters(r.modules);setChapter(r.modules[0]?.id||'')}}).catch(e=>{if(active)setToast(e.message)});return()=>{active=false}},[course]);
