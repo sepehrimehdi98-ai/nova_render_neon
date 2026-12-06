@@ -24,7 +24,7 @@ const integer = (v, min, max) => {
     return v;
 };
 const publicUser = u => ({ id: u.id, username: u.username, name: u.name, role: u.role, active: Boolean(u.active) });
-async function audit(q, u, action, target) {
+async function audit(q, u, action, target, extra) {
  const aid=randomUUID();await q.run('INSERT INTO nova_audit(id,actor_id,action,target_id,created_at) VALUES(?,?,?,?,?)',[aid,u.id,action,target,now()]);
  let details=null;
  if(action.startsWith('lesson.')){const lesson=await q.one('SELECT course_id,draft_rev,published_version,status,draft_json FROM nova_lessons WHERE id=?',[target]);if(lesson){const doc=JSON.parse(lesson.draft_json);details={courseId:lesson.course_id,title:doc.title,draftRevision:lesson.draft_rev,publishedVersion:lesson.published_version,status:lesson.status,blocks:doc.blocks.reduce((counts,b)=>({...counts,[b.kind]:(counts[b.kind]||0)+1}),{})};}}
@@ -32,7 +32,7 @@ async function audit(q, u, action, target) {
  if(action.startsWith('ticket.')){const ticket=await q.one('SELECT subject,course_id,status,revision FROM nova_tickets WHERE id=?',[target]);if(ticket)details={title:ticket.subject,courseId:ticket.course_id,status:ticket.status,revision:ticket.revision};}
  if(action.startsWith('exam.')){const exam=await q.one('SELECT title,course_id,status,revision FROM nova_exams WHERE id=?',[target]);if(exam)details={title:exam.title,courseId:exam.course_id,status:exam.status,revision:exam.revision};}
  if(action.startsWith('media.')){const media=await q.one('SELECT title,course_id,status,mime FROM nova_media WHERE id=?',[target]);if(media)details={title:media.title,courseId:media.course_id,status:media.status,mime:media.mime};}
- if(details)await q.run('INSERT INTO nova_audit_details VALUES(?,?)',[aid,JSON.stringify(details)]);
+ if(extra)details={...details,...extra};if(details)await q.run('INSERT INTO nova_audit_details VALUES(?,?)',[aid,JSON.stringify(details)]);
 }
 function validateLesson(input, publishing = false) {
     let cover;try{cover=require('./lesson-cover').validateCover(input.cover)}catch{fail(400,'جلد درس باید تصویر HTTPS یا عنصر معتبر باشد.')}
@@ -284,6 +284,7 @@ async function createPlatform(store, { demo = false, origin = 'http://127.0.0.1:
  const setupResult=await require('./course-setup').courseSetupRoutes({q,u,route,req,data,send,res,fail,id,text,integer,audit,scope});if(setupResult)return setupResult;
  const presentationResult=await require('./presentation').presentationRoutes({q,u,route,req,data,send,res,fail,audit});if(presentationResult)return presentationResult;
  const adminDataResult=await require('./admin-data').adminDataRoutes({q,u,route,req,url,send,res,fail});if(adminDataResult)return adminDataResult;
+ const staffEventResult=await require('./staff-events').staffEvents({q,u,route,req,url,send,res,fail});if(staffEventResult)return staffEventResult;
  const studentChats=await require('./student-chats').studentChatRoutes({q,u,route,req,data,scope,lessonScope,send,res,fail,id,text});if(studentChats)return studentChats;
  const homeResult=await require('./home').homeRoutes({q,u,route,req,send,res,fail});if(homeResult)return homeResult;
  const plannerResult=await require('./planner').plannerRoutes({q,u,route,req,data,url,scope,send,res,fail,id,text});if(plannerResult)return plannerResult;
@@ -418,7 +419,7 @@ async function createPlatform(store, { demo = false, origin = 'http://127.0.0.1:
                         }
                         else
                             await q.run('INSERT INTO nova_enrollments(course_id,user_id,status) VALUES(?,?,?) ON CONFLICT(course_id,user_id) DO UPDATE SET status=excluded.status', [cid, target.id, data.active ? 'active' : 'withdrawn']);
-                        await audit(q, u, 'course.membership', target.id);
+                        await audit(q, u, 'course.membership', target.id,{courseId:cid});
                         return send(res, 200, { ok: true });
                     }
                     if (action === 'status' && req.method === 'POST') {
@@ -543,7 +544,8 @@ async function createPlatform(store, { demo = false, origin = 'http://127.0.0.1:
                         if ((doc.completion?.video!==false&&!p.videoAcknowledged) || (doc.completion?.practice!==false&&!p.practiceSubmitted) || (doc.completion?.quiz!==false&&(p.bestScore === null || p.bestScore < doc.passScore)))
                             fail(409, 'تأیید ویدیو، ارسال تمرین و قبولی آزمون لازم است.');
                         await q.run('INSERT INTO nova_progress(user_id,lesson_id,version,video_ack,updated_at) VALUES(?,?,?,0,?) ON CONFLICT(user_id,lesson_id,version) DO NOTHING',[u.id,lid,version,now()]);
-                        await q.run('UPDATE nova_progress SET completed_at=COALESCE(completed_at,?),updated_at=? WHERE user_id=? AND lesson_id=? AND version=?', [now(), now(), u.id, lid, version]);
+                        const completed=await q.one('UPDATE nova_progress SET completed_at=?,updated_at=? WHERE user_id=? AND lesson_id=? AND version=? AND completed_at IS NULL RETURNING lesson_id', [now(), now(), u.id, lid, version]);
+                        if(completed)await audit(q,u,'lesson.complete',lid);
                         return send(res, 200, await progress(q, u, lesson, version));
                     }
                 }

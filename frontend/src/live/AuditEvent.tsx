@@ -2,7 +2,7 @@ import {date,fa,labels,type Row} from './api';
 import './audit-event.css';
 
 const actions:Record<string,string>={
- 'lesson.create':'درس جدید ساخت','lesson.save':'تغییرات درس را ذخیره کرد','lesson.publish':'درس را برای دانش‌آموزان منتشر کرد','lesson.unpublish':'انتشار درس را متوقف کرد','lesson.ai-apply':'پیشنهاد هوش مصنوعی را به پیش‌نویس افزود','lesson.restore-draft':'نسخه قبلی درس را به پیش‌نویس برگرداند',
+ 'lesson.complete':'درس را تکمیل کرد','exam.submit':'پاسخ آزمون را ثبت کرد','lesson.create':'درس جدید ساخت','lesson.save':'تغییرات درس را ذخیره کرد','lesson.publish':'درس را برای دانش‌آموزان منتشر کرد','lesson.unpublish':'انتشار درس را متوقف کرد','lesson.ai-apply':'پیشنهاد هوش مصنوعی را به پیش‌نویس افزود','lesson.restore-draft':'نسخه قبلی درس را به پیش‌نویس برگرداند',
  'course.create':'دوره جدید ساخت','course.edit':'اطلاعات دوره را ویرایش کرد','course.published':'دوره را منتشر کرد','course.archived':'دوره را بایگانی کرد','course.draft':'دوره را به پیش‌نویس برگرداند','course.membership':'عضویت یک کاربر در دوره را تغییر داد','course.organize':'ترتیب فصل‌ها و درس‌ها را تغییر داد','module.create':'فصل جدید ساخت','module.edit':'اطلاعات فصل را ویرایش کرد',
  'ticket.create':'تیکت جدید ثبت کرد','ticket.reply':'به تیکت پاسخ داد','ticket.messages':'پیام جدید به تیکت افزود','ticket.status':'وضعیت تیکت را تغییر داد','ticket.assign':'مسئول رسیدگی به تیکت را تعیین کرد',
  'exam.create':'آزمون جدید ساخت','exam.update':'آزمون را ویرایش کرد','practice.review':'پاسخ تمرین را بررسی کرد','class-event.create':'کلاس یا تمرین را در برنامه ثبت کرد',

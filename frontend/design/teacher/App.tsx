@@ -1,3 +1,4 @@
+import StaffEvents from '../StaffEvents';
 import HomeAgenda from '../HomeAgenda';
 import {useChatViewport} from '../useChatViewport';
 import Planner,{PlannerSummary} from '../Planner';
@@ -25,7 +26,7 @@ import {api,type Row} from '../../src/live/api';
 import {useEffect} from 'react';
 import { useMemo, useState } from "react";
 
-type Page = "برنامه‌ریز" | "خانه" | "درس‌ها" | "آزمون‌ها" | "تحلیل‌ها" | "پیام‌ها" | "دستیار";
+type Page = "رویدادها" | "برنامه‌ریز" | "خانه" | "درس‌ها" | "آزمون‌ها" | "تحلیل‌ها" | "پیام‌ها" | "دستیار";
 type IconName =
   | "home"
   | "book"
@@ -227,6 +228,7 @@ function Sidebar({ page, setPage }: { page: Page; setPage: (page: Page) => void 
     { label: "برنامه‌ریز", icon: "exam" },
     { label: "درس‌ها", icon: "book" },
     { label: "آزمون‌ها", icon: "exam" },
+    { label: "رویدادها", icon: "clock" },
     { label: "تحلیل‌ها", icon: "chart" },
     { label: "پیام‌ها", icon: "inbox" },
     { label: "دستیار", icon: "sparkle" },
@@ -1131,11 +1133,12 @@ function پیام‌هاPage() { return <LiveTickets role="teacher"/>; }
 function TeacherAssistantPage(){const chatHeight=useChatViewport();const [courses,setCourses]=useState<Row[]>([]),[cid,setCid]=useState('');useEffect(()=>{api('/courses').then(r=>{setCourses(r.courses);const preferred=new URLSearchParams(location.search).get('course');setCid(r.courses.some((c:Row)=>c.id===preferred)?preferred:r.courses[0]?.id||'')})},[]);return <div className="teacher-modern-view teacher-assistant-full" style={chatHeight?{height:chatHeight}:undefined}><label className="document-course-select">دوره<select aria-label="دوره گفت‌وگو" value={cid} onChange={e=>setCid(e.target.value)}>{courses.map(c=><option key={c.id} value={c.id}>{c.title}</option>)}</select></label><TeacherConversation key={cid} course={cid}/></div>}
 
 function Dashboard() {
-  const [page, setPage] = useState<Page>(()=>new URLSearchParams(location.search).get('page')==='planner'?'برنامه‌ریز':new URLSearchParams(location.search).get('page')==='exams'?'آزمون‌ها':new URLSearchParams(location.search).get('page')==='lessons'?'درس‌ها':new URLSearchParams(location.search).get('page')==='assistant'?'دستیار':new URLSearchParams(location.search).get('page')==='progress'?'تحلیل‌ها':new URLSearchParams(location.search).get('page')==='tickets'?'پیام‌ها':'خانه');
-  useEffect(()=>{const pages:Record<string,string>={'برنامه‌ریز':'planner','خانه':'','درس‌ها':'lessons','آزمون‌ها':'exams','تحلیل‌ها':'progress','پیام‌ها':'tickets','دستیار':'assistant'};const url=new URL(location.href);if(pages[page])url.searchParams.set('page',pages[page]);else url.searchParams.delete('page');if(page!=='درس‌ها')url.searchParams.delete('newLesson');if(page!=='آزمون‌ها')url.searchParams.delete('exam');history.replaceState(null,'',url);window.dispatchEvent(new Event('nova:navigation'))},[page]);
+  const [page, setPage] = useState<Page>(()=>new URLSearchParams(location.search).get('page')==='events'?'رویدادها':new URLSearchParams(location.search).get('page')==='planner'?'برنامه‌ریز':new URLSearchParams(location.search).get('page')==='exams'?'آزمون‌ها':new URLSearchParams(location.search).get('page')==='lessons'?'درس‌ها':new URLSearchParams(location.search).get('page')==='assistant'?'دستیار':new URLSearchParams(location.search).get('page')==='progress'?'تحلیل‌ها':new URLSearchParams(location.search).get('page')==='tickets'?'پیام‌ها':'خانه');
+  useEffect(()=>{const pages:Record<string,string>={'رویدادها':'events','برنامه‌ریز':'planner','خانه':'','درس‌ها':'lessons','آزمون‌ها':'exams','تحلیل‌ها':'progress','پیام‌ها':'tickets','دستیار':'assistant'};const url=new URL(location.href);if(pages[page])url.searchParams.set('page',pages[page]);else url.searchParams.delete('page');if(page!=='درس‌ها')url.searchParams.delete('newLesson');if(page!=='آزمون‌ها')url.searchParams.delete('exam');history.replaceState(null,'',url);window.dispatchEvent(new Event('nova:navigation'))},[page]);
   useEffect(()=>{const open=()=>setPage('آزمون‌ها');window.addEventListener('nova:teacher-exams',open);return()=>window.removeEventListener('nova:teacher-exams',open)},[]);
   const titles = useMemo(
     () => ({
+      رویدادها: "بررسی رویدادها",
       خانه: "نمای کلی",
       برنامه‌ریز: "برنامه‌ریز",
       درس‌ها: "درس‌ها",
@@ -1153,6 +1156,7 @@ function Dashboard() {
       <div className="main-shell">
         {page!=="دستیار"&&<Topbar title={titles[page]} onNew={() => setPage("درس‌ها")} />}
         <div className={page==="دستیار"?"teacher-chat-page":"page"}>
+          {page === "رویدادها" && <StaffEvents role="teacher"/>}
           {page === "خانه" && <خانه goدرس‌ها={() => setPage("درس‌ها")} />}
           {page === "درس‌ها" && <درس‌هاPage />}
           {page === "آزمون‌ها" && <آزمون‌هاPage />}
