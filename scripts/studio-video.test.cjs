@@ -12,3 +12,7 @@ test('video replacement removes stale sources in both preview and save payloads'
  assert.equal(studioVideoFields({source:'',original:{mediaId:'OLDVIDEO0001'}},'').mediaId,'OLDVIDEO0001');
  assert.equal(studioVideoFields({source:'https://invalid.example/video'},'').pendingMedia,true);
 });
+test('official public MP4 URLs use native video fields and expose the canonical source page',()=>{
+ const {publicVideo,publicVideoPage}=require('../frontend/design/public-video.ts'),backend=require('../backend/lib/platform/public-video'),url='https://cdn.cs50.net/python/2023/x/shorts/variables/variables-360p.mp4';
+ assert.equal(publicVideoPage(url),'https://cs50.harvard.edu/python/shorts/variables/');const fields=studioVideoFields({source:url,original:{mediaId:'OLDVIDEO0001'}},url);assert.equal(fields.sourceUrl,url);assert.equal(fields.embedUrl,undefined);assert.equal(fields.mediaId,undefined);for(const input of [url,url+'?x=1',url.replace('https:','http:'),url.replace('cdn.cs50.net','evil.example')])assert.equal(publicVideo(input),backend.publicVideo(input));assert.equal(publicVideoPage('https://evil.example/video.mp4'),'');
+});

@@ -1,3 +1,4 @@
+import {publicVideo} from '../public-video';
 import StaffEvents from '../StaffEvents';
 import HomeAgenda from '../HomeAgenda';
 import {useChatViewport} from '../useChatViewport';
@@ -424,6 +425,7 @@ function mediaSource(raw:string,video:boolean){
     template.innerHTML=value;
     value=template.content.querySelector('iframe')?.getAttribute('src')||'';
   }
+  if(video&&publicVideo(value))return publicVideo(value);
   if(video && /^[a-zA-Z0-9]{12}$/.test(value))return 'https://stream.novextech.ir/'+value;
   try{
     const url=new URL(value);
@@ -559,6 +561,7 @@ function درس‌هاPage() {
   function applyProposal(operations:Row[],snapshot:Row[]){const now=draftBlocks();if(JSON.stringify(now)!==JSON.stringify(snapshot))throw Error('محتوا پس از درخواست تغییر کرده است؛ دوباره پیشنهاد بگیرید.');setBlocks(previous=>{let next=[...previous];for(const op of operations){const b=op.block;const type=Object.keys(typeKinds).find(k=>typeKinds[k]===b.kind)||'متن';if(op.action==='update'){const index=next.findIndex(x=>String(x.original?.id||x.id)===op.target);if(index<0)continue;next[index]={...next[index],title:b.title,content:b.body,textMarks:undefined,description:b.description,starter:b.starter,sampleAnswer:b.sampleAnswer,feedback:b.feedback,options:b.options,correct:b.correct,explanation:b.explanation};}else next.push({id:Date.now()+next.length,requiresUrl:b.pendingMedia===true,type:type as Block['type'],title:b.title,content:b.body,textMarks:undefined,description:b.description,starter:b.starter,sampleAnswer:b.sampleAnswer,feedback:b.feedback,options:b.options,correct:b.correct,explanation:b.explanation});}return next});setToast('پیشنهاد با تأیید شما در پیش‌نویس اعمال شد؛ برای انتشار ذخیره کنید.');}
   function renderMedia(b:Block){
     const video=b.type==='ویدیو';
+    if(video&&publicVideo(b.source))return <video controls playsInline preload="metadata" style={{width:'100%'}} src={publicVideo(b.source)}/>;
     if(video&&/^\/api\/platform\/files\/[a-f0-9-]{36}$/.test(b.source||''))return <video controls preload="metadata" style={{width:'100%'}} src={b.source}/>;
     const src=mediaSource(b.source||'',video);
     if(!src&&video&&!b.source?.trim()&&!b.requiresUrl){

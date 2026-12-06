@@ -57,7 +57,7 @@ function validateLesson(input, publishing = false) {
         if (b.textColor !== undefined) { if (typeof b.textColor !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(b.textColor)) fail(400, 'رنگ متن معتبر نیست.'); result.textColor = b.textColor.toLowerCase(); }
         if(['video','image'].includes(b.kind)&&b.pendingMedia===true&&!b.sourceUrl&&!b.embedUrl&&!b.mediaId&&!b.imageUrl){if(publishing)fail(400,'نشانی رسانهٔ بلوک پیشنهادی را پیش از انتشار وارد کنید.');result.pendingMedia=true;return result;}
         if (b.kind === 'video') {
-            if (b.sourceUrl && /^\/api\/platform\/files\/[a-f0-9-]{36}$/.test(b.sourceUrl)) { result.sourceUrl=b.sourceUrl; }
+            if(b.sourceUrl){if(/^\/api\/platform\/files\/[a-f0-9-]{36}$/.test(b.sourceUrl))result.sourceUrl=b.sourceUrl;else{const source=require('./public-video').publicVideo(b.sourceUrl);if(!source)fail(400,'نشانی ویدیوی آموزشی پشتیبانی نمی‌شود.');result.sourceUrl=source;}}
             else if (b.embedUrl) {
                 let url;
                 try { url = new URL(b.embedUrl); } catch { fail(400,'نشانی ویدیو معتبر نیست.'); }
@@ -474,7 +474,7 @@ async function createPlatform(store, { demo = false, origin = 'http://127.0.0.1:
                         if (data.draftRev !== lesson.draft_rev)
                             fail(409, 'پیش‌نویس تغییر کرده است.');
                         const doc = validateLesson(JSON.parse(lesson.draft_json), true);
-                        for(const block of doc.blocks){const source=block.sourceUrl||(block.imageUrl?.startsWith('/api/platform/files/')?block.imageUrl:null);if(source){const media=await q.one('SELECT course_id,status FROM nova_media WHERE id=?',[source.split('/').pop()]);if(!media||media.course_id!==lesson.course_id||media.status!=='approved')fail(400,'رسانه باید متعلق به همین دوره و تأییدشده باشد.');}}
+                        for(const block of doc.blocks){const source=block.sourceUrl?.startsWith('/api/platform/files/')?block.sourceUrl:(block.imageUrl?.startsWith('/api/platform/files/')?block.imageUrl:null);if(source){const media=await q.one('SELECT course_id,status FROM nova_media WHERE id=?',[source.split('/').pop()]);if(!media||media.course_id!==lesson.course_id||media.status!=='approved')fail(400,'رسانه باید متعلق به همین دوره و تأییدشده باشد.');}}
                         const version = lesson.published_version + 1;
                         await q.run('INSERT INTO nova_versions(lesson_id,version,content_json,published_by,published_at) VALUES(?,?,?,?,?)', [lid, version, JSON.stringify(doc), u.id, now()]);
                         await q.run("UPDATE nova_lessons SET published_version=?,status='published' WHERE id=?", [version, lid]);
