@@ -17,11 +17,16 @@ try{
  const block=page.locator('.studio-block').filter({has:page.locator('.studio-voice')}).first(),voice=block.locator('.studio-voice'),editor=block.locator('.studio-body-editor');await editor.fill('متن قبلی برای بررسی درج در محل نشانگر.');
  // Actual source engine, including 60 MB split model and real WASM decoding.
  await page.addScriptTag({url:url+'/nova-voice/runtime.js'});await page.addScriptTag({url:url+'/nova-voice/transcribe.js'});
+ await page.evaluate(()=>{
+   window.downloadRatios=[];
+   window.addEventListener('vosk-progress',({detail})=>window.downloadRatios.push(detail.loaded/detail.size));
+ });
  const cold=Date.now();
  await voice.getByRole('button',{name:'تایپ صوتی',exact:true}).click();
  await voice.getByRole('progressbar',{name:'بارگیری مدل فارسی'}).waitFor();
  await voice.getByRole('button',{name:'مکث',exact:true}).waitFor();
  metrics.realModelColdMs=Date.now()-cold;
+ assert.ok(await page.evaluate(()=>window.downloadRatios.some(ratio=>ratio>0&&ratio<1)));
  await page.waitForTimeout(1200);
  await voice.getByRole('button',{name:'پایان',exact:true}).click();
  await voice.getByText(/گفتار قابل تشخیص پیدا نشد/).waitFor();
