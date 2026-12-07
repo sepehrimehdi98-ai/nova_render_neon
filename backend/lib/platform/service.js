@@ -223,6 +223,28 @@ async function createPlatform(store, { demo = false, origin = 'http://127.0.0.1:
             if (recovery)
                 return recovery;
             if(route==='/lesson-note'&&req.method==='POST')await store.tx(async q=>{const actor=await auth(q,req);if(!actor)fail(401,'ابتدا وارد شوید.');await require('./extensions').limit(q,'lesson-note:'+actor.id,60,60000);});
+            // Secondary administrators require a current administrator session and password reauthentication.
+            if(route==='/admin/secondary-admins'){
+                const actor=await store.tx(q=>auth(q,req));
+                if(!actor)fail(401,'ابتدا وارد شوید.');
+                if(actor.role!=='admin')fail(403,'فقط مدیر می‌تواند مدیر دیگری بسازد.');
+                if(req.method!=='POST')fail(405,'روش درخواست مجاز نیست.');
+                const username=text(data.username,80).toLowerCase(),name=text(data.name);
+                if(!/^[a-z0-9_.-]{3,80}$/.test(username))fail(400,'نام کاربری معتبر نیست.');
+                if(typeof data.currentPassword!=='string'||data.currentPassword.length>256||!data.currentPassword)fail(400,'تأیید گذرواژهٔ مدیر فعلی لازم است.');
+                if(typeof data.password!=='string'||data.password.length<12||data.password.length>256)fail(400,'گذرواژه باید ۱۲ تا ۲۵۶ نویسه داشته باشد.');
+                await store.tx(q=>require('./extensions').limit(q,'secondary-admin:'+actor.id,5,900000));
+                if(!await verifyPassword(data.currentPassword,actor.password_hash))fail(401,'گذرواژهٔ مدیر فعلی صحیح نیست.');
+                const passwordHash=await hashPassword(data.password);
+                return await store.tx(async q=>{
+                    const sessionActor=await auth(q,req),current=await q.one('SELECT password_hash,active,role FROM nova_users WHERE id=?'+(q.postgres?' FOR UPDATE':''),[actor.id]);
+                    if(!sessionActor||!current?.active||current.role!=='admin'||current.password_hash!==actor.password_hash)fail(401,'نشست یا گذرواژه تغییر کرده است؛ دوباره وارد شوید.');
+                    if(await q.one('SELECT id FROM nova_users WHERE username=?',[username]))fail(409,'این نام کاربری وجود دارد.');
+                    const uid=randomUUID();await q.run('INSERT INTO nova_users(id,username,name,role,password_hash,active,created_at) VALUES(?,?,?,?,?,1,?)',[uid,username,name,'admin',passwordHash,now()]);
+                    await audit(q,sessionActor,'account.secondary-admin-created',uid,{username,role:'admin'});
+                    return send(res,201,{id:uid,username,role:'admin'});
+                });
+            }
             // Hash passwords outside database locks, after checking authentication/role in a separate read transaction.
             let newHash;
             if (route === '/users' && req.method === 'POST') {
