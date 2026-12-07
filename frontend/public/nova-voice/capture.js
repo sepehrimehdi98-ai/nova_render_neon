@@ -1,34 +1,35 @@
-class VoskCapture extends AudioWorkletProcessor {
+class NovaVoiceCapture extends AudioWorkletProcessor {
   constructor() {
     super();
-    this.buffer = new Float32Array(Math.ceil(sampleRate / 4));
+    this.samples = new Float32Array(4096);
     this.length = 0;
-    this.done = false;
+    this.active = true;
     this.port.onmessage = ({ data }) => {
-      if (data !== "flush") return;
-      this.done = true;
-      this.flush();
-      this.port.postMessage({ done: true });
+      this.active = data === 'resume';
+      if (data === 'finish') {
+        this.flush();
+        this.port.postMessage('finished');
+      }
     };
   }
 
   flush() {
     if (!this.length) return;
-    const samples = this.buffer.slice(0, this.length);
+    const batch = this.samples.slice(0, this.length);
     this.length = 0;
-    this.port.postMessage({ samples }, [samples.buffer]);
+    this.port.postMessage(batch, [batch.buffer]);
   }
 
   process(inputs) {
-    if (this.done) return false;
-    const audio = inputs[0]?.[0];
-    if (!audio) return true;
-    for (const sample of audio) {
-      this.buffer[this.length++] = sample;
-      if (this.length === this.buffer.length) this.flush();
+    const channel = inputs[0]?.[0];
+    if (this.active && channel) {
+      for (const sample of channel) {
+        this.samples[this.length++] = sample;
+        if (this.length === this.samples.length) this.flush();
+      }
     }
     return true;
   }
 }
 
-registerProcessor("vosk-capture", VoskCapture);
+registerProcessor('nova-voice-capture', NovaVoiceCapture);

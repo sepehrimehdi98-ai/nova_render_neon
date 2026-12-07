@@ -1,1 +1,52 @@
-.lesson-studio .studio-voice{padding:10px 12px;border-top:1px solid #dce0e9;background:#f8faff;min-width:0}.studio-voice-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.lesson-studio .studio-voice .studio-button{min-height:40px;padding:6px 10px;font-size:12px}.studio-voice time{font-variant-numeric:tabular-nums;font-size:15px;margin-inline-end:auto}.studio-voice p,.studio-voice small{font-size:12px!important;color:#646e80;line-height:1.9;margin-top:8px!important;display:block}.voice-phase{font-size:12px}.voice-dot{width:8px;height:8px;background:#a4aab7;border-radius:50%;flex:none}.voice-dot.live{background:#de394a}.lesson-studio .voice-stop{color:#bc2639;border-color:#efc5cd;background:#fff7f8}.studio-voice[data-phase=paused]{background:#fffaf0}.studio-voice[data-phase=processing],.studio-voice[data-phase=loading]{background:#edf3ff}
+.lesson-studio .studio-voice {
+  padding: 8px 12px;
+  min-width: 0;
+}
+.studio-voice-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.lesson-studio .studio-voice .studio-button {
+  min-height: 40px;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+.studio-voice time {
+  font-variant-numeric: tabular-nums;
+  font-size: 15px;
+}
+.voice-phase, .studio-voice p {
+  font-size: 12px;
+}
+.lesson-studio .studio-voice p {
+  color: #646e80;
+  margin-block: 6px 0;
+}
+.lesson-studio .voice-stop {
+  color: #bc2639;
+  border-color: #efc5cd;
+}
+.voice-progress {
+  width: 23px;
+  height: 23px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  transform: rotate(-90deg);
+}
+.voice-progress-track {
+  opacity: .18;
+}
+.voice-progress[data-spinning="true"] {
+  animation: voice-download-spin .85s linear infinite;
+}
+@keyframes voice-download-spin {
+  to { transform: rotate(270deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .voice-progress[data-spinning="true"] { animation: none; }
+}
