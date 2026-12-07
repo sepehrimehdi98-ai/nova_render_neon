@@ -23,3 +23,11 @@ test('password verification safely rejects malformed or excessive parameters', a
   assert.equal(await verifyPassword('anything', 'plain-text-password'), false);
   assert.equal(await verifyPassword('anything', 'scrypt$999999999$8$1$abc$def'), false);
 });
+
+// Simultaneous logins must queue the memory-heavy KDF rather than exhaust RAM.
+test('concurrent password operations preserve every credential', async () => {
+  const passwords = ['Concurrent-teacher-2026!', 'Concurrent-student-2026!'];
+  const hashes = await Promise.all(passwords.map(hashPassword));
+  const results = await Promise.all(hashes.flatMap((hash, i) => [verifyPassword(passwords[i], hash), verifyPassword(passwords[1-i], hash)]));
+  assert.deepEqual(results, [true, false, true, false]);
+});

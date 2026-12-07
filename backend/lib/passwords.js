@@ -2,7 +2,14 @@
 
 const crypto = require('node:crypto');
 const { promisify } = require('node:util');
-const scrypt = promisify(crypto.scrypt);
+const rawScrypt = promisify(crypto.scrypt);
+// Bound peak memory on small instances without weakening password hashing.
+let passwordWork = Promise.resolve();
+function scrypt(...args) {
+  const work = passwordWork.then(() => rawScrypt(...args));
+  passwordWork = work.then(() => undefined, () => undefined);
+  return work;
+}
 
 const KEY_BYTES = 64;
 const SCRYPT_OPTIONS = { N: 1 << 17, r: 8, p: 1, maxmem: 256 * 1024 * 1024 };
