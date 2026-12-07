@@ -1,0 +1,16 @@
+{
+  "realModelColdMs": 5716,
+  "realModelWarmMs": 0,
+  "silence": {
+    "text": "",
+    "ms": 1194
+  },
+  "browserMicrophone": {
+    "bytes": 9754,
+    "transcribeMs": 665,
+    "text": "",
+    "tracksReleased": true
+  },
+  "controlledInsertMs": 79,
+  "checks": "real model, warm cache, silence, cursor insertion, pause/resume timer, save guard, repeated sessions, no-speech, cancellation, permission denial, 320/390/820/1440 layouts, late permission cleanup, continued cursor, automatic 60s cap, saved draft round-trip"
+}
