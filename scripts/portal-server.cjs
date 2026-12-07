@@ -17,6 +17,9 @@ const server=http.createServer((req,res)=>{
  if(process.env.NODE_ENV==='production'){res.setHeader('Strict-Transport-Security','max-age=31536000');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: blob: data:; font-src 'self'; connect-src 'self'; media-src 'self' blob: data: https://cdn.cs50.net; frame-src https://stream.novextech.ir https://kavimo.com https://*.kavimo.com https://kavimo.ir https://*.kavimo.ir; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'");}
 
  let pathname;try{pathname=decodeURIComponent(new URL(req.url,'http://local').pathname)}catch{res.writeHead(400);return res.end()}
+ // Emscripten's trusted binding generator needs JS code generation only inside this worker.
+ // Keep unsafe-eval forbidden on every HTML page and other scripts.
+ if(process.env.NODE_ENV==='production'&&role==='teacher'&&pathname==='/nova-voice/worker.js')res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; connect-src 'self' data:; worker-src 'none'; object-src 'none'; base-uri 'none'");
  if(pathname==='/healthz'&&['GET','HEAD'].includes(req.method)){
   const ready=fs.existsSync(path.join(root,'index.html'));
   res.writeHead(ready?200:503,{'Content-Type':'application/json','Cache-Control':'no-store'});
