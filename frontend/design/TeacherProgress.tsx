@@ -112,9 +112,6 @@ export function StudentPerformance(){
  const chooseDays=(next:PersonalWindow)=>{if(next===days)return;setData(null);setDays(next);updateUrl('progressDays',String(next))};
  const current=data?.courseId===cid&&data.days===days&&Boolean(data.previewMode)===preview?data:null,selected=current?.selected;
  const viewer=useResource(!preview&&cid===presentationCourse&&current?'/me':'');
- const chartOnly=Boolean(!preview&&current&&cid===presentationCourse&&viewer.data?.user?.role==='student'&&viewer.data.user.username==='mehdi-student'&&!selected?.results?.some((row:Row)=>row.score!=null));
- const example=useResource(chartOnly?studentReportPath(cid,days,true):'');
- const exampleRows=chartOnly&&example.data?.courseId===cid&&example.data?.days===days&&example.data?.previewMode===true?example.data.selected?.results?.map((row:Row)=>({...row,title:row.title.replace(/^آزمون /,"")})):undefined;
  const title=courses.find(c=>c.id===cid)?.title;
  const recordedMarks=(selected?.results||[]).filter((row:Row)=>row.score!=null);
 
@@ -133,7 +130,7 @@ export function StudentPerformance(){
     <label>بازهٔ گزارش<select aria-label="بازه عملکرد شخصی" value={days} onChange={e=>chooseDays(e.target.value==='all'?'all':Number(e.target.value))}><option value={7}>۷ روز گذشته</option><option value={30}>۳۰ روز گذشته</option><option value={90}>۹۰ روز گذشته</option><option value="all">همهٔ زمان‌ها</option></select></label>
    </div>
   </header>
-  {preview&&<div className="student-report-preview-notice"><strong>حالت آزمایشی</strong><span>این اعداد فقط برای دیدن طرح‌اند و در کارنامه ثبت نمی‌شوند.</span><a href={studentReportHref(cid)}>نمایش داده‌های واقعی</a></div>}
+  {preview?<a className="nhp-original" href={studentReportHref(cid)}>بازگشت به گزارش اصلی</a>:cid===presentationCourse&&viewer.data?.user?.role==='student'&&viewer.data.user.username==='mehdi-student'&&<a className="nhp-original" href={studentReportHref(cid,true)}>پیش‌نمایش مهدی</a>}
   {error&&<div className="teacher-error" role="alert">{error}<button className="teacher-outline-button" onClick={()=>setRetry(x=>x+1)}>تلاش دوباره</button></div>}
   {loadedCourses&&!cid&&!error&&<p className="teacher-empty">هنوز در دوره‌ای ثبت‌نام نکرده‌اید.</p>}
   {current&&selected?<><div className="student-report-toolbar">
@@ -141,7 +138,7 @@ export function StudentPerformance(){
    <span>به‌روزرسانی: {dateLabel}</span>
   </div>
   <section className="student-report-kpis" aria-label="خلاصهٔ عملکرد">{stats.map(({label,value,icon:Icon,tone})=><div key={label} className={'report-kpi '+tone}><Icon size={19} aria-hidden="true"/><div><span>{label}</span><strong>{value}</strong></div></div>)}</section>
-  <StudentLeagueView key={cid} course={cid} data={current} exampleRows={exampleRows} previewLeague={current.previewMode?current.league:undefined}/>
+  <StudentLeagueView key={cid} course={cid} data={current} previewLeague={current.previewMode?current.league:undefined}/>
   <PersonalActivity data={selected} definition={current.activityDefinition} onAll={days==='all'?undefined:()=>chooseDays('all')}/>
   <section id="report-exams" className="student-report-exams">
    <header className="student-report-section-head"><div><span>نتایج منتشرشده</span><h2>کارنامهٔ دوره</h2></div><a className="nleague-exams-link" aria-label="مشاهدهٔ آزمون‌های این دوره" href={'/exams?course='+encodeURIComponent(cid)}>همهٔ آزمون‌ها <ChevronLeft size={16}/></a></header>
