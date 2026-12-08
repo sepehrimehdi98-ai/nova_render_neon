@@ -55,6 +55,10 @@ const {sampleCourses}=require('../backend/test/fixtures/course-league-data');
    await call('admin','/users',{username,name:'QA '+name,role:name,password},201);
    await call(name,'/login',{username,password});
   }
+  if(process.argv.includes('--exam-surge')){
+   await require('./exam-deadline-resilience.cjs')({app,store,call,password});
+   return;
+  }
   const f=await sampleCourses(call,store);
   const details=await call('teacher','/courses/'+f.python+'/progress?examScope=assessments&detailOnly=1&student='+f.student.id);
   assert.equal(details.selected.results.length,3);
