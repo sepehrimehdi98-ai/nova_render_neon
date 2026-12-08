@@ -293,14 +293,15 @@ export function DashboardShell({ children }: { children: ReactNode }) {
           {children}
         </main>
       </div>
-      <nav className="fixed inset-x-3 bottom-3 z-40 flex justify-around rounded-[22px] border border-white/70 bg-white/95 px-2 py-2 shadow-[0_12px_40px_rgba(45,35,70,.16)] backdrop-blur lg:hidden">
-        {nav.map((item) => {
+      <nav aria-label="میان‌برهای دانش‌آموز" className="student-quick-nav fixed inset-x-3 bottom-3 z-40 flex justify-around rounded-[22px] border border-white/70 bg-white/95 px-2 py-2 shadow-[0_12px_40px_rgba(45,35,70,.16)] backdrop-blur lg:hidden">
+        {nav.slice(0,5).map((item) => {
           const active = item.href === '/' ? pathname === '/' : pathname.startsWith(item.href)
           return (
             <Link
               key={item.href}
               href={item.href}
               aria-label={item.label}
+              aria-current={active?'page':undefined}
               className={`grid min-w-12 place-items-center rounded-2xl px-3 py-2 ${active ? 'bg-[#157659] text-white' : 'text-[#8d8797]'}`}
             >
               <Icon name={item.icon} className="size-5" />

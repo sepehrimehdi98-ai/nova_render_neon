@@ -68,3 +68,21 @@
  .platform-shell :is(.btn,.studio-button,.studio-icon-button,.teacher-icon-button,.admin-live-nav nav button){min-height:44px}
  .platform-shell :is(.studio-icon-button,.teacher-icon-button){min-width:44px}
 }
+
+/* The student uses the same accessible drawer on phones and tablets.
+   Retain the five primary shortcuts on dashboard pages at usable touch sizes. */
+@media(max-width:1023px){
+ .platform-shell.platform-student>.platform-header>nav{display:none!important}
+ .platform-shell.platform-student>.platform-header>.mobile-drawer-trigger{display:grid;place-items:center;width:44px;height:44px;padding:0}
+ .platform-shell.platform-student>.platform-header>.mobile-drawer-trigger>span{display:none}
+ .platform-shell.platform-student>.platform-header>.platform-account{display:flex;flex:1;min-width:0;margin-inline-start:auto}
+ .platform-shell.platform-student>.platform-header>.platform-account>a{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .platform-shell.platform-student>.platform-header>button{margin-inline-start:auto}
+ .platform-shell.platform-student .student-quick-nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:center;bottom:max(12px,env(safe-area-inset-bottom))}
+ .platform-shell.platform-student .student-quick-nav>a{min-height:44px;min-width:44px;padding-inline:0}
+ .platform-shell.platform-student .nova-student-shell>div>main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+}
+@media(max-width:1023px) and (max-height:450px){
+ .platform-shell.platform-student .student-quick-nav{display:none}
+ .platform-shell.platform-student .nova-student-shell>div>main{padding-bottom:24px}
+}
