@@ -72,6 +72,18 @@ test('course-scoped leagues, released answer sheets only for important exams, an
   assert.equal((await call('teacher',scopedResults+encodeURIComponent(new Date(Date.now()+60_000).toISOString()))).results.length,0);
   await call('student',scopedResults+encodeURIComponent(important.since),undefined,403);
   const own=await call('student','/courses/'+f.python+'/my-progress?examScope=important');
+  const prior=new Date(Date.now()-120*86400000).toISOString();
+  await store.tx(async q=>{
+   for(const [course,user,seconds] of [[f.python,f.student.id,47],[f.python,f.second,150],[f.logic,f.student.id,90],[f.python,f.student.id,0]]){
+    const l=await q.one("SELECT id,published_version FROM nova_lessons WHERE course_id=? AND status='published' LIMIT 1",[course]);
+    await q.run('INSERT INTO nova_activity_events VALUES(?,?,?,?,?,?)',[crypto.randomUUID(),user,l.id,l.published_version,seconds,prior]);
+   }
+  });
+  assert.equal(own.selected.activity,0);
+  const all=await call('student','/courses/'+f.python+'/my-progress?examScope=important&days=all');
+  assert.equal(all.days,'all');assert.equal(all.since,null);assert.equal(all.selected.activity,47);
+  assert.equal(all.selected.daily.length,1);assert.equal(Number(all.selected.daily[0].seconds),47);
+  assert.deepEqual(all.selected.recorded,{exercises:0,quizzes:0,exams:3});
   assert.equal(own.change.delta,10);assert.equal(own.change.previous.score,80);assert.equal(own.change.latest.score,90);assert.equal(own.selected.results.length,2);
   assert.equal((await call('student','/courses/'+f.logic+'/my-progress?examScope=important')).change,null);
   await call('teacher','/exams/'+f.final.eid+'/visibility',{showResults:false});

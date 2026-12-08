@@ -39,6 +39,10 @@ const screenshot=async(loc,name)=>{if(process.env.NOVA_LEAGUE_QA_SCREENSHOTS)awa
   }
   const f=await sampleCourses((role,...args)=>portals[role].req(...args),store);
   const {teacher,student}=portals;
+  await store.tx(async q=>{
+   const l=await q.one("SELECT id,published_version FROM nova_lessons WHERE course_id=? AND status='published' LIMIT 1",[f.python]);
+   await q.run('INSERT INTO nova_activity_events VALUES(?,?,?,?,?,?)',[crypto.randomUUID(),f.student.id,l.id,l.published_version,47,new Date(Date.now()-120*86400000).toISOString()]);
+  });
   await teacher.page.goto(teacher.url+'/');
   await sweep(teacher.page,'teacher-dashboard-progress-entry','[aria-label="پیشرفت و لیگ دوره‌ها"]');
   await teacher.page.getByRole('button',{name:'مشاهدهٔ پیشرفت',exact:true}).click();
@@ -195,6 +199,15 @@ const screenshot=async(loc,name)=>{if(process.env.NOVA_LEAGUE_QA_SCREENSHOTS)awa
   await dash.getByLabel('دورهٔ تغییر پیشرفت').selectOption(f.logic);
   await dash.getByText(/دو نتیجهٔ منتشرشده/).waitFor();
   await student.page.goto(student.url+'/progress?course='+f.python);
+  const activityCard=student.page.getByRole('region',{name:'سابقهٔ فعالیت من',exact:true});
+  await activityCard.getByText('برای این دوره و بازه، زمانی از صفحهٔ درس ثبت نشده است.',{exact:false}).waitFor();
+  const personalRange=student.page.getByLabel('بازه عملکرد شخصی',{exact:true});
+  await personalRange.selectOption('all');
+  await activityCard.locator('.student-activity-totals').getByText('۴۷ ثانیه',{exact:true}).waitFor();
+  await activityCard.getByText('مشاهدهٔ زمان فعالیت هر روز',{exact:true}).click();
+  await activityCard.getByRole('cell',{name:'۴۷ ثانیه',exact:true}).waitFor();
+  await sweep(student.page,'student-activity','.student-activity-summary');
+  await personalRange.selectOption('30');
   await student.page.locator('.nleague-rank-grid').getByText('۸۶',{exact:true}).waitFor();
   const rivals=student.page.getByRole('region',{name:'رقبای من در لیگ'});
   await rivals.getByRole('heading',{name:'سه نفر اول و جایگاه من',exact:true}).waitFor();

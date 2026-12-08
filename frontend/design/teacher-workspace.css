@@ -268,3 +268,12 @@
 .teacher-activity-history{margin-top:12px}
 .teacher-activity-history summary{cursor:pointer;font-weight:650;padding:8px 0}
 @media(max-width:620px){.teacher-student-page .teacher-view-header{flex-direction:column;align-items:stretch}.teacher-student-page .teacher-student-title{flex-direction:column;align-items:flex-start}}
+
+.student-activity-summary{margin-bottom:16px}
+.student-activity-summary h2{display:flex;align-items:center;gap:8px;margin:0 0 12px;font-size:1.04rem}
+.student-activity-summary h2 svg{color:#31775a}
+.student-activity-totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:7px}
+.student-activity-totals>div{display:grid;gap:5px;min-width:0;padding:9px 10px;background:#f1f7f3;border:1px solid #dfece4;border-radius:9px;font-size:.81rem}
+.student-activity-totals strong{font-size:1.04rem;color:#204e3c}
+.student-activity-summary>p{margin:8px 0 0;color:#52675f;font-size:.82rem;line-height:1.7}
+.student-activity-summary summary{margin-top:7px;padding:8px 0;cursor:pointer;color:#285d48}
