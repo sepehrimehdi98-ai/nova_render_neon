@@ -338,12 +338,22 @@ const screenshot=async(loc,name)=>{if(process.env.NOVA_LEAGUE_QA_SCREENSHOTS)awa
   assert.equal(await student.page.getByRole('region',{name:'مرور پاسخ‌برگ',exact:true}).count(),0);
   const previewCourse=(await portals.admin.req('/admin/presentation',{action:'prepare'})).courseId;
   await student.req('/courses/'+previewCourse+'/report-preview',undefined,403);
+  const originalExam=(await student.req('/courses/'+previewCourse+'/exams')).exams.find(e=>e.title==='آزمون تشخیصی نمایشی'&&!e.important);
+  assert.ok(originalExam);
+  const now=Date.now();
+  const originalAttempt=await store.tx(async q=>{
+   const existing=await q.one('SELECT id FROM nova_exam_attempts WHERE exam_id=? AND user_id=?',[originalExam.id,f.student.id]);
+   if(existing){await q.run('UPDATE nova_exam_attempts SET score=75,submitted_at=? WHERE id=?',[new Date(now-120000).toISOString(),existing.id]);return existing.id;}
+   const id=crypto.randomUUID();
+   await q.run('INSERT INTO nova_exam_attempts VALUES(?,?,?,?,?,?,?,?)',[id,originalExam.id,f.student.id,new Date(now-300000).toISOString(),new Date(now-90000).toISOString(),'[]',75,new Date(now-120000).toISOString()]);
+   return id;
+  });
+  const home=student.page.getByRole('region',{name:'تغییر پیشرفت در آزمون‌های مهم'});
+  await student.page.goto(student.url+'/?course='+previewCourse+'&reportPreview=1');
+  await home.getByRole('link',{name:'مشاهدهٔ نتیجهٔ آزمون تشخیصی نمایشی',exact:true}).waitFor();
+  assert.equal(await home.getByText('توابع و ورودی‌ها',{exact:true}).count(),0);
   await store.tx(q=>q.run("UPDATE nova_users SET username='mehdi-student',name='مهدی' WHERE id=?",[f.student.id]));
   await student.page.goto(student.url+'/?course='+previewCourse);
-  await student.page.getByRole('link',{name:'پیش‌نمایش مهدی',exact:true}).waitFor();
-  assert.equal(await student.page.getByText('توابع و ورودی‌ها',{exact:true}).count(),0);
-  await student.page.getByRole('link',{name:'پیش‌نمایش مهدی',exact:true}).click();
-  const home=student.page.getByRole('region',{name:'تغییر پیشرفت در آزمون‌های مهم'});
   await home.getByRole('button',{name:'بازگشت به گزارش اصلی',exact:true}).waitFor();
   await home.getByText('۴ ساعت و ۳۶ دقیقه',{exact:true}).waitFor();
   await sweep(student.page,'student-home-report-preview','.report-home-preview');
@@ -363,7 +373,14 @@ const screenshot=async(loc,name)=>{if(process.env.NOVA_LEAGUE_QA_SCREENSHOTS)awa
    if(label==='Desktop'){await sampleResults.getByRole('button',{name:'نمایش همهٔ نتیجه‌ها'}).click();assert.equal(await sampleResults.locator('li').count(),7);}
    await screenshot(home,'Nova-Home-Compact-'+label+'.png');
   }
-  await home.getByRole('link',{name:'مشاهدهٔ گزارش کامل همین دوره',exact:true}).click();
+  assert.equal(new URL(student.page.url()).searchParams.has('reportPreview'),false);
+  await home.getByRole('button',{name:'بازگشت به گزارش اصلی',exact:true}).click();
+  await home.getByRole('link',{name:'مشاهدهٔ نتیجهٔ آزمون تشخیصی نمایشی',exact:true}).getByText('۱۵',{exact:true}).waitFor();
+  assert.equal(await home.getByText('توابع و ورودی‌ها',{exact:true}).count(),0);
+  assert.equal(new URL(student.page.url()).searchParams.get('reportPreview'),'0');
+  await student.page.reload();
+  await home.getByRole('link',{name:'مشاهدهٔ نتیجهٔ آزمون تشخیصی نمایشی',exact:true}).waitFor();
+  await student.page.goto(student.url+'/progress?course='+previewCourse);
   await student.page.getByRole('link',{name:'بازگشت به گزارش اصلی',exact:true}).waitFor();
   await student.page.getByRole('region',{name:'مرور پاسخ‌برگ',exact:true}).waitFor();
   assert.equal(await student.page.getByText('مدال برنز',{exact:true}).count(),2);
@@ -385,9 +402,18 @@ const screenshot=async(loc,name)=>{if(process.env.NOVA_LEAGUE_QA_SCREENSHOTS)awa
   await student.page.getByRole('region',{name:'دریافت گزارش پیشرفت'}).getByRole('button',{name:'JSON داده‌های خام',exact:true}).waitFor();
   await sweep(student.page,'student-real-report-without-preview-data','.student-report-view');
   assert.deepEqual((await student.req('/courses/'+previewCourse+'/my-progress?examScope=important&days=90')).selected,existing.selected);
+  assert.equal((await student.req('/courses/'+previewCourse+'/exams')).exams.find(e=>e.id===originalExam.id).score,75);
+  await store.tx(async q=>{
+   await q.run('INSERT INTO nova_exam_league(exam_id,weight) VALUES(?,?)',[originalExam.id,40]);
+   await q.run('UPDATE nova_exam_attempts SET score=0 WHERE id=?',[originalAttempt]);
+  });
+  await student.page.goto(student.url+'/?course='+previewCourse);
+  await home.getByRole('link',{name:'مشاهدهٔ نتیجهٔ آزمون تشخیصی نمایشی',exact:true}).getByText('۰',{exact:true}).waitFor();
+  assert.equal(await home.getByRole('button',{name:'بازگشت به گزارش اصلی',exact:true}).count(),0);
+  assert.equal(await home.getByText('توابع و ورودی‌ها',{exact:true}).count(),0);
   assert.deepEqual(errors,[]);
   console.log('VIEWPORT_MATRIX='+JSON.stringify(findings));
   assert.deepEqual(findings.filter(x=>x.page>1||x.zone>1||x.outside.length||x.collisions.length),[],'no unintended overflow, out-of-bounds inputs or overlapping chart labels');
-  console.log('PASS: course switching and isolation, private rank, teacher class and individual selection, legacy JSON export, numeric important weight, all-time published results and isolated chart preview, marked analysis in Progress and Exams ordinary exam analysis and dashboard delta at mobile width.');
+  console.log('PASS: course switching and isolation, private rank, teacher class and individual selection, legacy JSON export, numeric important weight, all-time published results and automatic private preview with original-result protection, marked analysis in Progress and Exams ordinary exam analysis and dashboard delta at mobile width.');
  }finally{await browser?.close();await Promise.all(servers.map(server=>new Promise(r=>server.close(r))));await app.close();if(prior===undefined)delete process.env.APP_ORIGINS;else process.env.APP_ORIGINS=prior}
 })().catch(err=>{console.error(err);process.exitCode=1});

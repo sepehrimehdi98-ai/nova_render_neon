@@ -8,7 +8,7 @@ import {api,type Row,downloadCsv} from '../src/live/api';
 import {useResource} from '../src/live/shared';
 import './teacher-workspace.css';
 import './student-course-report.css';
-import {presentationCourse,reportPreviewRequested,studentReportHref,studentReportPath} from './student-report-mode';
+import {presentationCourse,useStudentReportMode,studentReportHref,studentReportPath} from './student-report-mode';
 const n=(v:any,d=1)=>v===null||v===undefined?'—':Number(v).toLocaleString('fa-IR',{maximumFractionDigits:d});
 type TeacherProgressProps={courseId?:string;onCourseChange?:(id:string)=>void;standaloneStudents?:boolean};
 const period=()=>{const v=Number(new URLSearchParams(location.search).get('progressDays'));return [7,30,90].includes(v)?v:30;};
@@ -105,13 +105,14 @@ type PersonalWindow=number|'all';
 export function StudentPerformance(){
  const [courses,setCourses]=useState<Row[]>([]),[cid,setCid]=useState(''),[days,setDays]=useState<PersonalWindow>(()=>new URLSearchParams(location.search).get('progressDays')==='all'?'all':period());
  const [data,setData]=useState<Row|null>(null),[error,setError]=useState(''),[retry,setRetry]=useState(0),[loadedCourses,setLoadedCourses]=useState(false);
- const [previewRequested,setPreviewRequested]=useState(reportPreviewRequested),preview=previewRequested&&cid===presentationCourse;
+ const viewer=useResource(cid===presentationCourse?'/me':'');
+ const eligible=viewer.loading||!viewer.data&&!viewer.error?null:viewer.data?.user?.role==='student'&&viewer.data.user.username==='mehdi-student';
+ const {preview,pending}=useStudentReportMode(cid,eligible);
  useEffect(()=>{const c=new AbortController();api('/courses',undefined,c.signal).then(r=>{const preferred=new URLSearchParams(location.search).get('course');setCourses(r.courses);setCid(r.courses.some((course:Row)=>course.id===preferred)?preferred!:r.courses[0]?.id||'');setLoadedCourses(true)}).catch(e=>{if(!c.signal.aborted)setError(e.message)});return()=>c.abort()},[]);
- useEffect(()=>{if(!cid)return;const c=new AbortController();setError('');api(studentReportPath(cid,days,preview),undefined,c.signal).then(x=>{if(!c.signal.aborted)setData(x)}).catch(e=>{if(!c.signal.aborted)setError(e.message)});return()=>c.abort()},[cid,days,preview,retry]);
+ useEffect(()=>{if(!cid||pending)return;const c=new AbortController();setError('');api(studentReportPath(cid,days,preview),undefined,c.signal).then(x=>{if(!c.signal.aborted)setData(x)}).catch(e=>{if(!c.signal.aborted)setError(e.message)});return()=>c.abort()},[cid,days,preview,pending,retry]);
  const updateUrl=(key:string,value:string)=>{const u=new URL(location.href);u.searchParams.set(key,value);history.replaceState(null,'',u)};
  const chooseDays=(next:PersonalWindow)=>{if(next===days)return;setData(null);setDays(next);updateUrl('progressDays',String(next))};
- const current=data?.courseId===cid&&data.days===days&&Boolean(data.previewMode)===preview?data:null,selected=current?.selected;
- const viewer=useResource(!preview&&cid===presentationCourse&&current?'/me':'');
+ const current=!pending&&data?.courseId===cid&&data.days===days&&Boolean(data.previewMode)===preview?data:null,selected=current?.selected;
  const title=courses.find(c=>c.id===cid)?.title;
  const recordedMarks=(selected?.results||[]).filter((row:Row)=>row.score!=null);
 
@@ -126,11 +127,11 @@ export function StudentPerformance(){
   <header className="student-report-hero">
    <div><span className="student-report-eyebrow"><BookOpen size={16}/>پیشرفت من</span><h1>گزارش عملکرد</h1>{title&&<p>{title}</p>}</div>
    <div className="student-report-filters">
-    <label>دوره<select aria-label="دوره عملکرد شخصی" value={cid} disabled={!courses.length} onChange={e=>{if(e.target.value===cid)return;setData(null);setCid(e.target.value);updateUrl('course',e.target.value);if(previewRequested&&e.target.value!==presentationCourse){const u=new URL(location.href);u.searchParams.delete('reportPreview');history.replaceState(null,'',u);setPreviewRequested(false)}}}>{!courses.length&&<option value="">انتخاب دوره</option>}{courses.map(c=><option key={c.id} value={c.id}>{c.title}</option>)}</select></label>
+    <label>دوره<select aria-label="دوره عملکرد شخصی" value={cid} disabled={!courses.length} onChange={e=>{if(e.target.value===cid)return;setData(null);setCid(e.target.value);updateUrl('course',e.target.value)}}>{!courses.length&&<option value="">انتخاب دوره</option>}{courses.map(c=><option key={c.id} value={c.id}>{c.title}</option>)}</select></label>
     <label>بازهٔ گزارش<select aria-label="بازه عملکرد شخصی" value={days} onChange={e=>chooseDays(e.target.value==='all'?'all':Number(e.target.value))}><option value={7}>۷ روز گذشته</option><option value={30}>۳۰ روز گذشته</option><option value={90}>۹۰ روز گذشته</option><option value="all">همهٔ زمان‌ها</option></select></label>
    </div>
   </header>
-  {preview?<a className="nhp-original" href={studentReportHref(cid)}>بازگشت به گزارش اصلی</a>:cid===presentationCourse&&viewer.data?.user?.role==='student'&&viewer.data.user.username==='mehdi-student'&&<a className="nhp-original" href={studentReportHref(cid,true)}>پیش‌نمایش مهدی</a>}
+  {preview?<a className="nhp-original" href={studentReportHref(cid,false)+'&progressDays='+days}>بازگشت به گزارش اصلی</a>:!pending&&cid===presentationCourse&&eligible===true&&<a className="nhp-original" href={studentReportHref(cid,true)}>پیش‌نمایش مهدی</a>}
   {error&&<div className="teacher-error" role="alert">{error}<button className="teacher-outline-button" onClick={()=>setRetry(x=>x+1)}>تلاش دوباره</button></div>}
   {loadedCourses&&!cid&&!error&&<p className="teacher-empty">هنوز در دوره‌ای ثبت‌نام نکرده‌اید.</p>}
   {current&&selected?<><div className="student-report-toolbar">

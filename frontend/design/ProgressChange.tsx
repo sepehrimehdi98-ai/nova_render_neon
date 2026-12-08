@@ -5,7 +5,7 @@ import {useResource} from '../src/live/shared';
 import './course-league.css';
 import './student-course-report.css';
 import './home-progress-overview.css';
-import {presentationCourse,reportPreviewRequested,studentReportHref,studentReportPath} from './student-report-mode';
+import {presentationCourse,useStudentReportMode,studentReportHref,studentReportPath} from './student-report-mode';
 
 export function ProgressChangeValue({change}:{change?:Row|null}){
  if(!change)return <p className="nleague-empty">برای مقایسه، دو نتیجهٔ منتشرشده از آزمون‌های مهم همین دوره لازم است.</p>;
@@ -21,18 +21,19 @@ function visibleDuration(raw:unknown){
  const mins=Math.floor(seconds/60),h=Math.floor(mins/60),m=mins%60;
  return h?fa(h)+' ساعت'+(m?' و '+fa(m)+' دقیقه':''):fa(mins)+' دقیقه';
 }
-export default function StudentDashboardChange({previewAvailable=false}:{previewAvailable?:boolean}){
- const courses=useResource('/courses'),[selected,setSelected]=useState(()=>new URLSearchParams(location.search).get('course')||''),[previewIntent,setPreviewIntent]=useState(reportPreviewRequested);
+export default function StudentDashboardChange({previewAvailable=false}:{previewAvailable?:boolean|null}){
+ const courses=useResource('/courses'),[selected,setSelected]=useState(()=>new URLSearchParams(location.search).get('course')||'');
  const list:Row[]=courses.data?.courses||[];
- const course=list.find(c=>c.id===selected)||list[0],preview=previewIntent&&course?.id===presentationCourse;
+ const course=list.find(c=>c.id===selected)||list[0];
+ const {preview,pending,setReportMode}=useStudentReportMode(course?.id||'',previewAvailable);
  return <section className="nleague nleague-dashboard report-home-preview nova-home-progress" dir="rtl" aria-label="تغییر پیشرفت در آزمون‌های مهم">
   <header className="nhp-heading">
    <div className="nhp-heading-content"><span className="nhp-heading-icon"><TrendingUp size={24} aria-hidden="true"/></span><h2>خلاصهٔ عملکرد</h2></div>
-   {course&&<div className="nhp-picker"><label htmlFor="nhp-course">دوره</label><div><select id="nhp-course" aria-label="دورهٔ تغییر پیشرفت" value={course.id} onChange={e=>{setSelected(e.target.value);if(previewIntent&&e.target.value!==presentationCourse)setPreviewIntent(false)}}>{list.map(c=><option key={c.id} value={c.id}>{c.title}</option>)}</select><ChevronDown size={16} aria-hidden="true"/></div></div>}
+   {course&&<div className="nhp-picker"><label htmlFor="nhp-course">دوره</label><div><select id="nhp-course" aria-label="دورهٔ تغییر پیشرفت" value={course.id} onChange={e=>setSelected(e.target.value)}>{list.map(c=><option key={c.id} value={c.id}>{c.title}</option>)}</select><ChevronDown size={16} aria-hidden="true"/></div></div>}
   </header>
 
-  {preview&&<button className="nhp-original" type="button" onClick={()=>{setPreviewIntent(false);const u=new URL(location.href);u.searchParams.delete('reportPreview');history.replaceState(null,'',u)}}>بازگشت به گزارش اصلی</button>}
-  {courses.loading?<p role="status">در حال دریافت دوره‌ها…</p>:courses.error?<p role="alert">{courses.error} <button type="button" onClick={courses.reload}>تلاش دوباره</button></p>:course?<CourseChange key={course.id+':'+preview} course={course.id} preview={preview} canPreview={previewAvailable&&course.id===presentationCourse}/>:<p className="nleague-empty">هنوز در دوره‌ای ثبت‌نام نکرده‌اید.</p>}
+  {preview&&<button className="nhp-original" type="button" onClick={()=>setReportMode(false)}>بازگشت به گزارش اصلی</button>}
+  {courses.loading||pending?<p role="status" className="nhp-loading">در حال دریافت گزارش…</p>:courses.error?<p role="alert">{courses.error} <button type="button" onClick={courses.reload}>تلاش دوباره</button></p>:course?<CourseChange key={course.id+':'+preview} course={course.id} preview={preview} canPreview={previewAvailable===true&&course.id===presentationCourse}/>:<p className="nleague-empty">هنوز در دوره‌ای ثبت‌نام نکرده‌اید.</p>}
  </section>;
 }
 const examDay=new Intl.DateTimeFormat('fa-IR',{day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Tehran'});
