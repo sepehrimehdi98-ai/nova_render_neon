@@ -6,6 +6,8 @@ test('presentation setup, private cleanup and released exam reports work across 
  try{
  for(const role of ['admin','teacher','student'])await call(role,'/login',{demoRole:role});
  await call('student','/admin/presentation',undefined,403);const p=await call('admin','/admin/presentation',{action:'prepare'});assert.equal(p.lessons,4);assert.equal(p.learners,5);assert.equal((await call('admin','/admin/presentation',{action:'prepare'})).alreadyPrepared,true);
+ await call('student','/courses/'+p.courseId+'/report-preview',undefined,403);
+ await call('teacher','/courses/'+p.courseId+'/report-preview',undefined,403);
  const cid=p.courseId,course=await call('student','/courses/'+cid);assert.equal(course.lessons.length,4);const ex=(await call('student','/courses/'+cid+'/exams')).exams;assert.equal(ex.length,3);
  const done=ex.find(e=>e.submitted_at),report=await call('student','/exams/'+done.id+'/attempt');assert.equal(report.review,null);assert.ok(report.summary.wrong+report.summary.unanswered>0);assert.equal(report.summary.correct+report.summary.wrong+report.summary.unanswered,8);assert.ok(!Object.hasOwn(report.summary,'items'));
  const open=ex.find(e=>!e.submitted_at),running=await call('student','/exams/'+open.id+'/start',{});assert.equal(running.review,null);assert.ok(!JSON.stringify(running.exam.questions).includes('correct'));
@@ -47,6 +49,16 @@ test('presentation setup, private cleanup and released exam reports work across 
  assert.deepEqual(await store.tx(q=>starter(q)),{status:'identity_not_verified',eligible:1});
  const snapshot=()=>store.tx(q=>q.one('SELECT (SELECT COUNT(*) FROM nova_activity_events) AS activities,(SELECT COUNT(*) FROM nova_exam_attempts) AS attempts,(SELECT COUNT(*) FROM nova_planner) AS plans'));
  const baseline=await snapshot(),second=crypto.randomUUID(),third=crypto.randomUUID();
+ const demoReport=await call('student','/courses/'+cid+'/report-preview?days=30');
+ assert.equal(demoReport.previewMode,true);assert.equal(demoReport.selected.activity,276*60);assert.equal(demoReport.selected.average,75);
+ assert.equal(demoReport.league.own.rank,3);assert.equal(demoReport.league.standings[2].medal,'bronze');
+ assert.equal(demoReport.previewExams['preview-final'].review.percentage,90);
+ assert.equal((await call('student','/courses/'+cid+'/report-preview?days=7')).selected.results.length,2);
+ await call('student','/courses/'+cid+'/report-preview?student=someone',undefined,400);
+ await call('student','/courses/'+cid+'/report-preview',{},403);
+ assert.deepEqual(await snapshot(),baseline);
+ const actualReport=await call('student','/courses/'+cid+'/my-progress?examScope=important&days=30');
+ assert.equal(actualReport.previewMode,undefined);assert.ok(actualReport.selected.results.every(x=>x.score===null));
  await store.tx(async q=>{
   for(const [sid,username] of [[second,'qa-second-student'],[third,'qa-extra-student']]){
    await q.run('INSERT INTO nova_users VALUES(?,?,?,?,?,1,?)',[sid,username,username,'student','test-only',new Date().toISOString()]);

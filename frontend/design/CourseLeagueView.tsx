@@ -1,6 +1,6 @@
 import {ProgressChangeValue} from './ProgressChange';
 import {useState} from 'react';
-import {BarChart3,CheckCircle2,CheckSquare,ChevronLeft,Crown,FileCheck2,Medal,Search,Trophy,Users} from 'lucide-react';
+import {BarChart3,CheckSquare,ChevronLeft,Crown,FileCheck2,Medal,Search,Trophy,Users} from 'lucide-react';
 import {type Row} from '../src/live/api';
 import {useResource} from '../src/live/shared';
 import './course-league.css';
@@ -94,17 +94,20 @@ function StudentRivals({standings,ownScore}:{standings:Row[];ownScore?:number}){
   })}</tbody></table>
  </section>;
 }
-export function StudentLeagueView({course,data}:{course:string;data:Row|null}){
- const r=useResource('/courses/'+encodeURIComponent(course)+'/league');
- const league:Row|null=r.data?.courseId===course?r.data:null,own=league?.own;
+export function StudentLeagueView({course,data,previewLeague}:{course:string;data:Row|null;previewLeague?:Row}){
+ const r=useResource(previewLeague?'':'/courses/'+encodeURIComponent(course)+'/league');
+ const league:Row|null=previewLeague?.courseId===course?previewLeague:r.data?.courseId===course?r.data:null,own=league?.own;
  const standings:Row[]=Array.isArray(league?.standings)?league.standings:[],medal=standings.find(row=>row.self)?.medal;
- return <div dir="rtl" className="nleague nleague-personal">
- <LeagueTrend rows={data?.selected?.results||[]} field="score" label="روند آزمون‌های مهم من"/>
- <section className="nleague-card nleague-personal-rank"><h2><Trophy size={19}/>لیگ دوره</h2>
- {r.loading?<p role="status">در حال دریافت رتبه…</p>:r.error?<p role="alert">{r.error} <button onClick={r.reload}>تلاش دوباره</button></p>:own?.rank!=null?<div className="nleague-rank-grid"><div><span>رتبهٔ من</span><strong>{number(own.rank)} از {number(league?.ranked)}</strong>{medal&&<PodiumMedal value={medal}/>}</div><div><span>امتیاز لیگ</span><strong>{number(own.score)}</strong></div></div>:<p className="nleague-empty">{status[league?.state]||'کارنامه هنوز کامل نیست. غیبت به‌عنوان صفر محاسبه نمی‌شود.'}</p>}
- </section>
- <section className="nleague-card" aria-label="مقایسه دو آزمون مهم"><h2>تغییر نمره</h2><ProgressChangeValue change={data?.change}/></section>
- {league?.state==='released'&&standings.length>1&&<StudentRivals key={course} standings={standings} ownScore={own?.score}/>}
- <a className="nleague-exams-link" href={'/exams?course='+encodeURIComponent(course)}><CheckCircle2 size={17}/>مشاهدهٔ آزمون‌های این دوره</a>
+ return <div id="report-scores" dir="rtl" className="nleague nleague-personal student-report-scoreboard">
+  <div className="student-report-score-column">
+   <LeagueTrend rows={data?.selected?.results||[]} field="score" label="روند آزمون‌های مهم من"/>
+   <section className="nleague-card" aria-label="مقایسه دو آزمون مهم"><h2>تغییر نمره</h2><ProgressChangeValue change={data?.change}/></section>
+  </div>
+  <div className="student-report-league-column">
+   <section className="nleague-card nleague-personal-rank"><h2><Trophy size={19}/>لیگ دوره</h2>
+   {!previewLeague&&r.loading?<p role="status">در حال دریافت رتبه…</p>:r.error?<p role="alert">{r.error} <button onClick={r.reload}>تلاش دوباره</button></p>:own?.rank!=null?<div className="nleague-rank-grid"><div><span>رتبهٔ من</span><strong>{number(own.rank)} از {number(league?.ranked)}</strong>{medal&&<PodiumMedal value={medal}/>}</div><div><span>امتیاز لیگ</span><strong>{number(own.score)}</strong></div></div>:<p className="nleague-empty">{status[league?.state]||'کارنامه هنوز کامل نیست. غیبت به‌عنوان صفر محاسبه نمی‌شود.'}</p>}
+   </section>
+   {league?.state==='released'&&standings.length>1&&<StudentRivals key={course} standings={standings} ownScore={own?.score}/>}
+  </div>
  </div>
 }

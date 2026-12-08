@@ -30,8 +30,8 @@ function extractAnswer(doc,question){
  const selected=parts.slice(0,count);return {answer:selected.length?(summary?'گزیدهٔ نکات سند شما':'بخش‌های مرتبط با پرسش شما')+'\n\n'+selected.map(p=>'• '+p.text.slice(0,650)).join('\n\n'):'بخشی مرتبط با این پرسش در متن سند پیدا نشد. پرسش را با واژه‌های موجود در فایل دقیق‌تر کنید.',sources:selected.map(p=>({documentId:doc.id,title:doc.name,page:p.page,unit:doc.mime==='application/pdf'?'صفحه':'بخش',excerpt:p.text.slice(0,650)})),mode:'local',verification:'extractive-not-generative'};
 }
 async function teacherWorkspace(c){
- const {q,u,route,req,data,url,scope,send,res,fail,id,text}=c;const m=route.match(/^\/courses\/([^/]+)\/(documents|progress|progress-roster|my-progress)(?:\/([^/]+))?(?:\/(chat|messages|jobs|file))?$/);if(!m)return null;
- const cid=id(m[1]);await scope(q,u,cid);if(m[2]==='my-progress'){if(req.method!=='GET'||u.role!=='student')fail(403,'فقط عملکرد شخصی دانش‌آموز');return personalProgress(c,cid);}if(u.role==='student'&&(m[2]!=='documents'||m[3]&&m[4]!=='file'))fail(403,'این بخش فقط برای مدرس و مدیر است.');const reply=(x,status=200)=>send(res,status,x);
+ const {q,u,route,req,data,url,scope,send,res,fail,id,text}=c;const m=route.match(/^\/courses\/([^/]+)\/(documents|progress|progress-roster|my-progress|report-preview)(?:\/([^/]+))?(?:\/(chat|messages|jobs|file))?$/);if(!m)return null;
+ const cid=id(m[1]);await scope(q,u,cid);if(m[2]==='report-preview'&&!m[3])return require('./student-report-preview').studentReportPreview(c,cid);if(m[2]==='my-progress'){if(req.method!=='GET'||u.role!=='student')fail(403,'فقط عملکرد شخصی دانش‌آموز');return personalProgress(c,cid);}if(u.role==='student'&&(m[2]!=='documents'||m[3]&&m[4]!=='file'))fail(403,'این بخش فقط برای مدرس و مدیر است.');const reply=(x,status=200)=>send(res,status,x);
  if(m[2]==='progress'){if(req.method!=='GET')fail(405,'روش مجاز نیست.');return progress(c,cid);}
  if(m[2]==='progress-roster'){
   if(req.method!=='GET'||m[3])fail(405,'روش مجاز نیست.');

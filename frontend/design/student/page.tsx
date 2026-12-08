@@ -12,7 +12,7 @@ import { Icon, SectionHead } from './nova-ui'
 
 export default function HomePage() {
   const [learning,setLearning]=useState<any>(null);useEffect(()=>{api('/profile/account').then(r=>setLearning(r.learning)).catch(()=>{})},[]);
-  const [userName,setUserName]=useState('');useEffect(()=>{api('/me').then(r=>setUserName(r.user.name.split(' ')[0])).catch(()=>{})},[]);
+  const [userName,setUserName]=useState(''),[previewAvailable,setPreviewAvailable]=useState(false);useEffect(()=>{api('/me').then(r=>{setUserName(r.user.name.split(' ')[0]);setPreviewAvailable(r.user.username==='mehdi-student')}).catch(()=>{})},[]);
   const [pointer, setPointer] = useState({ x: 70, y: 35 })
   const move = (e: PointerEvent<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect()
@@ -77,7 +77,7 @@ export default function HomePage() {
 
       <div className="mt-7 grid gap-7 xl:grid-cols-[1fr_340px]">
         <div>
-          <StudentActivitySummary/><StudentDashboardChange/>
+          <StudentActivitySummary/><StudentDashboardChange previewAvailable={previewAvailable}/>
         </div>
         <aside className="space-y-5">
           <div className="student-home-achievement rounded-[26px] bg-[#e9f7c9] p-5">
