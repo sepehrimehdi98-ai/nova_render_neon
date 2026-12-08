@@ -101,5 +101,4 @@
 .nl-student-exam-filters>.nl-button[aria-pressed=true]{background:var(--nl-blue);border-color:var(--nl-blue);color:#fff}
 .nl-student-exam-filters>.nl-button>span{display:inline-grid;place-items:center;min-width:1.55em;padding-inline:3px;border-radius:20px;background:#4165aa12}
 .nl-student-exam-filters>.nl-button[aria-pressed=true]>span{background:#ffffff30}
-@media(max-width:480px){.nl-student-exam-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.nl-student-exam-filters>.nl-button{gap:4px;padding-inline:4px;line-height:1.5}}
-@media(max-width:360px){.nl-student-exam-filters>.nl-button{flex-direction:column;gap:1px}}
+@media(max-width:480px){.nl-student-exam-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.nl-student-exam-filters>.nl-button{gap:4px;padding-inline:4px;line-height:1.5}}

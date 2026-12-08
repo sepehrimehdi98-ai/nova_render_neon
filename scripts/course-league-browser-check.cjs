@@ -153,6 +153,8 @@ const screenshot=async(loc,name)=>{if(process.env.NOVA_LEAGUE_QA_SCREENSHOTS)awa
   await student.page.locator('.nexam-actions').getByRole('button',{name:'بازگشت به آزمون‌ها',exact:true}).click();
   const waiting=(await teacher.req('/courses/'+f.python+'/exams',payload('آزمون مبحث فهرست‌ها',null),201)).id;
   const ongoing=(await teacher.req('/courses/'+f.python+'/exams',payload('آزمون مبحث رشته‌ها',null),201)).id;
+  const future={...payload('آزمون تابع‌ها',null),opensAt:new Date(Date.now()+3600000).toISOString(),closesAt:new Date(Date.now()+7200000).toISOString()};
+  await teacher.req('/courses/'+f.python+'/exams',future,201);
   await student.req('/exams/'+ongoing+'/start',{});
   await student.page.reload();
   const filterBar=student.page.getByRole('group',{name:'دسته‌بندی آزمون‌های من'});
@@ -160,10 +162,18 @@ const screenshot=async(loc,name)=>{if(process.env.NOVA_LEAGUE_QA_SCREENSHOTS)awa
   const waitingCard=cards.filter({has:student.page.getByRole('heading',{name:'آزمون مبحث فهرست‌ها',exact:true})});
   const ongoingCard=cards.filter({has:student.page.getByRole('heading',{name:'آزمون مبحث رشته‌ها',exact:true})});
   await waitingCard.getByRole('button',{name:'مشاهده و شروع',exact:true}).waitFor();
-  assert.equal(await cards.count(),5);
+  assert.equal(await cards.count(),6);
   await filterBar.getByRole('button',{name:'شرکت نکرده‌ام',exact:true}).click();
   assert.equal(await cards.count(),1);
   assert.equal(await waitingCard.getByRole('button',{name:'مشاهده و شروع',exact:true}).isVisible(),true);
+  await filterBar.getByRole('button',{name:'پیش‌رو',exact:true}).click();
+  assert.equal(await cards.count(),1);
+  const upcomingCard=cards.filter({has:student.page.getByRole('heading',{name:'آزمون تابع‌ها',exact:true})});
+  await upcomingCard.getByRole('button',{name:'مشاهده جزئیات',exact:true}).click();
+  const upcomingDialog=student.page.getByRole('dialog',{name:'مشخصات آزمون پیش از شروع'});
+  assert.equal(await upcomingDialog.getByRole('button',{name:'تأیید و شروع آزمون',exact:true}).isEnabled(),false);
+  await upcomingDialog.getByRole('button',{name:/بستن/}).click();
+  await sweep(student.page,'student-upcoming-exams','.nova-exam-list');
   await filterBar.getByRole('button',{name:'شرکت کرده‌ام',exact:true}).click();
   await ongoingCard.getByRole('button',{name:'ادامه آزمون',exact:true}).waitFor();
   assert.equal(await waitingCard.count(),0);
