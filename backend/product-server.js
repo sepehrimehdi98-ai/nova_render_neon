@@ -15,8 +15,9 @@ async function start({ onStartup = () => {}, port = Number(process.env.PORT || 3
         throw new Error('Production requires HTTPS APP_ORIGIN, PostgreSQL and demo mode disabled.');
     if (process.env.NODE_ENV === 'production' && (process.env.BOOTSTRAP_ADMIN_PASSWORD || process.env.BOOTSTRAP_ADMIN_USERNAME || process.env.BOOTSTRAP_ADMIN_NAME || process.env.ADMIN_RECOVERY_PASSWORD || process.env.ADMIN_RECOVERY_USERNAME)) throw new Error('Remove bootstrap environment variables before starting the server.');
     for(const allowed of (process.env.APP_ORIGINS||'').split(',').filter(Boolean)){const u=new URL(allowed);if(u.origin!==allowed||(process.env.NODE_ENV==='production'&&u.protocol!=='https:'))throw Error('APP_ORIGINS must contain exact HTTPS origins in production.');}
-    onStartup('database_connect_and_migrate');
-    const store = providedStore || await openStore();
+    const migrate = require('./lib/platform/database-access').autoMigrateAtStartup();
+    onStartup(migrate ? 'database_connect_and_migrate' : 'database_connect');
+    const store = providedStore || await openStore({ migrate });
     onStartup('platform_initialization');
     if (demo && store.postgres)
         throw new Error('Local role access cannot be enabled against PostgreSQL.');

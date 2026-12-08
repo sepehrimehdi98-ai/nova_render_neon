@@ -109,3 +109,12 @@
  .admin-live-main .admin-course-counts>span{font-size:13px;line-height:2;max-width:100%}
  .admin-live-main :is(.admin-course-summary h2,.admin-lesson-cards h3,.admin-course-choices strong){white-space:normal;overflow:visible;text-overflow:clip;line-height:2}
 }
+
+/* A desktop sidebar leaves less width for the class report than the viewport suggests. */
+@media(min-width:761px){
+ .admin-live-main .teacher-view-header{flex-wrap:wrap}
+ .admin-live-main .teacher-view-header>div{flex:1 1 540px;min-inline-size:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) minmax(110px,max-content)}
+ .admin-live-main .teacher-view-header label{min-inline-size:0}
+ .admin-live-main .teacher-view-header label>svg{flex:none}
+ .admin-live-main .teacher-view-header select{min-inline-size:0;max-inline-size:100%;width:100%;text-overflow:ellipsis}
+}

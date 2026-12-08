@@ -592,7 +592,7 @@ function درس‌هاPage() {
     <section className="lesson-studio" dir="rtl" aria-label="سازنده درس">
       <header className="studio-header">
         <button className="studio-button studio-back" onClick={()=>setBuilder(false)} aria-label="بازگشت به مدیریت درس‌ها"><ChevronLeft size={18}/>بازگشت به درس‌ها</button>
-        <nav className="studio-breadcrumb" aria-label="مسیر صفحه"><Home size={17}/><span>‹</span><span>{courses.find(c=>c.id===course)?.title||'دوره پایتون'}</span><span>/</span><button onClick={()=>setBuilder(false)}>مدیریت درس‌ها</button></nav>
+        <nav className="studio-breadcrumb" aria-label="مسیر صفحه"><Home size={17}/><span>‹</span><span className="studio-breadcrumb-course" title={courses.find(c=>c.id===course)?.title}>{courses.find(c=>c.id===course)?.title||'دوره پایتون'}</span><span>/</span><button onClick={()=>setBuilder(false)}>مدیریت درس‌ها</button></nav>
         <h1 className="teacher-sr-only">{saved?'ویرایش درس':'ساخت درس جدید'}</h1>
         <div className="studio-header-actions"><AiGuide sections={builderGuide} scope=".lesson-studio" label="راهنمای درس‌ساز"/><button className="studio-button" disabled={voiceBlock!==null} onClick={()=>setPreview(true)}><Icon name="eye" size={20}/>پیش‌نمایش</button><button className="studio-button studio-primary" disabled={busy} onClick={()=>void save(false)}><Upload size={19}/>{busy?'در حال ذخیره…':'ذخیره پیش‌نویس'}</button></div>
       </header>

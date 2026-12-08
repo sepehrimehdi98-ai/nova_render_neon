@@ -178,3 +178,11 @@
 .studio-structured{padding:14px;display:grid;gap:12px;background:#f6f9f6;border-top:1px solid #dce7df;}.studio-structured label{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;}.studio-structured textarea{width:100%;min-height:85px;border:1px solid #d5e0d8;border-radius:6px;padding:10px;background:#fff;line-height:1.9;}.studio-structured input:not([type=radio]){flex:1;min-width:100px;padding:9px;border:1px solid #d4e0d7;border-radius:6px;}.studio-completion{display:flex;flex-wrap:wrap;align-items:center;gap:18px;border-top:1px solid #dce5df;padding:20px;font-size:12px;}.studio-completion label{display:flex;align-items:center;gap:7px;}.studio-completion input[type=number]{width:70px;border:1px solid #cddbd1;border-radius:6px;padding:7px;}.studio-preview-content:has(.lesson-experience){max-width:1400px!important;padding:24px!important;}
 .studio-event-editor{padding:18px;border-top:1px solid #dce6dd;font-size:12px;}.studio-event-editor summary{cursor:pointer;color:#295e42;font-weight:750;}.studio-event-editor p,.studio-event-editor li{line-height:1.9;font-size:11px;color:#647b69;}.studio-event-editor form{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin:15px 0;}.studio-event-editor label{display:grid;gap:7px;min-width:160px;}.studio-event-editor input,.studio-event-editor select{padding:9px;border:1px solid #cfddd1;background:white;border-radius:6px;}
 @media(min-width:1100px){.studio-library,.studio-assistant{position:sticky;top:150px;align-self:start;max-height:calc(100dvh - 170px);overflow-y:auto;scrollbar-width:thin;}.studio-assistant .document-chat-compact{min-height:0;}}
+
+/* Long course titles should shrink before the toolbar actions. */
+@media(min-width:981px){
+ .studio-header .studio-breadcrumb{min-inline-size:0;flex:0 1 auto}
+ .studio-header .studio-breadcrumb>:not(.studio-breadcrumb-course){flex-shrink:0}
+ .studio-header .studio-breadcrumb-course{min-inline-size:0;overflow:hidden;text-overflow:ellipsis}
+ .studio-header .studio-header-actions{flex-shrink:0}
+}
