@@ -45,6 +45,8 @@ const screenshot=async(loc,name)=>{if(process.env.NOVA_LEAGUE_QA_SCREENSHOTS)awa
   const course=teacher.page.getByLabel('دوره پیشرفت',{exact:true});
   await course.locator('option[value="'+f.python+'"]').waitFor({state:'attached'});
   await course.selectOption(f.python);
+  await course.focus();assert.equal(await course.evaluate(e=>getComputedStyle(e).outlineStyle),'none','no blue inner outline on the teacher course selector');
+  assert.notEqual(await course.evaluate(e=>getComputedStyle(e.closest('label')).boxShadow),'none','keyboard focus stays visible on its wrapper');
   const league=teacher.page.getByRole('region',{name:'جدول لیگ همین دوره'});
   await league.getByText('میان‌ترم',{exact:true}).waitFor();await league.getByText('کارنامه ناقص',{exact:true}).waitFor();
   const classAnalysis=teacher.page.getByRole('region',{name:'تحلیل آزمون‌های مهم',exact:true});

@@ -29,6 +29,14 @@ test('presentation setup, private cleanup and released exam reports work across 
  const countBefore=await counts();await call('admin','/admin/presentation',{action:'history'});assert.deepEqual(await counts(),countBefore,'refresh does not duplicate activity or attempts');
  const presenterAfter=await call('student','/exams/'+done.id+'/attempt');assert.deepEqual(presenterAfter.summary,report.summary,'existing presenter results are preserved');
 
+ const seed=require('../lib/platform/presentation-showcase').seedPresentationShowcase;
+ const first=await store.tx(q=>seed(q));assert.equal(first.status,'seeded');assert.equal(first.learners,4);assert.equal(first.markedExams,2);assert.equal(first.upcomingExams,3);assert.equal(first.classes,3);assert.equal(first.submittedAttempts,8);assert.ok(first.activityEvents>1500);
+ assert.deepEqual(await store.tx(q=>seed(q)),{status:'already_seeded'});
+ const league=await call('teacher','/courses/'+cid+'/league');assert.equal(league.state,'released');assert.equal(league.ranked,4);
+ const important=await call('teacher','/courses/'+cid+'/progress?examScope=important&days=30');assert.equal(important.exams.length,2);assert.ok(important.exams.every(e=>Number(e.attempts)===4));assert.ok(Number(important.summary.average)>0);
+ const fresh=(await call('student','/courses/'+cid+'/exams')).exams.filter(e=>Date.parse(e.opens_at)>Date.now());
+ assert.equal(fresh.length,3);assert.ok(fresh.every(e=>e.attempt_id===null));assert.equal((await call('student','/courses/'+cid+'/my-progress?examScope=important')).selected.results.filter(e=>e.score!==null).length,0);
+ const events=await store.tx(q=>q.all("SELECT starts_at FROM nova_class_events WHERE course_id=? AND kind='class'",[cid]));assert.equal(events.length,3);assert.ok(events.every(e=>Date.parse(e.starts_at)>Date.now()));
  const lid=course.lessons[0].id,thread=(await call('student','/courses/'+cid+'/student-chats',{title:'QA presentation temporary'},201)).id;
  // Fixture uses demo logins, so whitelist account names explicitly for the cleanup test only.
  await store.tx(q=>q.run("UPDATE nova_users SET username='mehdi-student' WHERE role='student' AND id=(SELECT user_id FROM nova_student_threads WHERE id=?)",[thread]));

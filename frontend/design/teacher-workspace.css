@@ -257,3 +257,7 @@
  .teacher-progress .teacher-view-header>div{min-inline-size:0;flex-wrap:wrap}
  .teacher-progress .teacher-view-header>div>.progress-student-picker{min-inline-size:0;max-inline-size:100%}
 }
+
+/* Keep the course select's keyboard cue on the field wrapper, not as a blue inner box. */
+.teacher-progress .teacher-view-header select[aria-label="دوره پیشرفت"]:focus{outline:none;box-shadow:none}
+.teacher-progress .teacher-view-header label:has(select[aria-label="دوره پیشرفت"]:focus){border-color:#5f5272;box-shadow:0 0 0 1px #5f5272}
