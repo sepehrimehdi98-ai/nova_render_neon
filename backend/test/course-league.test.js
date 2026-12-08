@@ -18,6 +18,16 @@ test('course-scoped leagues, released answer sheets only for important exams, an
   assert.equal((await call('student',league)).state,'in_progress');
   assert.equal((await call('teacher',league)).rows[0].rank,null);
   await call('teacher','/courses/'+f.hidden+'/league',undefined,403);
+  const roster=await call('teacher','/courses/'+f.python+'/progress-roster');
+  assert.deepEqual(roster.students.map(x=>x.id).sort(),[f.student.id,f.second].sort());
+  assert.equal(roster.students.every(x=>Object.keys(x).sort().join(',')==='id,name'),true);
+  await call('teacher','/courses/'+f.hidden+'/progress-roster',undefined,403);
+  await call('student','/courses/'+f.python+'/progress-roster',undefined,403);
+  await call('student','/courses/'+f.python+'/progress?student='+f.second+'&detailOnly=1',undefined,403);
+  await call('student','/courses/'+f.python+'/my-progress?student='+f.second,undefined,400);
+  const individual=await call('teacher','/courses/'+f.python+'/progress?examScope=important&student='+f.student.id+'&detailOnly=1');
+  assert.equal(individual.selected.id,f.student.id);assert.equal(individual.students,undefined);
+
   await call('student','/courses/'+f.hidden+'/league',undefined,403);
   await call('teacher','/courses/'+f.python+'/exams',payload('invalid',101),400);
   const mid=await call('student','/exams/'+f.mid.eid+'/attempt'),ordinary=await call('student','/exams/'+f.practice.eid+'/attempt');
@@ -41,8 +51,39 @@ test('course-scoped leagues, released answer sheets only for important exams, an
   await call('teacher','/exams/'+f.final.eid+'/visibility',{showResults:false});
   assert.equal((await call('student','/courses/'+f.python+'/my-progress?examScope=important')).change,null);
   const legacy=await call('teacher','/courses/'+f.python+'/progress');
-  assert.equal(legacy.exams.length,3);assert.equal(legacy.courseTitle,'نمونه: پایتون مقدماتی');
+  assert.equal(legacy.exams.length,3);assert.equal(legacy.courseTitle,'پایتون مقدماتی');
+  const timed=(await call('teacher','/courses/'+f.python+'/exams',payload('آزمون محدود به زمان',1),201)).id;
+  await call('student','/exams/'+timed+'/start',{});
+  const deadline=new Date(Date.now()-120_000).toISOString();
+  await store.tx(async q=>{
+   await q.run('UPDATE nova_exams SET closes_at=? WHERE id=?',[deadline,timed]);
+   await q.run('UPDATE nova_exam_attempts SET deadline=? WHERE exam_id=? AND user_id=?',[deadline,timed,f.student.id]);
+  });
+  const firstView=await call('student','/courses/'+f.python+'/my-progress?examScope=important');
+  const persisted=firstView.selected.results.find(x=>x.id===timed);
+  assert.equal(persisted.score,0);assert.equal(persisted.submitted_at,deadline);
+  const dashboardClass=await call('teacher','/courses/'+f.python+'/progress?examScope=important');
+  assert.equal(dashboardClass.exams.find(x=>x.id===timed).average,0);
+  const resultCard=(await call('student','/courses/'+f.python+'/exams')).exams.find(x=>x.id===timed);
+  assert.equal(resultCard.submitted_at,deadline);assert.equal(resultCard.score,0);
+  const attempt=await call('student','/exams/'+timed+'/attempt');
+  assert.equal(attempt.summary.percentage,0);assert.equal(attempt.attempt.timedOut,true);
   await call('admin','/courses/'+f.python+'/members',{userId:f.student.id,active:false});
   await call('student',league,undefined,403);
+  const remaining=await call('teacher','/courses/'+f.python+'/progress-roster');
+  assert.deepEqual(remaining.students.map(x=>x.id),[f.second]);
+  await call('teacher','/courses/'+f.python+'/progress?student='+f.student.id+'&detailOnly=1',undefined,404);
+  await store.tx(async q=>{for(let i=0;i<500;i++){
+   const key='synthetic-roster-extra-'+i;
+   await q.run('INSERT INTO nova_users (id,username,name,role,password_hash,active,created_at) VALUES (?,?,?,?,?,1,?)',[key,key,'A '+key,'student','test-only-no-login',new Date().toISOString()]);
+   await q.run("INSERT INTO nova_enrollments (course_id,user_id,status) VALUES (?,?,'active')",[f.python,key]);
+  }});
+  const large=await call('teacher','/courses/'+f.python+'/progress');
+  const fullRoster=await call('teacher','/courses/'+f.python+'/progress-roster');
+  assert.equal(large.students.length,500);assert.equal(large.summary.students,501);
+  assert.equal(fullRoster.students.length,501);
+  assert.equal((await call('teacher','/courses/'+f.python+'/progress?student='+f.second+'&detailOnly=1')).selected.id,f.second);
+
+
  }finally{await app.close()}
 });

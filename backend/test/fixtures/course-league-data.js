@@ -12,14 +12,14 @@ const concepts=[
  ['کدام تابع مقدار را از کاربر می‌گیرد؟',['print','input'],1]
 ];
 const questions=concepts.map(([prompt,options,correct])=>({prompt,options,correct,points:1,explanation:'انتخاب درست: '+options[correct]}));
-const lesson={title:'درس نمونهٔ آزمایش مسیر پیشرفت',completion:{video:false,practice:false,quiz:false},blocks:[{id:'sample',kind:'text',body:'این داده فقط برای اجرای آزمون آزمایشی است.'}],exercise:{prompt:'یک مثال بزنید'},quiz:[{prompt:'آماده‌اید؟',options:['بله','خیر'],correct:0}]};
+const lesson={title:'مبانی متغیرها و عملگرها',completion:{video:false,practice:false,quiz:false},blocks:[{id:'sample',kind:'text',body:'متغیر نامی است که به یک مقدار اشاره می‌کند.'}],exercise:{prompt:'یک مثال بزنید'},quiz:[{prompt:'آماده‌اید؟',options:['بله','خیر'],correct:0}]};
 const payload=(title,weight,showResults=true)=>({title,questions,important:weight!=null,...(weight!=null?{leagueWeight:weight}:{}),showResults,opensAt:new Date(Date.now()-60000).toISOString(),closesAt:new Date(Date.now()+3600000).toISOString(),durationMinutes:30,passScore:70,status:'published'});
 const answersFor=count=>questions.map((q,i)=>i<count?q.correct:i===9?null:1-q.correct);
 async function sampleCourses(call,store,{leaveFinalOpen=false}={}){
  const users=(await call('admin','/users')).users,teacher=users.find(u=>u.role==='teacher'),student=users.find(u=>u.role==='student');
  const second=(await call('admin','/users',{username:'incomplete_league_qa',name:'عضو با کارنامه ناقص',role:'student',password:'isolated-league-test-2026!'},201)).id;
  async function makeCourse(title){const cid=(await call('admin','/courses',{title},201)).id;for(const userId of [teacher.id,student.id,second])await call('admin','/courses/'+cid+'/members',{userId,active:true});const lessonId=(await call('teacher','/courses/'+cid+'/lessons',lesson,201)).id;await call('teacher','/lessons/'+lessonId+'/publish',{draftRev:1});await call('admin','/courses/'+cid+'/status',{status:'published'});return cid}
- const python=await makeCourse('نمونه: پایتون مقدماتی'),logic=await makeCourse('نمونه: منطق برنامه‌نویسی');
+ const python=await makeCourse('پایتون مقدماتی'),logic=await makeCourse('منطق برنامه‌نویسی');
  const hidden=(await call('admin','/courses',{title:'دورهٔ خارج از دسترسی'},201)).id;
  async function exam(cid,title,count,weight,opts={}){
   const eid=(await call('teacher','/courses/'+cid+'/exams',payload(title,weight,opts.showResults),201)).id;

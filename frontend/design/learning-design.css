@@ -85,3 +85,21 @@
 .course-workspace:has(.nova-learning-view){--purple:#1258ec;--purple-soft:#edf3ff;--line:#e1e6ee;--ink:#202a3a;--muted:#738099;}
 .nl-timeout-notice{display:flex;align-items:flex-start;gap:13px;margin:16px 22px;padding:18px 20px;background:#fff4e6;border:1px solid #e9bf8d;border-radius:11px;color:#8a491e;}.nl-timeout-notice>svg{flex-shrink:0;margin-top:3px;color:#b66826;}.nl-timeout-notice strong{font-size:17px;font-weight:800;}.nl-timeout-notice p{font-size:12px;line-height:2;margin:6px 0 0;color:#795332;}.nl-countdown.nl-time-critical{color:#a43e30;background:#fff0e9;border-color:#e4a896;}.nl-timeout-notice .nl-button{margin-top:10px;background:#fff;color:#895224;border-color:#d2ac7b;}@media(max-width:600px){.nl-timeout-notice{margin:12px;padding:14px;}.nl-timeout-notice strong{font-size:15px;}}
 .nova-assessment-report{text-align:right;width:100%;margin:24px auto;color:#263b35}.assessment-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:10px;margin:18px 0}.assessment-summary>div{background:#eef6f1;border:1px solid #d5e6db;border-radius:12px;padding:14px}.assessment-summary span,.assessment-summary strong{display:block}.assessment-summary strong{font-size:23px;margin-top:8px}.assessment-items{display:grid;gap:14px}.assessment-item{border:1px solid #dbe3e7;border-inline-start:4px solid #b0b7bc;border-radius:12px;padding:16px;background:#fff}.assessment-item.correct{border-inline-start-color:#288451}.assessment-item.wrong{border-inline-start-color:#b74343}.assessment-item header{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.assessment-item p{line-height:2;white-space:pre-wrap;overflow-wrap:anywhere}.assessment-item pre{overflow:auto;background:#122e27;color:#e3f3eb;padding:14px;border-radius:8px}.assessment-explanation{background:#f2f6fa;padding:12px;border-radius:8px}
+
+/* Keep both exam-builder actions within the viewport on narrow phones. */
+@media(max-width:480px){
+ .nova-exam-builder>.nl-full-header{min-inline-size:0;padding-inline:12px}
+ .nova-exam-builder>.nl-full-header>.nl-save-state{min-inline-size:0;overflow-wrap:anywhere}
+ .nova-exam-builder>.nl-full-header>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));min-inline-size:0;gap:7px}
+ .nova-exam-builder>.nl-full-header>div>button{min-inline-size:0;white-space:normal;overflow-wrap:anywhere;padding-inline:7px;min-block-size:44px;justify-content:center;text-align:center}
+ .nova-exam-builder>.nl-builder-grid{min-inline-size:0}
+}
+
+/* Student exam filters keep the existing cards and result flow. */
+.nl-student-exam-filters{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+.nl-student-exam-filters>.nl-button{min-height:44px;white-space:normal;text-align:center;padding:7px 12px}
+.nl-student-exam-filters>.nl-button[aria-pressed=true]{background:var(--nl-blue);border-color:var(--nl-blue);color:#fff}
+.nl-student-exam-filters>.nl-button>span{display:inline-grid;place-items:center;min-width:1.55em;padding-inline:3px;border-radius:20px;background:#4165aa12}
+.nl-student-exam-filters>.nl-button[aria-pressed=true]>span{background:#ffffff30}
+@media(max-width:480px){.nl-student-exam-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.nl-student-exam-filters>.nl-button{gap:4px;padding-inline:4px;line-height:1.5}}
+@media(max-width:360px){.nl-student-exam-filters>.nl-button{flex-direction:column;gap:1px}}

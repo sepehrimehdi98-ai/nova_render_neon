@@ -18,7 +18,7 @@ function ResponseSheet({report}:{report:Row}){
  <small>امتیاز سؤال: {fa(q.earnedPoints)} از {fa(q.points)}</small></details>)}</div>
  </section>
 }
-export default function ExamOutcome({state,onBack,onRefresh}:{state:Row;onBack:()=>void;onRefresh:()=>Promise<void>}){
+export default function ExamOutcome({state,onBack,onRefresh,backLabel='بازگشت به آزمون‌ها'}:{state:Row;onBack:()=>void;onRefresh:()=>Promise<void>;backLabel?:string}){
  const exam=state.exam,attempt=state.attempt,summary=state.summary,review=state.review;
  const score=attempt.score==null?null:Number(attempt.score),passed=score!==null&&score>=exam.passScore;
  const [refreshing,setRefreshing]=useState(false),[error,setError]=useState('');
@@ -33,6 +33,6 @@ export default function ExamOutcome({state,onBack,onRefresh}:{state:Row;onBack:(
   {exam.important&&<section className="nexam-panel nexam-weight"><span><Crown size={18}/>آزمون مهم · اثرگذار در لیگ دوره</span><b>{exam.leagueShare==null?'وزن '+fa(exam.leagueWeight):fa(exam.leagueShare)+'٪'}</b></section>}
   {review?.keyReleased&&exam.important?<ResponseSheet key={exam.id} report={review}/>:exam.important&&<p className="nexam-hint">مرور پاسخ‌برگ بعد از پایان زمان آزمون و انتشار نتیجه در دسترس قرار می‌گیرد.</p>}
   {error&&<p role="alert">{error}</p>}
-  <div className="nexam-actions"><button className="nl-button" disabled={refreshing} onClick={async()=>{setRefreshing(true);setError('');try{await onRefresh()}catch(e){setError((e as Error).message)}finally{setRefreshing(false)}}}>{refreshing?'در حال دریافت…':'تازه‌سازی کارنامه'}</button><button className="nl-primary" onClick={onBack}>بازگشت به آزمون‌ها</button></div>
+  <div className="nexam-actions"><button className="nl-button" disabled={refreshing} onClick={async()=>{setRefreshing(true);setError('');try{await onRefresh()}catch(e){setError((e as Error).message)}finally{setRefreshing(false)}}}>{refreshing?'در حال دریافت…':'تازه‌سازی کارنامه'}</button><button className="nl-primary" onClick={onBack}>{backLabel}</button></div>
  </div>
 }

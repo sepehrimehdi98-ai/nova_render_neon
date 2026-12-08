@@ -20,10 +20,17 @@ function clientIp(req){
 async function lockIdentity(q,uid){if(q.postgres)await q.one('SELECT id FROM nova_users WHERE id=? FOR UPDATE',[uid]);}
 const stamp=()=>new Date().toISOString();
 function examScore(questions,answers){const total=questions.reduce((n,x)=>n+(x.points||1),0);return Math.round(100*questions.reduce((n,x,i)=>n+(answers[i]===x.correct?(x.points||1):0),0)/total)}
-async function finishExpired(q,eid){
+async function finishExpired(q,eid,userId){
+ const attempts=await q.all('SELECT id,answers_json,deadline FROM nova_exam_attempts WHERE exam_id=? AND submitted_at IS NULL AND deadline<=?'+(userId?' AND user_id=?':''),userId?[eid,stamp(),userId]:[eid,stamp()]);
+ if(!attempts.length)return;
  const exam=await q.one('SELECT questions_json FROM nova_exams WHERE id=?',[eid]);const questions=JSON.parse(exam.questions_json);
- const attempts=await q.all('SELECT id,answers_json FROM nova_exam_attempts WHERE exam_id=? AND submitted_at IS NULL AND deadline<=?',[eid,stamp()]);
- for(const a of attempts){const answers=JSON.parse(a.answers_json);const score=examScore(questions,answers);await q.run('UPDATE nova_exam_attempts SET score=?,submitted_at=? WHERE id=? AND submitted_at IS NULL',[score,stamp(),a.id]);}
+ for(const a of attempts){const answers=JSON.parse(a.answers_json);const score=examScore(questions,answers);await q.run('UPDATE nova_exam_attempts SET score=?,submitted_at=? WHERE id=? AND submitted_at IS NULL',[score,a.deadline,a.id]);}
+}
+
+async function finishCourseAttempts(q,cid,userId,publishedOnly){
+ const now=stamp(),args=[cid,now,...(userId?[userId]:[])];
+ const exams=await q.all("SELECT DISTINCT e.id FROM nova_exams e JOIN nova_exam_attempts a ON a.exam_id=e.id WHERE e.course_id=? AND a.deadline<=? AND a.submitted_at IS NULL"+(publishedOnly?" AND e.status='published'":'')+(userId?' AND a.user_id=?':''),args);
+ for(const {id} of exams)await finishExpired(q,id,userId);
 }
 
 async function demoRoutes(c){
@@ -120,7 +127,7 @@ async function demoRoutes(c){
  }
  m=route.match(/^\/courses\/([^/]+)\/exams$/);
  if(m){const cid=id(m[1]);await scope(q,u,cid,req.method==='POST');if(req.method==='GET'){
- for(const exam of await q.all('SELECT id FROM nova_exams WHERE course_id=?',[cid]))await finishExpired(q,exam.id);
+ await finishCourseAttempts(q,cid,u.role==='student'?u.id:undefined,u.role==='student');
  const rows=await q.all(`SELECT e.*,s.module_id AS "moduleId",COALESCE(s.show_results,1) AS "showResults",l.weight AS "leagueWeight",a.id AS attempt_id,a.score,a.started_at,a.deadline,a.submitted_at FROM nova_exams e LEFT JOIN nova_exam_settings s ON s.exam_id=e.id LEFT JOIN nova_exam_league l ON l.exam_id=e.id LEFT JOIN nova_exam_attempts a ON a.exam_id=e.id AND a.user_id=? WHERE e.course_id=? ${u.role==='student'?"AND e.status='published'":''} ORDER BY e.opens_at`,[u.id,cid]);return reply({exams:rows.map(({questions_json,...e})=>({...e,important:e.leagueWeight!=null,questions:u.role==='student'?undefined:JSON.parse(questions_json),score:u.role==='student'&&!Number(e.showResults)?null:e.score,questionCount:JSON.parse(questions_json).length,totalPoints:JSON.parse(questions_json).reduce((n,x)=>n+(x.points||1),0)}))});}
  staff();const title=text(data.title),questions=data.questions;if(!Array.isArray(questions)||!questions.length||questions.length>50)fail(400,'۱ تا ۵۰ سؤال لازم است.');const cleaned=questions.map(x=>{if(!x||!Array.isArray(x.options)||x.options.length<2||x.options.length>6)fail(400,'گزینه‌ها معتبر نیستند.');const points=Number(x.points??1);if(!Number.isFinite(points)||points<0.25||points>100||points*4%1)fail(400,'بارم باید مضرب ۰٫۲۵ و بین ۰٫۲۵ تا ۱۰۰ باشد.');if(x.difficulty&&!['easy','medium','hard'].includes(x.difficulty))fail(400,'سطح دشواری معتبر نیست.');let imageUrl='';if(x.imageUrl){try{const img=new URL(x.imageUrl);if(img.protocol!=='https:'||img.username||img.password)throw Error();imageUrl=img.href;}catch{fail(400,'نشانی تصویر HTTPS لازم است.');}}return {prompt:text(x.prompt,1000),options:x.options.map(o=>text(o,500)),correct:integer(x.correct,0,x.options.length-1),points,code:x.code?text(x.code,5000):'',explanation:x.explanation?text(x.explanation,2000):'',difficulty:x.difficulty||'easy',imageUrl};});
  const moduleId=data.moduleId?id(data.moduleId):null;if(moduleId&&!await q.one('SELECT id FROM nova_modules WHERE id=? AND course_id=?',[moduleId,cid]))fail(400,'فصل متعلق به این دوره نیست.');if(data.showResults!==undefined&&typeof data.showResults!=='boolean')fail(400,'نمایش نتیجه معتبر نیست.');
@@ -141,8 +148,8 @@ async function demoRoutes(c){
  if(action==='status'&&req.method==='POST'){staff();if(!['draft','published','archived'].includes(data.status))fail(400,'وضعیت معتبر نیست.');await q.run('UPDATE nova_exams SET status=?,revision=revision+1 WHERE id=?',[data.status,exam.id]);return reply({ok:true});}
  if(action==='visibility'&&req.method==='POST'){staff();if(typeof data.showResults!=='boolean')fail(400,'نمایش نتیجه معتبر نیست.');await q.run('INSERT INTO nova_exam_settings VALUES(?,NULL,?) ON CONFLICT(exam_id) DO UPDATE SET show_results=excluded.show_results',[exam.id,data.showResults?1:0]);return reply({ok:true});}
  if(u.role!=='student')fail(403,'فقط دانش‌آموز شرکت می‌کند.');if(exam.status!=='published')fail(403,'آزمون منتشر نشده است.');const questions=JSON.parse(exam.questions_json);let a=await q.one('SELECT * FROM nova_exam_attempts WHERE exam_id=? AND user_id=?',[exam.id,u.id]);
- async function finalize(){const answers=JSON.parse(a.answers_json);const score=examScore(questions,answers);const finalized=await q.one('UPDATE nova_exam_attempts SET score=?,submitted_at=? WHERE id=? AND submitted_at IS NULL RETURNING id',[score,stamp(),a.id]);if(finalized)await audit(q,u,'exam.submit',exam.id);a={...a,score,submitted_at:stamp()};}
- if(a&&!a.submitted_at&&Date.now()>=Date.parse(a.deadline))await finalize();
+ async function finalize(submittedAt=stamp()){const answers=JSON.parse(a.answers_json);const score=examScore(questions,answers);const finalized=await q.one('UPDATE nova_exam_attempts SET score=?,submitted_at=? WHERE id=? AND submitted_at IS NULL RETURNING id',[score,submittedAt,a.id]);if(finalized)await audit(q,u,'exam.submit',exam.id);a=finalized?{...a,score,submitted_at:submittedAt}:await q.one('SELECT * FROM nova_exam_attempts WHERE id=?',[a.id]);}
+ if(a&&!a.submitted_at&&Date.now()>=Date.parse(a.deadline))await finalize(a.deadline);
  if(action==='start'&&req.method==='POST'&&!a){if(Date.now()<Date.parse(exam.opens_at)||Date.now()>=Date.parse(exam.closes_at))fail(409,'اکنون خارج از زمان آزمون است.');a={id:randomUUID(),exam_id:exam.id,user_id:u.id,started_at:stamp(),deadline:new Date(Math.min(Date.now()+exam.duration_minutes*60000,Date.parse(exam.closes_at))).toISOString(),answers_json:'[]',score:null,submitted_at:null};await q.run('INSERT INTO nova_exam_attempts VALUES(?,?,?,?,?,?,?,?)',Object.values(a));}
  if(!a)fail(404,'ابتدا آزمون را شروع کنید.');
  let attemptState=await q.one('SELECT * FROM nova_exam_attempt_state WHERE attempt_id=?',[a.id])||{revision:0,bookmarks_json:'[]'};
@@ -162,4 +169,4 @@ async function demoRoutes(c){
  }
  return null;
 }
-module.exports={demoRoutes,clientIp,lockIdentity};
+module.exports={demoRoutes,clientIp,lockIdentity,finishCourseAttempts};

@@ -285,7 +285,7 @@ function Topbar({ title, onNew }: { title: string; onNew: () => void }) {
   );
 }
 
-function خانه({ goدرس‌ها }: { goدرس‌ها: () => void }) {
+function خانه({ goدرس‌ها,goProgress }: { goدرس‌ها: () => void;goProgress:()=>void }) {
   const [data,setData]=useState<Row|null>(null),[error,setError]=useState(''),[agenda,setAgenda]=useState<Row[]>([]);
   useEffect(()=>{const c=new AbortController();api('/dashboard/home',undefined,c.signal).then(setData).catch(e=>{if(!c.signal.aborted)setError(e.message)});return()=>c.abort()},[]);
   const stats=data?.summary,todayClasses=agenda.filter(e=>e.kind==='class').length,number=(n:unknown)=>typeof n==='number'?n.toLocaleString('fa-IR'):'—';
@@ -348,6 +348,12 @@ function خانه({ goدرس‌ها }: { goدرس‌ها: () => void }) {
           یادداشت="میانگین آزمون‌های ارسال‌شده"
           tone="blue"
         />
+      </section>
+      <section className="panel" aria-label="پیشرفت و لیگ دوره‌ها">
+        <div className="panel-head">
+          <div><h3>پیشرفت و لیگ دوره‌ها</h3><p className="eyebrow">آمار کلاس و پروندهٔ هر دانش‌آموز</p></div>
+          <button type="button" onClick={goProgress}>مشاهدهٔ پیشرفت <Icon name="arrow" size={15}/></button>
+        </div>
       </section>
       <div className="content-split">
         <section className="panel">
@@ -1193,7 +1199,7 @@ function Dashboard() {
         {page!=="دستیار"&&<Topbar title={titles[page]} onNew={() => setPage("درس‌ها")} />}
         <div className={page==="دستیار"?"teacher-chat-page":"page"}>
           {page === "رویدادها" && <StaffEvents role="teacher"/>}
-          {page === "خانه" && <خانه goدرس‌ها={() => setPage("درس‌ها")} />}
+          {page === "خانه" && <خانه goدرس‌ها={() => setPage("درس‌ها")} goProgress={() => setPage("تحلیل‌ها")} />}
           {page === "درس‌ها" && <درس‌هاPage />}
           {page === "آزمون‌ها" && <آزمون‌هاPage />}
           {page === "تحلیل‌ها" && <TeacherProgress/>}

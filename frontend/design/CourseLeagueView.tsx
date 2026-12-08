@@ -16,10 +16,10 @@ export function LeagueTrend({rows,field,label}:{rows:Row[];field:'average'|'scor
  const active=points.find(p=>p.row.id===selected)||points.at(-1);
  return <section className="nleague-card nleague-trend"><h2><BarChart3 size={19}/>{label}</h2>
  {!points.length?<p className="nleague-empty">هنوز نتیجه‌ای برای این دوره و بازه ثبت نشده است.</p>:<>
- <svg className="nleague-chart" viewBox="0 0 574 199" role="group" aria-label={label}>
+ <svg className="nleague-chart" viewBox="0 0 574 210" role="group" aria-label={label}>
  {[0,25,50,75,100].map(v=><g key={v}><line x1="46" x2="553" y1={164-v*1.34} y2={164-v*1.34}/><text x="35" y={168-v*1.34} textAnchor="end">{number(v)}٪</text></g>)}
  {points.length>1&&<><path d={line+' L'+points.at(-1)!.x+' 164 L'+points[0].x+' 164 Z'} fill="#8e63e9" opacity=".14"/><path d={line} className="nleague-line"/></>}
- {points.map(({row,x,y},i)=><g key={row.id}><g tabIndex={0} role="button" aria-pressed={active?.row.id===row.id} aria-label={row.title+'، '+number(row[field])+' درصد'} onClick={()=>setSelected(row.id)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setSelected(row.id)}}}><circle cx={x} cy={y} r={13} fill="transparent"/><circle cx={x} cy={y} r={active?.row.id===row.id?5:3.6} className="nleague-dot"/>{valid.length<=5&&<text x={x} y={Math.max(14,y-10)} textAnchor="middle" className="nleague-dot-label">{number(row[field])}٪</text>}</g><text x={x} y={187} textAnchor="middle">{valid.length<=4&&String(row.title).length<=12?row.title:number(i+1)}</text></g>)}
+ {points.map(({row,x,y},i)=><g key={row.id}><g tabIndex={0} role="button" aria-pressed={active?.row.id===row.id} aria-label={row.title+'، '+number(row[field])+' درصد'} onClick={()=>setSelected(row.id)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setSelected(row.id)}}}><circle cx={x} cy={y} r={13} fill="transparent"/><circle cx={x} cy={y} r={active?.row.id===row.id?5:3.6} className="nleague-dot"/>{valid.length<=5&&<text x={x} y={Math.max(14,y-10)} textAnchor="middle" className="nleague-dot-label">{number(row[field])}٪</text>}</g><text x={x} y={196} textAnchor="middle">{valid.length<=4&&String(row.title).length<=12?row.title:number(i+1)}</text></g>)}
  </svg><p className="nleague-chart-note" role="status">{active?.row.title} <strong>{number(active?.row[field])}٪</strong></p>
  </>}
  </section>

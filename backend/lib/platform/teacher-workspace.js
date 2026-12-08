@@ -1,5 +1,6 @@
 'use strict';
 const {randomUUID}=require('node:crypto');
+const {finishCourseAttempts}=require('./demo-features');
 const MAX_FILE=1500000;
 function decodeFile(file){
  if(!file||typeof file.name!=='string'||file.name.length<1||file.name.length>200||/[\x00-\x1f\\/]/.test(file.name)||typeof file.base64!=='string'||file.base64.length>2000000||!/^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(file.base64))throw Error('INVALID_FILE');
@@ -29,9 +30,15 @@ function extractAnswer(doc,question){
  const selected=parts.slice(0,count);return {answer:selected.length?(summary?'گزیدهٔ نکات سند شما':'بخش‌های مرتبط با پرسش شما')+'\n\n'+selected.map(p=>'• '+p.text.slice(0,650)).join('\n\n'):'بخشی مرتبط با این پرسش در متن سند پیدا نشد. پرسش را با واژه‌های موجود در فایل دقیق‌تر کنید.',sources:selected.map(p=>({documentId:doc.id,title:doc.name,page:p.page,unit:doc.mime==='application/pdf'?'صفحه':'بخش',excerpt:p.text.slice(0,650)})),mode:'local',verification:'extractive-not-generative'};
 }
 async function teacherWorkspace(c){
- const {q,u,route,req,data,url,scope,send,res,fail,id,text}=c;const m=route.match(/^\/courses\/([^/]+)\/(documents|progress|my-progress)(?:\/([^/]+))?(?:\/(chat|messages|jobs|file))?$/);if(!m)return null;
+ const {q,u,route,req,data,url,scope,send,res,fail,id,text}=c;const m=route.match(/^\/courses\/([^/]+)\/(documents|progress|progress-roster|my-progress)(?:\/([^/]+))?(?:\/(chat|messages|jobs|file))?$/);if(!m)return null;
  const cid=id(m[1]);await scope(q,u,cid);if(m[2]==='my-progress'){if(req.method!=='GET'||u.role!=='student')fail(403,'فقط عملکرد شخصی دانش‌آموز');return personalProgress(c,cid);}if(u.role==='student'&&(m[2]!=='documents'||m[3]&&m[4]!=='file'))fail(403,'این بخش فقط برای مدرس و مدیر است.');const reply=(x,status=200)=>send(res,status,x);
  if(m[2]==='progress'){if(req.method!=='GET')fail(405,'روش مجاز نیست.');return progress(c,cid);}
+ if(m[2]==='progress-roster'){
+  if(req.method!=='GET'||m[3])fail(405,'روش مجاز نیست.');
+  const members=await q.all("SELECT u.id,u.name FROM nova_enrollments e JOIN nova_users u ON u.id=e.user_id WHERE e.course_id=? AND e.status='active' AND u.active=1 AND u.role='student' ORDER BY u.name,u.id",[cid]);
+  return reply({courseId:cid,students:members});
+ }
+
  if(!m[3]){
   if(req.method==='GET')return reply({documents:await q.all('SELECT id,name,mime,bytes,pages_json,created_at FROM nova_documents WHERE course_id=? AND user_id=? ORDER BY created_at DESC LIMIT 50',[cid,u.id]).then(rows=>rows.map(({pages_json,...r})=>({...r,pages:JSON.parse(pages_json).length}))),online:!!(require('./ai-routing').configured())});
   const n=await q.one('SELECT COUNT(*) AS n FROM nova_documents WHERE user_id=? AND course_id=?',[u.id,cid]);if(Number(n.n)>=50)fail(409,'حداکثر ۵۰ سند در هر دوره؛ برای مدیریت اسناد با مدیر تماس بگیرید.');
@@ -66,15 +73,37 @@ function progressChange(rows){
 }
 async function progress(c,cid){
  const {q,u,url,send,res,fail,id}=c;const pick=examScope(url,fail);let days=Number(url.searchParams.get('days')||30);if(![7,30,90].includes(days))fail(400,'بازه زمانی معتبر نیست.');const since=new Date(Date.now()-days*86400000).toISOString();
- const students=await q.all(`SELECT u.id,u.name,u.username,e.status,(SELECT COUNT(*) FROM nova_lessons l WHERE l.course_id=? AND l.status='published') AS lessons,(SELECT COUNT(*) FROM nova_progress p JOIN nova_lessons l ON l.id=p.lesson_id WHERE l.course_id=? AND l.status='published' AND p.user_id=u.id AND p.completed_at IS NOT NULL AND p.version=l.published_version) AS completed,(SELECT AVG(a.score) FROM nova_exam_attempts a JOIN nova_exams x ON x.id=a.exam_id WHERE x.course_id=? AND a.user_id=u.id AND a.submitted_at>=?${pick.sql}) AS average,(SELECT SUM(a.accepted_seconds) FROM nova_activity_events a JOIN nova_lessons l ON l.id=a.lesson_id WHERE l.course_id=? AND a.user_id=u.id AND a.created_at>=?) AS activity FROM nova_enrollments e JOIN nova_users u ON u.id=e.user_id WHERE e.course_id=? AND e.status='active' AND u.active=1 ORDER BY u.name LIMIT 500`,[cid,cid,cid,since,...pick.args,cid,since,cid]);
- const exams=await q.all(`SELECT x.id,x.title,AVG(a.score) AS average,COUNT(a.score) AS attempts FROM nova_exams x LEFT JOIN nova_exam_attempts a ON a.exam_id=x.id AND a.submitted_at>=? AND EXISTS (SELECT 1 FROM nova_enrollments e JOIN nova_users u ON u.id=e.user_id WHERE e.course_id=x.course_id AND e.user_id=a.user_id AND e.status='active' AND u.active=1) WHERE x.course_id=?${pick.sql} GROUP BY x.id,x.title ORDER BY ${pick.order}`,[since,cid,...pick.args]);
- const completed=students.reduce((n,s)=>n+Number(s.completed),0),total=students.reduce((n,s)=>n+Number(s.lessons),0);const avg=await q.one(`SELECT AVG(a.score) AS average FROM nova_exam_attempts a JOIN nova_exams x ON x.id=a.exam_id WHERE x.course_id=? AND a.submitted_at>=?${pick.sql} AND EXISTS (SELECT 1 FROM nova_enrollments e JOIN nova_users u ON u.id=e.user_id WHERE e.course_id=x.course_id AND e.user_id=a.user_id AND e.status='active' AND u.active=1)`,[cid,since,...pick.args]);
- let selected=null;const sid=url.searchParams.get('student');if(sid){const student=students.find(s=>s.id===id(sid));if(!student)fail(404,'دانش‌آموز در این دوره نیست.');const results=await q.all(`SELECT x.id,x.title,a.score,a.submitted_at FROM nova_exams x LEFT JOIN nova_exam_attempts a ON a.exam_id=x.id AND a.user_id=? AND a.submitted_at>=? WHERE x.course_id=?${pick.sql} ORDER BY ${pick.order}`,[sid,since,cid,...pick.args]);const daily=await q.all('SELECT substr(a.created_at,1,10) AS day,SUM(a.accepted_seconds) AS seconds FROM nova_activity_events a JOIN nova_lessons l ON l.id=a.lesson_id WHERE a.user_id=? AND l.course_id=? AND a.created_at>=? GROUP BY substr(a.created_at,1,10) ORDER BY day',[sid,cid,since]);selected={...student,results,daily};}
+ const studentQuery=`SELECT u.id,u.name,u.username,e.status,(SELECT COUNT(*) FROM nova_lessons l WHERE l.course_id=? AND l.status='published') AS lessons,(SELECT COUNT(*) FROM nova_progress p JOIN nova_lessons l ON l.id=p.lesson_id WHERE l.course_id=? AND l.status='published' AND p.user_id=u.id AND p.completed_at IS NOT NULL AND p.version=l.published_version) AS completed,(SELECT AVG(a.score) FROM nova_exam_attempts a JOIN nova_exams x ON x.id=a.exam_id WHERE x.course_id=? AND a.user_id=u.id AND a.submitted_at>=?${pick.sql}) AS average,(SELECT SUM(a.accepted_seconds) FROM nova_activity_events a JOIN nova_lessons l ON l.id=a.lesson_id WHERE l.course_id=? AND a.user_id=u.id AND a.created_at>=?) AS activity FROM nova_enrollments e JOIN nova_users u ON u.id=e.user_id WHERE e.course_id=? AND e.status='active' AND u.active=1 AND u.role='student'`;
+
+ const studentArgs=[cid,cid,cid,since,...pick.args,cid,since,cid];
+ const sid=url.searchParams.get('student'),detailOnly=url.searchParams.get('detailOnly')==='1';
+ if(detailOnly&&!sid)fail(400,'ابتدا یک دانش‌آموز انتخاب کنید.');
+ await finishCourseAttempts(q,cid,detailOnly?id(sid):undefined,pick.mode==='important');
+ let selected=null;
+ if(sid){
+  const student=await q.one(studentQuery+' AND u.id=?',[...studentArgs,id(sid)]);
+  if(!student)fail(404,'دانش‌آموز در این دوره نیست.');
+  const results=await q.all(`SELECT x.id,x.title,a.score,a.submitted_at FROM nova_exams x LEFT JOIN nova_exam_attempts a ON a.exam_id=x.id AND a.user_id=? AND a.submitted_at>=? WHERE x.course_id=?${pick.sql} ORDER BY ${pick.order}`,[sid,since,cid,...pick.args]);
+  const daily=await q.all('SELECT substr(a.created_at,1,10) AS day,SUM(a.accepted_seconds) AS seconds FROM nova_activity_events a JOIN nova_lessons l ON l.id=a.lesson_id WHERE a.user_id=? AND l.course_id=? AND a.created_at>=? GROUP BY substr(a.created_at,1,10) ORDER BY day',[sid,cid,since]);
+  selected={...student,results,daily};
+ }
  const courseInfo=await q.one('SELECT title FROM nova_courses WHERE id=?',[cid]);
- return send(res,200,{courseId:cid,courseTitle:courseInfo.title,examScope:pick.mode,since,generatedAt:new Date().toISOString(),students,exams,selected,summary:{average:avg.average,students:students.length,completion:total?completed/total*100:0},days,activityDefinition:'فعالیت ثبت‌شده در صفحه درس؛ معادل حضور یا توجه قطعی نیست.'});
+ const meta={courseId:cid,courseTitle:courseInfo.title,examScope:pick.mode,since,generatedAt:new Date().toISOString(),selected,days,activityDefinition:'فعالیت ثبت‌شده در صفحه درس؛ معادل حضور یا توجه قطعی نیست.'};
+ if(detailOnly)return send(res,200,meta);
+ const students=await q.all(studentQuery+' ORDER BY u.name,u.id LIMIT 500',studentArgs);
+
+ const exams=await q.all(`SELECT x.id,x.title,AVG(a.score) AS average,COUNT(a.score) AS attempts FROM nova_exams x LEFT JOIN nova_exam_attempts a ON a.exam_id=x.id AND a.submitted_at>=? AND EXISTS (SELECT 1 FROM nova_enrollments e JOIN nova_users u ON u.id=e.user_id WHERE e.course_id=x.course_id AND e.user_id=a.user_id AND e.status='active' AND u.active=1 AND u.role='student') WHERE x.course_id=?${pick.sql} GROUP BY x.id,x.title ORDER BY ${pick.order}`,[since,cid,...pick.args]);
+ const counts=await q.one(`SELECT
+  (SELECT COUNT(*) FROM nova_enrollments e JOIN nova_users u ON u.id=e.user_id WHERE e.course_id=? AND e.status='active' AND u.active=1 AND u.role='student') AS students,
+  (SELECT COUNT(*) FROM nova_lessons l WHERE l.course_id=? AND l.status='published') AS lessons,
+  (SELECT COUNT(*) FROM nova_progress p JOIN nova_lessons l ON l.id=p.lesson_id JOIN nova_enrollments e ON e.course_id=l.course_id AND e.user_id=p.user_id JOIN nova_users u ON u.id=e.user_id
+   WHERE l.course_id=? AND l.status='published' AND p.completed_at IS NOT NULL AND p.version=l.published_version AND e.status='active' AND u.active=1 AND u.role='student') AS completed`,[cid,cid,cid]);
+ const total=Number(counts.students)*Number(counts.lessons);const avg=await q.one(`SELECT AVG(a.score) AS average FROM nova_exam_attempts a JOIN nova_exams x ON x.id=a.exam_id WHERE x.course_id=? AND a.submitted_at>=?${pick.sql} AND EXISTS (SELECT 1 FROM nova_enrollments e JOIN nova_users u ON u.id=e.user_id WHERE e.course_id=x.course_id AND e.user_id=a.user_id AND e.status='active' AND u.active=1 AND u.role='student')`,[cid,since,...pick.args]);
+ return send(res,200,{...meta,students,exams,summary:{average:avg.average,students:Number(counts.students),completion:total?Number(counts.completed)/total*100:0}});
 }
 async function personalProgress(c,cid){
  const {q,u,url,send,res,fail}=c;if(url.searchParams.has('student'))fail(400,'شناسه دیگری برای عملکرد شخصی پذیرفته نمی‌شود.');const pick=examScope(url,fail);const days=Number(url.searchParams.get('days')||30);if(![7,30,90].includes(days))fail(400,'بازه زمانی معتبر نیست.');const since=new Date(Date.now()-days*86400000).toISOString();
+ await finishCourseAttempts(q,cid,u.id,true);
  const results=await q.all(`SELECT x.id,x.title,CASE WHEN COALESCE(s.show_results,1)=1 THEN a.score ELSE NULL END AS score,a.submitted_at FROM nova_exams x LEFT JOIN nova_exam_settings s ON s.exam_id=x.id LEFT JOIN nova_exam_attempts a ON a.exam_id=x.id AND a.user_id=? AND a.submitted_at>=? WHERE x.course_id=? AND x.status='published'${pick.sql}${pick.mode==='important'?' AND COALESCE(s.show_results,1)=1':''} ORDER BY ${pick.order}`,[u.id,since,cid,...pick.args]);
  const progress=await q.one("SELECT COUNT(*) AS lessons,(SELECT COUNT(*) FROM nova_progress p JOIN nova_lessons l ON l.id=p.lesson_id WHERE l.course_id=? AND l.status='published' AND p.user_id=? AND p.version=l.published_version AND p.completed_at IS NOT NULL) AS completed FROM nova_lessons WHERE course_id=? AND status='published'",[cid,u.id,cid]);
  const daily=await q.all('SELECT substr(a.created_at,1,10) AS day,SUM(a.accepted_seconds) AS seconds FROM nova_activity_events a JOIN nova_lessons l ON l.id=a.lesson_id WHERE a.user_id=? AND l.course_id=? AND a.created_at>=? GROUP BY substr(a.created_at,1,10) ORDER BY day',[u.id,cid,since]);const scores=results.filter(r=>r.score!==null).map(r=>Number(r.score));
