@@ -293,3 +293,15 @@
  .teacher-student-page .progress-result-mobile-label{display:block;font-size:12px;color:#56657c}
  .teacher-student-page .progress-result-score{color:#16477f;background:#ebf3ff;font-weight:750;padding-inline:6px;border-radius:5px}
 }
+
+.teacher-student-page .progress-results-table :is(th,td){white-space:normal;overflow-wrap:anywhere;vertical-align:top}
+.teacher-student-page .progress-result-metric>strong{display:block;font-variant-numeric:tabular-nums}
+.teacher-student-page .progress-result-meter{display:block;width:min(100%,100px);height:4px;margin-block:3px;border-radius:4px;background:#dfe9f3;overflow:hidden}
+.teacher-student-page .progress-result-meter i{display:block;height:100%;border-radius:4px;background:#2465ab}
+.teacher-student-page .progress-result-class .progress-result-meter i{background:#738298}
+.teacher-student-page .progress-result-delta{display:inline-block;font-size:11px;line-height:1.55;border-radius:5px;padding:2px 6px;background:#edf2f8;color:#41546c}
+.teacher-student-page .progress-result-delta.above{background:#e8f4ec;color:#226244}
+.teacher-student-page .progress-result-delta.below{background:#fbf0df;color:#754714}
+@media(max-width:720px){
+ .teacher-student-page .progress-results-table tbody .progress-result-date{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;border-block-start:1px solid #ebeff5;padding-block-start:7px}
+}

@@ -115,19 +115,28 @@ const screenshot=async(loc,name)=>{if(process.env.NOVA_LEAGUE_QA_SCREENSHOTS)awa
   assert.equal(await league.count(),0,'individual is a separate page');
   const examTable=person.getByRole('table',{name:'کارنامهٔ همهٔ آزمون‌ها',exact:true});
   const longExam='ارزیابی روند پیشرفت درس برنامه‌نویسی پایتون — هفتهٔ چهارم و مرور مباحث نیم‌سال';
-  await store.tx(q=>q.run('UPDATE nova_exams SET title=? WHERE id=?',[longExam,f.practice.eid]));
+  const comparedAttempt=crypto.randomUUID();
+  await store.tx(async q=>{
+   await q.run('UPDATE nova_exams SET title=? WHERE id=?',[longExam,f.practice.eid]);
+   const now=new Date().toISOString();
+   await q.run('INSERT INTO nova_exam_attempts VALUES(?,?,?,?,?,?,?,?)',[comparedAttempt,f.practice.eid,f.second,now,now,'[]',0,now]);
+  });
   await teacher.page.reload();
   const examRow=examTable.getByRole('row').filter({hasText:longExam});
   await examRow.waitFor();
   const examData=await examRow.getByRole('cell').allTextContents();
-  assert.ok(examData[2].length>5,'the supplied result keeps its submission date');
+  assert.ok(await examRow.locator('time').getAttribute('datetime'),'the supplied result keeps its submission date');
+  assert.match(examData[2],/۷ از ۲۰/,'real zero attempt is included in class average');
+  await examRow.getByText('۷ نمره بالاتر از کلاس',{exact:true}).waitFor();
+  assert.equal(await person.getByText('نمایش داده‌های نمودار',{exact:true}).count(),0);
+  assert.ok(await examTable.getByText('برابر با کلاس',{exact:true}).count()>0);
   for(const [w,h] of [[320,700],[390,844],[430,932],[720,900],[1440,900]]){
    await teacher.page.setViewportSize({width:w,height:h});
    await teacher.page.evaluate(()=>document.fonts.ready);
    const layout=await examRow.evaluate(row=>{
     const region=row.closest('.progress-results').getBoundingClientRect();
-    const [title,score,date]=[...row.cells].map(cell=>cell.getBoundingClientRect());
-    return {display:getComputedStyle(row).display,inside:[title,score,date].every(x=>x.left>=region.left&&x.right<=region.right),wrapped:row.cells[0].querySelector('span').getBoundingClientRect().height>25,under:score.top>=title.bottom&&date.top>=title.bottom};
+    const [title,score,average,date]=[...row.cells].map(cell=>cell.getBoundingClientRect());
+    return {display:getComputedStyle(row).display,inside:[title,score,average,date].every(x=>x.left>=region.left&&x.right<=region.right),wrapped:row.cells[0].querySelector('span').getBoundingClientRect().height>25,under:score.top>=title.bottom&&average.top>=title.bottom&&date.top>=Math.max(score.bottom,average.bottom)};
    });
    assert.equal(layout.display,w<=720?'grid':'table-row');
    assert.ok(layout.inside,'all exam fields stay within the card at '+w);
@@ -137,7 +146,10 @@ const screenshot=async(loc,name)=>{if(process.env.NOVA_LEAGUE_QA_SCREENSHOTS)awa
   }
   await teacher.page.setViewportSize({width:390,height:844});
   await screenshot(person.locator('.progress-results'),'Nova-Exam-Report-Mobile.png');
-  await store.tx(q=>q.run('UPDATE nova_exams SET title=? WHERE id=?',['تمرین کلاسی',f.practice.eid]));
+  await store.tx(async q=>{
+   await q.run('UPDATE nova_exams SET title=? WHERE id=?',['تمرین کلاسی',f.practice.eid]);
+   await q.run('DELETE FROM nova_exam_attempts WHERE id=?',[comparedAttempt]);
+  });
   await sweep(teacher.page,'teacher-individual','.teacher-student-page');
   if(process.env.NOVA_LEAGUE_QA_SCREENSHOTS){
    await teacher.page.setViewportSize({width:390,height:844});

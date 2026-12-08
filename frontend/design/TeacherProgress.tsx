@@ -1,6 +1,6 @@
 import MarkedExamAnalysis from './MarkedExamAnalysis';
 import {TeacherLeagueView,StudentLeagueView} from './CourseLeagueView';
-import ScoreChart from './ScoreChart';
+import ScoreChart,{scoreValue} from './ScoreChart';
 import {downloadReport,progressReport,classProgressReport,classCsvRows,examCsvRows,reportDate} from '../src/live/student-report';
 import {useEffect,useRef,useState} from 'react';
 import {BookOpen,CalendarDays,Trophy,Users,Search,ChevronLeft,X,Clock3,Download,CheckSquare} from 'lucide-react';
@@ -71,23 +71,38 @@ function TeacherIndividual({cid,student,days,courseExams,close}:{cid:string;stud
  </section>;
 }
 
-function ExamReportResults({results,extended}:{results:Row[];extended:boolean}){
+function ExamReportResults({results,exams,extended}:{results:Row[];exams:Row[];extended:boolean}){
  const title=extended?'کارنامهٔ همهٔ آزمون‌ها':'نتایج ثبت‌شده';
+ const classByExam=new Map(exams.map(exam=>[exam.id,scoreValue(exam.average)]));
+ const mark=(score:number)=>Math.round(score*2)/10;
  return <section className="progress-results">
   <h3>{title}</h3>
   <table className={extended?'teacher-data-table progress-results-table':'teacher-data-table'} role="table" aria-label={title}>
-   <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">آزمون</th><th scope="col" role="columnheader">نمره</th>{extended&&<th scope="col" role="columnheader">تاریخ ثبت</th>}</tr></thead>
-   <tbody role="rowgroup">{results.map(r=><tr key={r.id} role="row">
-    <td role="cell"><span className="progress-result-title">{r.title}</span></td>
-    <td role="cell">{extended&&<span className="progress-result-mobile-label" aria-hidden="true">نمره</span>}<span className={extended&&r.score!==null?'progress-result-score':undefined}>{r.score===null?'ثبت نشده':n(Number(r.score)/5)+' از ۲۰'}</span></td>
-    {extended&&<td role="cell"><span className="progress-result-mobile-label" aria-hidden="true">تاریخ ثبت</span>{r.submitted_at?<time dateTime={r.submitted_at}><bdi>{new Date(r.submitted_at).toLocaleDateString('fa-IR')}</bdi></time>:'—'}</td>}
-   </tr>)}</tbody>
+   <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">آزمون</th><th scope="col" role="columnheader">{extended?'نمرهٔ دانش‌آموز':'نمره'}</th>{extended&&<><th scope="col" role="columnheader">میانگین کلاس</th><th scope="col" role="columnheader">تاریخ ثبت</th></>}</tr></thead>
+   <tbody role="rowgroup">{results.map(r=>{
+    const score=scoreValue(r.score),average=classByExam.get(r.id)??null;
+    const delta=score===null||average===null?null:mark(score)-mark(average);
+    return <tr key={r.id} role="row">
+     <td role="cell"><span className="progress-result-title">{r.title}</span></td>
+     {extended?<><td role="cell" className="progress-result-metric">
+      <span className="progress-result-mobile-label" aria-hidden="true">نمرهٔ دانش‌آموز</span>
+      {score===null?<span>ثبت نشده</span>:<><strong className="progress-result-score">{n(mark(score))} از ۲۰</strong><span className="progress-result-meter" aria-hidden="true"><i style={{width:score+'%'}}/></span></>}
+     </td>
+     <td role="cell" className="progress-result-metric progress-result-class">
+      <span className="progress-result-mobile-label" aria-hidden="true">میانگین کلاس</span>
+      {average===null?<span>بدون میانگین</span>:<><strong>{n(mark(average))} از ۲۰</strong><span className="progress-result-meter" aria-hidden="true"><i style={{width:average+'%'}}/></span></>}
+      {delta!==null&&<span className={'progress-result-delta '+(delta>0?'above':delta<0?'below':'even')}>{delta===0?'برابر با کلاس':n(Math.abs(delta))+' نمره '+(delta>0?'بالاتر':'پایین‌تر')+' از کلاس'}</span>}
+     </td>
+     <td role="cell" className="progress-result-date"><span className="progress-result-mobile-label" aria-hidden="true">تاریخ ثبت</span>{r.submitted_at?<time dateTime={r.submitted_at}><bdi>{new Date(r.submitted_at).toLocaleDateString('fa-IR')}</bdi></time>:'—'}</td>
+     </>:<td role="cell">{score===null?'ثبت نشده':n(mark(score))+' از ۲۰'}</td>}
+    </tr>;
+   })}</tbody>
   </table>
   {extended&&!results.length&&<p className="teacher-empty">آزمونی برای نمایش در این دوره نیست.</p>}
  </section>;
 }
 
-export function PerformanceDetail({selected,exams=[],definition,onClose,personal=false,reportContext,loadFull,extended=false,hideActivity=false}:{selected:Row;exams?:Row[];definition?:string;onClose?:()=>void;personal?:boolean;reportContext?:Row;loadFull?:()=>Promise<Row>;extended?:boolean;hideActivity?:boolean}){return <aside className="progress-detail teacher-white-panel" aria-label="جزئیات پیشرفت دانش‌آموز"><header><span className="progress-avatar">{selected.name.slice(0,1)}</span><div><h2>{selected.name}</h2><small>جزئیات پیشرفت فردی</small></div>{onClose&&<button aria-label="بستن جزئیات دانش‌آموز" onClick={onClose}><X size={19}/></button>}</header><div className="progress-stats"><div><Trophy size={19}/><span>میانگین نمره</span><strong>{selected.average===null?'—':n(Number(selected.average)/5)}</strong></div><div><CheckSquare size={19}/><span>تکمیل درس</span><strong>{n(selected.lessons?selected.completed/selected.lessons*100:0)}٪</strong></div><div><Clock3 size={19}/><span>زمان فعالیت</span><strong>{n(Number(selected.activity||0)/3600)} ساعت</strong></div></div><section className="progress-chart-panel"><h3>عملکرد در آزمون‌ها</h3><ScoreChart student compare={!personal} rows={selected.results.map((r:Row)=>({...r,average:r.score,classAverage:exams.find((x:Row)=>x.id===r.id)?.average??null}))}/></section><ExamReportResults results={selected.results} extended={extended}/>{!hideActivity&&<section className="progress-activity"><h3>فعالیت در پلتفرم</h3><p>زمان ثبت‌شده در صفحه درس</p>{selected.daily.length?<div className="progress-bars">{selected.daily.slice(-7).map((d:Row)=>{const max=Math.max(...selected.daily.map((x:Row)=>Number(x.seconds)),1);return <div key={d.day}><strong>{n(Number(d.seconds)/60,0)}</strong><i style={{height:(Number(d.seconds)/max*85+10)+'px'}}/><small>{new Date(d.day).toLocaleDateString('fa-IR',{weekday:'short'})}</small></div>})}</div>:<p className="teacher-empty">فعالیتی در این بازه ثبت نشده است.</p>}{extended&&selected.daily.length>0&&<details className="teacher-activity-history"><summary>تاریخچهٔ روزانهٔ فعالیت</summary><table className="teacher-data-table"><thead><tr><th>روز</th><th>زمان فعالیت</th></tr></thead><tbody>{[...selected.daily].reverse().map(d=><tr key={d.day}><td>{new Date(d.day).toLocaleDateString('fa-IR')}</td><td>{n(Number(d.seconds)/60)} دقیقه</td></tr>)}</tbody></table></details>}</section>}<PerformanceDownloads selected={selected} reportContext={reportContext} loadFull={loadFull}/><small className="progress-definition">{definition}</small></aside>}
+export function PerformanceDetail({selected,exams=[],definition,onClose,personal=false,reportContext,loadFull,extended=false,hideActivity=false}:{selected:Row;exams?:Row[];definition?:string;onClose?:()=>void;personal?:boolean;reportContext?:Row;loadFull?:()=>Promise<Row>;extended?:boolean;hideActivity?:boolean}){return <aside className="progress-detail teacher-white-panel" aria-label="جزئیات پیشرفت دانش‌آموز"><header><span className="progress-avatar">{selected.name.slice(0,1)}</span><div><h2>{selected.name}</h2><small>جزئیات پیشرفت فردی</small></div>{onClose&&<button aria-label="بستن جزئیات دانش‌آموز" onClick={onClose}><X size={19}/></button>}</header><div className="progress-stats"><div><Trophy size={19}/><span>میانگین نمره</span><strong>{selected.average===null?'—':n(Number(selected.average)/5)}</strong></div><div><CheckSquare size={19}/><span>تکمیل درس</span><strong>{n(selected.lessons?selected.completed/selected.lessons*100:0)}٪</strong></div><div><Clock3 size={19}/><span>زمان فعالیت</span><strong>{n(Number(selected.activity||0)/3600)} ساعت</strong></div></div><section className="progress-chart-panel"><h3>عملکرد در آزمون‌ها</h3><ScoreChart student compare={!personal} showData={!extended} rows={selected.results.map((r:Row)=>({...r,average:r.score,classAverage:exams.find((x:Row)=>x.id===r.id)?.average??null}))}/></section><ExamReportResults results={selected.results} exams={exams} extended={extended}/>{!hideActivity&&<section className="progress-activity"><h3>فعالیت در پلتفرم</h3><p>زمان ثبت‌شده در صفحه درس</p>{selected.daily.length?<div className="progress-bars">{selected.daily.slice(-7).map((d:Row)=>{const max=Math.max(...selected.daily.map((x:Row)=>Number(x.seconds)),1);return <div key={d.day}><strong>{n(Number(d.seconds)/60,0)}</strong><i style={{height:(Number(d.seconds)/max*85+10)+'px'}}/><small>{new Date(d.day).toLocaleDateString('fa-IR',{weekday:'short'})}</small></div>})}</div>:<p className="teacher-empty">فعالیتی در این بازه ثبت نشده است.</p>}{extended&&selected.daily.length>0&&<details className="teacher-activity-history"><summary>تاریخچهٔ روزانهٔ فعالیت</summary><table className="teacher-data-table"><thead><tr><th>روز</th><th>زمان فعالیت</th></tr></thead><tbody>{[...selected.daily].reverse().map(d=><tr key={d.day}><td>{new Date(d.day).toLocaleDateString('fa-IR')}</td><td>{n(Number(d.seconds)/60)} دقیقه</td></tr>)}</tbody></table></details>}</section>}<PerformanceDownloads selected={selected} reportContext={reportContext} loadFull={loadFull}/><small className="progress-definition">{definition}</small></aside>}
 
 const reportingDay=new Intl.DateTimeFormat('fa-IR',{month:'numeric',day:'numeric',timeZone:'Asia/Tehran'});
 function PerformanceDownloads({selected,reportContext,loadFull}:{selected:Row;reportContext?:Row;loadFull?:()=>Promise<Row>}){const [exportError,setExportError]=useState('');async function full(kind:'fa'|'en'|'json'|'csv'){setExportError('');try{const data=loadFull?await loadFull():null;const student=data?.selected||selected;const context=data?{course:data.courseTitle,courseId:data.courseId,days:data.days,since:data.since,generatedAt:data.generatedAt}:reportContext||{};if(kind==='json')downloadReport('nova-progress.json',JSON.stringify({schema:'nova-progress-v1',...context,student},null,2),'application/json;charset=utf-8');else if(kind==='csv')downloadCsv('nova-exam-results.csv',examCsvRows(student,context));else downloadReport('nova-progress-'+kind+'.html',progressReport(student,context,kind))}catch(e){setExportError((e as Error).message)}}return <><div className="student-report-actions">{(['fa','en'] as const).map(lang=><button key={lang} className="teacher-outline-button" onClick={()=>void full(lang)}><Download size={16}/>{lang==='fa'?'گزارش فارسی':'English report'}</button>)}<button className="teacher-outline-button" onClick={()=>void full('json')}>JSON داده‌های خام</button><button className="teacher-outline-button" onClick={()=>void full('csv')}><Download size={16}/>CSV نتایج آزمون‌ها</button></div>{exportError&&<p role="alert">{exportError}</p>}</>}

@@ -10,7 +10,7 @@ export function scoreSeries(rows:Result[],field:'average'|'classAverage',g:Geome
  const path=points.map((p,i)=>(i?'L':'M')+' '+p.x+' '+p.y).join(' '),baseline=g.height-g.bottom;
  return {points,path,area:points.length>1?path+' L '+points.at(-1)!.x+' '+baseline+' L '+points[0].x+' '+baseline+' Z':''};
 }
-export default function ScoreChart({rows,student=false,compare=true}:{rows:Result[];student?:boolean;compare?:boolean}){
+export default function ScoreChart({rows,student=false,compare=true,showData=true}:{rows:Result[];student?:boolean;compare?:boolean;showData?:boolean}){
  const container=useRef<HTMLDivElement>(null),[width,setWidth]=useState(620),[chosen,setChosen]=useState<string|null>(null);
  useEffect(()=>{const el=container.current;if(!el)return;const measure=(w:number)=>{if(w>0)setWidth(Math.max(240,Math.round(w)))};measure(el.getBoundingClientRect().width);if(typeof ResizeObserver==='undefined')return;const observer=new ResizeObserver(entries=>measure(entries[0].contentRect.width));observer.observe(el);return()=>observer.disconnect()},[]);
  const height=width<480?220:260,g={width,height,left:36,right:20,top:22,bottom:44},primary=scoreSeries(rows,'average',g),comparison=scoreSeries(rows,'classAverage',g),withComparison=student&&compare;
@@ -32,6 +32,6 @@ export default function ScoreChart({rows,student=false,compare=true}:{rows:Resul
    {active&&<div className="score-selected-result" role="status" aria-live="polite"><div><small>آزمون {number(active.index+1)}</small><strong>{active.title}</strong></div><div><span>{primaryLabel}: <b>{number(active.value/5)} از ۲۰</b></span>{withComparison&&scoreValue(rows[active.index].classAverage)!==null&&<span>میانگین کلاس: <b>{number(scoreValue(rows[active.index].classAverage)!/5)} از ۲۰</b></span>}</div></div>}
    <p className="score-chart-note">برای دیدن جزئیات، نقطه را لمس کنید. خط فقط نتایج ثبت‌شده را وصل می‌کند؛ آزمون بدون نتیجه، نمرهٔ صفر محسوب نمی‌شود.</p>
   </>:<div className="progress-chart-empty"><TrendingUp size={28}/><p>پس از ثبت نتیجه آزمون، نمودار نمرات نمایش داده می‌شود.</p></div>}
-  <details><summary>نمایش داده‌های نمودار</summary><table><thead><tr><th>شماره</th><th>آزمون</th><th>{primaryLabel}</th>{withComparison&&<th>میانگین کلاس</th>}</tr></thead><tbody>{rows.map((r,i)=><tr key={r.id||i}><td>{number(i+1)}</td><td>{r.title}</td><td>{scoreValue(r.average)===null?'بدون نتیجه':number(scoreValue(r.average)!/5)+' از ۲۰'}</td>{withComparison&&<td>{scoreValue(r.classAverage)===null?'بدون نتیجه':number(scoreValue(r.classAverage)!/5)+' از ۲۰'}</td>}</tr>)}</tbody></table></details>
+  {showData&&<details><summary>نمایش داده‌های نمودار</summary><table><thead><tr><th>شماره</th><th>آزمون</th><th>{primaryLabel}</th>{withComparison&&<th>میانگین کلاس</th>}</tr></thead><tbody>{rows.map((r,i)=><tr key={r.id||i}><td>{number(i+1)}</td><td>{r.title}</td><td>{scoreValue(r.average)===null?'بدون نتیجه':number(scoreValue(r.average)!/5)+' از ۲۰'}</td>{withComparison&&<td>{scoreValue(r.classAverage)===null?'بدون نتیجه':number(scoreValue(r.classAverage)!/5)+' از ۲۰'}</td>}</tr>)}</tbody></table></details>}
  </div>;
 }
