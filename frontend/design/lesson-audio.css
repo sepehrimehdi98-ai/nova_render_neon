@@ -1,0 +1,6 @@
+.studio-audio-editor{display:grid;gap:.65rem;min-width:0;padding:1rem}
+.studio-audio-editor label{display:grid;gap:.35rem;min-width:0}
+.studio-audio-editor input,.studio-audio-editor textarea,.studio-audio-editor audio{max-width:100%;width:100%;min-width:0}
+.studio-audio-actions,.studio-audio-status{display:flex;gap:.65rem;align-items:center;flex-wrap:wrap}
+.studio-audio-editor>button{justify-self:start}
+.studio-audio-editor p:empty{display:none}

@@ -1,5 +1,14 @@
 'use strict';
 const {randomUUID}=require('node:crypto');
+const AUDIO_MIMES=new Set(['audio/webm','audio/mp4','audio/mpeg','audio/ogg','audio/wav']);
+function audioSignature(mime,bytes){
+ const tag=(a,b)=>bytes.subarray(a,b).toString('ascii');
+ if(mime==='audio/webm')return bytes.subarray(0,4).toString('hex')==='1a45dfa3'&&bytes.subarray(0,64).includes(Buffer.from('webm'));
+ if(mime==='audio/mp4')return tag(4,8)==='ftyp';
+ if(mime==='audio/mpeg')return tag(0,3)==='ID3'||bytes.length>=4&&bytes[0]===255&&(bytes[1]&224)===224;
+ if(mime==='audio/ogg')return tag(0,4)==='OggS';
+ return tag(0,4)==='RIFF'&&tag(8,12)==='WAVE';
+}
 function clientIp(req){
  const peer=req.socket?.remoteAddress||'local';
  const trusted=(process.env.NOVA_TRUSTED_PROXIES||'').split(',').map(s=>s.trim()).filter(Boolean);
@@ -50,23 +59,51 @@ async function demoRoutes(c){
  if(route==='/media'){
   if(req.method==='GET'){
    if(u.role==='student')fail(403,'فقط مدرس و مدیر');
-   return reply({media:await q.all(`SELECT m.id,m.course_id,m.owner_id,m.title,m.mime,m.status,m.reason,m.created_at,u.name AS owner FROM nova_media m JOIN nova_users u ON u.id=m.owner_id ${u.role==='admin'?'':"WHERE m.owner_id=? OR (m.status='approved' AND m.course_id IN(SELECT course_id FROM nova_teachers WHERE user_id=?))"} ORDER BY m.created_at DESC LIMIT 100`,u.role==='admin'?[]:[u.id,u.id])});
+   const rows=await q.all(`SELECT m.id,m.course_id,m.owner_id,m.title,m.mime,m.status,m.reason,m.created_at,u.name AS owner,c.title AS course_title
+    FROM nova_media m JOIN nova_users u ON u.id=m.owner_id JOIN nova_courses c ON c.id=m.course_id
+    ${u.role==='admin'?'':"WHERE m.owner_id=? OR (m.status='approved' AND m.course_id IN(SELECT course_id FROM nova_teachers WHERE user_id=?))"} ORDER BY m.created_at DESC LIMIT 100`,u.role==='admin'?[]:[u.id,u.id]);
+   const courses=[...new Set(rows.filter(m=>AUDIO_MIMES.has(m.mime)).map(m=>m.course_id))],publishedAudio=new Map();
+   if(courses.length){
+    const lessons=await q.all(`SELECT l.id,v.content_json FROM nova_lessons l JOIN nova_versions v ON v.lesson_id=l.id AND v.version=l.published_version WHERE l.status='published' AND l.course_id IN(${courses.map(()=>'?').join(',')}) AND v.content_json LIKE ? ORDER BY l.id`,[...courses,'%"kind":"audio"%']);
+    for(const l of lessons){const doc=JSON.parse(l.content_json);for(const b of doc.blocks){if(b.kind!=='audio'||!b.sourceUrl)continue;const key=b.sourceUrl.split('/').pop();if(!publishedAudio.has(key))publishedAudio.set(key,{lessonId:l.id,title:doc.title});}}
+   }
+   return reply({media:rows.map(m=>AUDIO_MIMES.has(m.mime)?{...m,publication:publishedAudio.get(m.id)||null}:m)});
   }
   staff();const cid=id(data.courseId);await scope(q,u,cid,true);
-  const title=text(data.title,200),mime=text(data.mime,80);if(!['image/png','image/jpeg','image/webp','video/mp4','video/webm','application/pdf'].includes(mime))fail(400,'نوع فایل مجاز نیست.');
+  const title=text(data.title,200),mime=text(data.mime,80);if(!AUDIO_MIMES.has(mime)&&!['image/png','image/jpeg','image/webp','video/mp4','video/webm','application/pdf'].includes(mime))fail(400,'نوع فایل مجاز نیست.');
   if(typeof data.content!=='string'||data.content.length>8000000||!data.content.length||!/^[A-Za-z0-9+/]+={0,2}$/.test(data.content))fail(400,'فایل حداکثر ۶ مگابایت باشد.');
   const bytes=Buffer.from(data.content,'base64');if(bytes.length>6000000)fail(413,'فایل بیش از حد بزرگ است.');
-  const hex=bytes.subarray(0,12).toString('hex');const valid=mime==='image/png'?hex.startsWith('89504e470d0a1a0a'):mime==='image/jpeg'?hex.startsWith('ffd8ff'):mime==='image/webp'?bytes.subarray(0,4).toString()==='RIFF'&&bytes.subarray(8,12).toString()==='WEBP':mime==='video/mp4'?bytes.subarray(4,8).toString()==='ftyp':mime==='video/webm'?hex.startsWith('1a45dfa3'):bytes.subarray(0,5).toString()==='%PDF-';
+  const hex=bytes.subarray(0,12).toString('hex');const valid=AUDIO_MIMES.has(mime)?audioSignature(mime,bytes):mime==='image/png'?hex.startsWith('89504e470d0a1a0a'):mime==='image/jpeg'?hex.startsWith('ffd8ff'):mime==='image/webp'?bytes.subarray(0,4).toString()==='RIFF'&&bytes.subarray(8,12).toString()==='WEBP':mime==='video/mp4'?bytes.subarray(4,8).toString()==='ftyp':mime==='video/webm'?hex.startsWith('1a45dfa3'):bytes.subarray(0,5).toString()==='%PDF-';
   if(!valid)fail(400,'محتوای فایل با نوع آن یکسان نیست.');
-  const mid=randomUUID();await q.run('INSERT INTO nova_media(id,course_id,owner_id,title,mime,content_base64,status,reason,created_at) VALUES(?,?,?,?,?,?,?,\'\',?)',[mid,cid,u.id,title,mime,data.content,u.role==='admin'?'approved':'pending',stamp()]);await audit(q,u,'media.upload',mid);return reply({id:mid,url:'/api/platform/files/'+mid},201);
+  const mid=randomUUID();await q.run('INSERT INTO nova_media(id,course_id,owner_id,title,mime,content_base64,status,reason,created_at) VALUES(?,?,?,?,?,?,?,\'\',?)',[mid,cid,u.id,title,mime,data.content,AUDIO_MIMES.has(mime)?'ready':u.role==='admin'?'approved':'pending',stamp()]);await audit(q,u,'media.upload',mid);return reply({id:mid,url:'/api/platform/files/'+mid},201);
  }
- let m=route.match(/^\/media\/([^/]+)\/review$/);
+ let m=route.match(/^\/media\/([^/]+)\/audio-note$/);
  if(m&&req.method==='POST'){
-  if(u.role!=='admin')fail(403,'فقط مدیر مجاز است.');const status=data.approved===true?'approved':'rejected',reason=text(data.reason||'',1000,status==='rejected'?1:0);const row=await q.one('SELECT id FROM nova_media WHERE id=?',[id(m[1])]);if(!row)fail(404,'رسانه پیدا نشد.');await q.run('UPDATE nova_media SET status=?,reason=? WHERE id=?',[status,reason,row.id]);await audit(q,u,'media.'+status,row.id);return reply({ok:true});
+  if(u.role!=='admin')fail(403,'فقط مدیر می‌تواند یادداشت نظارتی ثبت کند.');
+  const row=await q.one('SELECT id,course_id,mime FROM nova_media WHERE id=?',[id(m[1])]);
+  if(!row||!AUDIO_MIMES.has(row.mime))fail(404,'صوت درس پیدا نشد.');
+  await scope(q,u,row.course_id,true);
+  const note=text(data.note||'',1000);
+  await q.run('UPDATE nova_media SET reason=? WHERE id=?',[note,row.id]);
+  await audit(q,u,'media.audio-note',row.id);
+  return reply({ok:true});
+ }
+ m=route.match(/^\/media\/([^/]+)\/review$/);
+ if(m&&req.method==='POST'){
+  if(u.role!=='admin')fail(403,'فقط مدیر مجاز است.');const status=data.approved===true?'approved':'rejected',reason=text(data.reason||'',1000,status==='rejected'?1:0);const row=await q.one('SELECT id,mime FROM nova_media WHERE id=?',[id(m[1])]);if(!row)fail(404,'رسانه پیدا نشد.');if(AUDIO_MIMES.has(row.mime))fail(400,'صوت درس به تأیید مدیر نیاز ندارد.');await q.run('UPDATE nova_media SET status=?,reason=? WHERE id=?',[status,reason,row.id]);await audit(q,u,'media.'+status,row.id);return reply({ok:true});
  }
  m=route.match(/^\/files\/([^/]+)$/);
  if(m&&req.method==='GET'){
-  const row=await q.one('SELECT * FROM nova_media WHERE id=?',[id(m[1])]);if(!row)fail(404,'فایل پیدا نشد.');await scope(q,u,row.course_id);if(u.role==='student'&&row.status!=='approved'||u.role==='teacher'&&row.owner_id!==u.id&&row.status!=='approved')fail(403,'فایل هنوز تأیید نشده است.');
+  const row=await q.one('SELECT * FROM nova_media WHERE id=?',[id(m[1])]);if(!row)fail(404,'فایل پیدا نشد.');await scope(q,u,row.course_id);
+  const audio=AUDIO_MIMES.has(row.mime);
+  if(!audio&&(u.role==='student'||u.role==='teacher'&&row.owner_id!==u.id)&&row.status!=='approved')fail(403,'فایل هنوز تأیید نشده است.');
+  if(audio&&row.status!=='ready')fail(403,'فایل صوتی در دسترس نیست.');
+  if(u.role==='student'&&audio){
+   const lid=url.searchParams.get('lessonId');if(!lid)fail(403,'صدا فقط از درس منتشرشده قابل پخش است.');
+   const lesson=await lessonScope(q,u,lid);if(lesson.course_id!==row.course_id)fail(403,'صدا متعلق به این درس نیست.');
+   const version=await q.one('SELECT content_json FROM nova_versions WHERE lesson_id=? AND version=?',[lesson.id,lesson.published_version]);
+   if(!version||!JSON.parse(version.content_json).blocks.some(b=>b.kind==='audio'&&b.sourceUrl==='/api/platform/files/'+row.id))fail(403,'صدا متعلق به نسخه منتشرشدهٔ این درس نیست.');
+  }
   const bytes=Buffer.from(row.content_base64,'base64');let start=0,end=bytes.length-1,status=200;
   if(req.headers.range){const r=/^bytes=(\d+)-(\d*)$/.exec(req.headers.range);if(!r||Number(r[1])>=bytes.length){res.writeHead(416,{'Content-Range':`bytes */${bytes.length}`});res.end();return {streamed:true};}start=Number(r[1]);end=r[2]?Math.min(Number(r[2]),end):end;if(end<start)fail(416,'بازه معتبر نیست.');status=206;}
   const headers={'Content-Type':row.mime,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Accept-Ranges':'bytes','Content-Length':end-start+1,'Content-Disposition':row.mime==='application/pdf'?'attachment; filename="document.pdf"':'inline'};if(status===206)headers['Content-Range']=`bytes ${start}-${end}/${bytes.length}`;

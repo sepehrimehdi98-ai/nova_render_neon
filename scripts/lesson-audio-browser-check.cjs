@@ -1,0 +1,85 @@
+/* Isolated three-portal QA for the lesson audio workflow; no production data. */
+'use strict';
+const assert=require('node:assert/strict'),path=require('node:path');
+const {chromium}=require(path.join(process.env.NOVA_BROWSER_TOOLS||'/tmp/nova-browser/node_modules','playwright-core'));
+const {openStore}=require('../backend/lib/platform/store'),{start}=require('../backend/product-server'),{startPortal}=require('./portal-server.cjs');
+const root=path.resolve(__dirname,'..');
+(async()=>{
+ const store=await openStore({filename:':memory:',url:''}),app=await start({port:0,demo:true,store}),base='http://127.0.0.1:'+app.server.address().port;
+ const servers=[],errors=[];let browser;const prior=process.env.APP_ORIGINS;
+ try{
+  browser=await chromium.launch({executablePath:process.env.NOVA_CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--autoplay-policy=no-user-gesture-required']});
+  const portals={};
+  for(const role of ['admin','teacher','student']){
+   const server=startPortal({role,root:root+'/portals/'+role+'/dist',port:0,upstream:base});servers.push(server);await new Promise(r=>server.once('listening',r));
+   const url='http://127.0.0.1:'+server.address().port;process.env.APP_ORIGINS=[process.env.APP_ORIGINS,url].filter(Boolean).join(',');
+   const context=await browser.newContext({permissions:role==='teacher'?['microphone']:[],viewport:{width:390,height:844}});
+   const req=async(method,route,data,status=200)=>{const r=await context.request.fetch(url+'/api/platform/portal/'+role+route,{method,data,headers:{Origin:url}});assert.equal(r.status(),status,role+' '+route+' '+(await r.text()).slice(0,350));return r.json()};
+   await req('POST','/login',{demoRole:role});const page=await context.newPage();page.setDefaultTimeout(12000);page.on('pageerror',e=>errors.push(role+': '+e.message));portals[role]={url,context,page,req};
+  }
+  const {admin,teacher,student}=portals;
+  const users=(await admin.req('GET','/users')).users;
+  const course=(await admin.req('POST','/courses',{title:'دموی توضیح صوتی'},201)).id;
+  for(const role of ['teacher','student'])await admin.req('POST','/courses/'+course+'/members',{userId:users.find(u=>u.role===role).id,active:true});
+  await teacher.page.goto(teacher.url+'/?page=lessons&course='+course);
+  await teacher.page.getByRole('button',{name:'افزودن درس',exact:true}).click();
+  await teacher.page.locator('.studio-library-item').filter({hasText:'ضبط یا افزودن فایل صوتی'}).click();
+  const audio=teacher.page.locator('.studio-audio-editor');
+  await audio.getByLabel('عنوان صوت',{exact:true}).fill('صدای دبیر برای آزمون');
+  await audio.getByLabel('توضیح یا متن صوت (اختیاری)',{exact:true}).fill('متن جایگزین توضیح صوتی');
+  const record=()=>audio.getByRole('button',{name:'ضبط صدا',exact:true}).click();
+  await record();await audio.getByRole('timer').waitFor();
+  await audio.getByRole('button',{name:'لغو صدای جدید'}).click();
+  await audio.getByText('صدای جدید اضافه نشد.').waitFor();
+  assert.equal((await admin.req('GET','/media')).media.length,0);
+  await record();await audio.getByRole('timer').waitFor();
+  await audio.getByRole('button',{name:'پایان ضبط'}).waitFor();
+  await teacher.page.waitForFunction(()=>document.querySelector('[role=timer]')?.textContent.includes('۱'));
+  await audio.getByRole('button',{name:'پایان ضبط'}).click();
+  await audio.locator('audio[src^="blob:"]').waitFor();
+  const resp=teacher.page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/media'));
+  await audio.getByRole('button',{name:'افزودن صدا به درس'}).click();
+  const uploaded=await resp;assert.equal(uploaded.status(),201,await uploaded.text());const clip=await uploaded.json();
+  await audio.getByText('آمادهٔ انتشار همراه درس').waitFor();
+  await teacher.page.getByLabel('تأیید مشاهده ویدیو',{exact:true}).uncheck();
+  await teacher.page.getByRole('button',{name:'حذف بلوک آشنایی با متغیرها',exact:true}).click();
+  await teacher.page.locator('.studio-header-actions').getByRole('button',{name:'ذخیره پیش‌نویس',exact:true}).click();
+  await teacher.page.locator('.studio-notice').filter({hasText:'پیش‌نویس ذخیره شد'}).waitFor();
+  const lesson=(await teacher.req('GET','/courses/'+course)).lessons[0];
+  const draft=await teacher.req('GET','/lessons/'+lesson.id);
+  assert.equal(draft.content.blocks.find(b=>b.kind==='audio').sourceUrl,clip.url);
+  await teacher.page.getByRole('button',{name:'ثبت و انتشار درس',exact:true}).click();
+  await teacher.page.locator('.studio-notice').filter({hasText:'درس منتشر شد'}).waitFor();
+  await admin.req('POST','/courses/'+course+'/status',{status:'published'});
+  await admin.page.goto(admin.url+'/?page=media');
+  const card=admin.page.locator('.media-item').filter({hasText:'صدای دبیر برای آزمون'});
+  await card.locator('audio').waitFor();
+  const heard=await card.locator('audio').evaluate(async el=>{await el.play();return !el.paused;});assert.equal(heard,true);
+  await card.getByText('منتشرشده',{exact:true}).waitFor();
+  assert.equal(await card.getByRole('button',{name:'رد با دلیل',exact:true}).count(),0);
+  assert.equal(await card.getByRole('button',{name:'تأیید',exact:true}).count(),0);
+  await card.getByLabel('یادداشت نظارتی برای دبیر').fill('لطفاً روشن‌تر صحبت کنید');
+  await card.getByRole('button',{name:'ثبت یادداشت',exact:true}).click();
+  await card.getByText('یادداشت مدیر: لطفاً روشن‌تر صحبت کنید',{exact:true}).waitFor();
+  await audio.getByRole('button',{name:'تازه‌سازی',exact:true}).click();
+  await audio.getByText('یادداشت مدیر: لطفاً روشن‌تر صحبت کنید',{exact:true}).waitFor();
+  await student.page.goto(student.url+'/lessons/view?id='+lesson.id+'&course='+course);
+  const player=student.page.locator('.le-audio audio');await player.waitFor();
+  assert.equal(await player.getAttribute('src'),clip.url+'?lessonId='+lesson.id);
+  const play=student.page.waitForResponse(r=>r.url().includes(clip.id+'?lessonId=')&&r.status()===206);
+  await player.evaluate(async el=>{await el.play()});await play;
+  await student.page.locator('.le-audio').getByText('متن جایگزین توضیح صوتی').waitFor();
+  assert.ok(await student.page.evaluate(()=>document.documentElement.scrollWidth)<=391);
+  await audio.getByLabel('آپلود فایل صوتی').setInputFiles({name:'sample.wav',mimeType:'audio/wav',buffer:require('node:child_process').execFileSync(process.execPath,['-e',"const b=Buffer.alloc(1644);b.write('RIFF',0);b.writeUInt32LE(1636,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(8000,24);b.writeUInt32LE(16000,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(1600,40);process.stdout.write(b)"])});
+  await audio.locator('audio[src^="blob:"]').waitFor();
+  const uploadReady=teacher.page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/media'));
+  await audio.getByRole('button',{name:'افزودن صدا به درس'}).click();const replacement=await uploadReady;assert.equal(replacement.status(),201);
+  assert.equal((await student.req('GET','/lessons/'+lesson.id)).content.blocks.find(b=>b.kind==='audio').sourceUrl,clip.url,'unsaved replacement should not change live lesson');
+  assert.deepEqual(errors,[]);
+  console.log('PASS: capture, cancel, submit, teacher publication, admin playback/notes, persistence, authorized student playback, mobile layout');
+ }finally{
+  await browser?.close();
+  await Promise.all(servers.map(server=>new Promise(r=>server.close(r))));
+  await app.close();if(prior===undefined)delete process.env.APP_ORIGINS;else process.env.APP_ORIGINS=prior;
+ }
+})().catch(err=>{console.error(err);process.exitCode=1});
