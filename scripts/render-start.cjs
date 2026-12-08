@@ -24,6 +24,11 @@ const startupDeadline = setTimeout(() => {
   }).catch(error=>{
     console.error(JSON.stringify({event:'nova_presentation_showcase',status:'failed',code:/^[A-Z0-9_]{2,32}$/.test(error.code||'')?error.code:'SEED_FAILED'}));
   });
+  if(app.store.postgres)void app.store.tx(q=>require('../backend/lib/platform/presentation-starter-plans').seedPresentationStarterPlans(q)).then(result=>{
+    console.info(JSON.stringify({event:'nova_presentation_starter_plans',...result}));
+  }).catch(error=>{
+    console.error(JSON.stringify({event:'nova_presentation_starter_plans',status:'failed',code:/^[A-Z0-9_]{2,32}$/.test(error.code||'')?error.code:'SEED_FAILED'}));
+  });
   if(require('../backend/lib/platform/ai-routing').configured()) {
     worker=require('node:child_process').fork(require('node:path').join(__dirname,'../backend/scripts/ai-worker.js'),[],{stdio:'inherit'});
     worker.on('exit',()=>{console.error('AI worker exited; restarting service.');app.close().finally(()=>process.exit(1));});

@@ -43,5 +43,26 @@ test('presentation setup, private cleanup and released exam reports work across 
  await call('student','/courses/'+cid+'/student-chats/'+thread+'/local',{lessonId:lid,question:'متغیر چیست؟'});
  const before=(await call('admin','/admin/presentation')).testChats;assert.ok(before.some(t=>t.id===thread));await call('admin','/admin/presentation',{action:'cleanup',threadIds:['not-whitelisted']},400);
  const removed=await call('admin','/admin/presentation',{action:'cleanup',threadIds:[thread]});assert.equal(removed.threads,1);await call('student','/courses/'+cid+'/student-chats/'+thread,undefined,404);
+ const starter=require('../lib/platform/presentation-starter-plans').seedPresentationStarterPlans;
+ assert.deepEqual(await store.tx(q=>starter(q)),{status:'identity_not_verified',eligible:1});
+ const snapshot=()=>store.tx(q=>q.one('SELECT (SELECT COUNT(*) FROM nova_activity_events) AS activities,(SELECT COUNT(*) FROM nova_exam_attempts) AS attempts,(SELECT COUNT(*) FROM nova_planner) AS plans'));
+ const baseline=await snapshot(),second=crypto.randomUUID(),third=crypto.randomUUID();
+ await store.tx(async q=>{
+  for(const [sid,username] of [[second,'qa-second-student'],[third,'qa-extra-student']]){
+   await q.run('INSERT INTO nova_users VALUES(?,?,?,?,?,1,?)',[sid,username,username,'student','test-only',new Date().toISOString()]);
+   await q.run('INSERT INTO nova_enrollments VALUES(?,?,?)',[cid,sid,'active']);
+  }
+ });
+ assert.deepEqual(await store.tx(q=>starter(q)),{status:'identity_not_verified',eligible:3});
+ assert.deepEqual(await snapshot(),baseline);
+ await store.tx(q=>q.run("UPDATE nova_enrollments SET status='withdrawn' WHERE course_id=? AND user_id=?",[cid,third]));
+ assert.deepEqual(await store.tx(q=>starter(q)),{status:'seeded',accounts:2,plans:6});
+ assert.deepEqual(await store.tx(q=>starter(q)),{status:'already_seeded'});
+ assert.deepEqual({...await snapshot()},{...baseline,plans:baseline.plans+6});
+ const secondPlans=await store.tx(q=>q.all('SELECT title,status FROM nova_planner WHERE user_id=?',[second]));
+ assert.equal(secondPlans.length,3);assert.ok(secondPlans.every(x=>x.status==='pending'));
+ const ownStarter=(await call('student','/planner?all=1')).items.find(x=>x.title==='آمادگی آزمون تابع‌ها');
+ assert.equal(ownStarter.status,'pending');
+ assert.ok(!(await call('student','/planner?all=1')).items.some(x=>x.title===secondPlans[0].title));
  }finally{await app.close()}
 });
