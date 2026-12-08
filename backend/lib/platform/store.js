@@ -90,6 +90,7 @@ CREATE TABLE IF NOT EXISTS nova_teacher_threads(id TEXT PRIMARY KEY,course_id TE
 CREATE TABLE IF NOT EXISTS nova_teacher_messages(id TEXT PRIMARY KEY,thread_id TEXT NOT NULL REFERENCES nova_teacher_threads(id),user_id TEXT NOT NULL REFERENCES nova_users(id),role TEXT NOT NULL,body TEXT NOT NULL,context_json TEXT NOT NULL,mode TEXT NOT NULL,created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS nova_module_details(module_id TEXT PRIMARY KEY REFERENCES nova_modules(id),description TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS nova_exam_settings(exam_id TEXT PRIMARY KEY REFERENCES nova_exams(id),module_id TEXT REFERENCES nova_modules(id),show_results INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS nova_exam_league(exam_id TEXT PRIMARY KEY REFERENCES nova_exams(id),weight INTEGER NOT NULL CHECK(weight BETWEEN 1 AND 100));
 CREATE TABLE IF NOT EXISTS nova_exam_attempt_state(attempt_id TEXT PRIMARY KEY REFERENCES nova_exam_attempts(id),revision INTEGER NOT NULL DEFAULT 0,bookmarks_json TEXT NOT NULL DEFAULT '[]');
 `;
 async function openStore(options = {}) {

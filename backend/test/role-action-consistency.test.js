@@ -135,7 +135,7 @@ test('six password accounts keep role actions, private data and shared results c
     for (const [key, answers, score] of [['student1', [0, 0], 25], ['student2', [1, 1], 75]]) {
       await call(key, '/exams/' + eid + '/start', {});
       const replies = await Promise.all([0, 1].map(() => call(key, '/exams/' + eid + '/submit', { answers, revision: 0, score: 100, userId: accounts.student1.id })));
-      for (const r of replies) { assert.equal(r.attempt.score, score); assert.equal(r.review.percentage, score); }
+      for (const r of replies) { assert.equal(r.attempt.score, score); assert.equal(r.summary,null); assert.equal(r.review,null); }
       assert.equal((await call(key, '/exams/' + eid + '/attempt')).attempt.score, score);
     }
     for (const key of ['teacher1', 'teacher2', 'admin1', 'admin2']) {

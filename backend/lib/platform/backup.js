@@ -27,7 +27,9 @@ async function restore(q, filename) { const stat = await fs.stat(filename); if (
     await q.run('LOCK TABLE ' + names.join(',') + ' IN EXCLUSIVE MODE'); for (const table of names)
     if (Number((await q.one('SELECT COUNT(*) AS n FROM ' + table)).n))
         throw new Error('Restore only supports a new empty database. Existing data was not changed.'); for (const table of names) {
-    const rows = payload.data[table];
+    // Snapshots made before the league release have no exam-weight metadata.
+    // Only this additive table may be absent from an older authenticated snapshot.
+    const rows = table === 'nova_exam_league' && !Object.hasOwn(payload.data, table) ? [] : payload.data[table];
     if (!Array.isArray(rows) || rows.length > 100000)
         throw new Error('Invalid backup tables.');
     const columns = q.postgres ? (await q.all('SELECT column_name AS name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name=?', [table])).map(x => x.name) : (await q.all('PRAGMA table_info(' + table + ')')).map(x => x.name);

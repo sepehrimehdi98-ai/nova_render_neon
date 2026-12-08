@@ -7,9 +7,9 @@ test('presentation setup, private cleanup and released exam reports work across 
  for(const role of ['admin','teacher','student'])await call(role,'/login',{demoRole:role});
  await call('student','/admin/presentation',undefined,403);const p=await call('admin','/admin/presentation',{action:'prepare'});assert.equal(p.lessons,4);assert.equal(p.learners,5);assert.equal((await call('admin','/admin/presentation',{action:'prepare'})).alreadyPrepared,true);
  const cid=p.courseId,course=await call('student','/courses/'+cid);assert.equal(course.lessons.length,4);const ex=(await call('student','/courses/'+cid+'/exams')).exams;assert.equal(ex.length,3);
- const done=ex.find(e=>e.submitted_at),report=await call('student','/exams/'+done.id+'/attempt');assert.equal(report.review.items.length,8);assert.ok(report.review.wrong+report.review.unanswered>0);assert.ok(report.review.keyReleased);assert.equal(report.review.correct+report.review.wrong+report.review.unanswered,8);
+ const done=ex.find(e=>e.submitted_at),report=await call('student','/exams/'+done.id+'/attempt');assert.equal(report.review,null);assert.ok(report.summary.wrong+report.summary.unanswered>0);assert.equal(report.summary.correct+report.summary.wrong+report.summary.unanswered,8);assert.ok(!Object.hasOwn(report.summary,'items'));
  const open=ex.find(e=>!e.submitted_at),running=await call('student','/exams/'+open.id+'/start',{});assert.equal(running.review,null);assert.ok(!JSON.stringify(running.exam.questions).includes('correct'));
- const submitted=await call('student','/exams/'+open.id+'/submit',{answers:[0,1,null,0],revision:0});assert.equal(submitted.review.keyReleased,false);assert.ok(!Object.hasOwn(submitted.review.items[0],'correct'));
+ const submitted=await call('student','/exams/'+open.id+'/submit',{answers:[0,1,null,0],revision:0});assert.equal(submitted.review,null);assert.equal(submitted.summary,null);
  await call('teacher','/exams/'+open.id+'/visibility',{showResults:false});assert.equal((await call('student','/exams/'+open.id+'/attempt')).review,null);
  const stats=await call('teacher','/courses/'+cid+'/progress?days=30');assert.equal(stats.students.length,5);assert.ok(stats.summary.completion>0);assert.ok(stats.students.every(s=>Number(s.activity)>0));
  const plans=await call('student','/planner?all=1');assert.ok((plans.personal||plans.items||[]).length||JSON.stringify(plans).includes('مرور متغیر'));
@@ -27,7 +27,7 @@ test('presentation setup, private cleanup and released exam reports work across 
  const adminReport=await call('admin','/courses/'+cid+'/progress?days=7&student='+selected.id);assert.ok(adminReport.selected.daily.length>=5);
  const counts=()=>store.tx(q=>q.one('SELECT (SELECT COUNT(*) FROM nova_activity_events) AS activity,(SELECT COUNT(*) FROM nova_exam_attempts) AS attempts'));
  const countBefore=await counts();await call('admin','/admin/presentation',{action:'history'});assert.deepEqual(await counts(),countBefore,'refresh does not duplicate activity or attempts');
- const presenterAfter=await call('student','/exams/'+done.id+'/attempt');assert.deepEqual(presenterAfter.review,report.review,'existing presenter results are preserved');
+ const presenterAfter=await call('student','/exams/'+done.id+'/attempt');assert.deepEqual(presenterAfter.summary,report.summary,'existing presenter results are preserved');
 
  const lid=course.lessons[0].id,thread=(await call('student','/courses/'+cid+'/student-chats',{title:'QA presentation temporary'},201)).id;
  // Fixture uses demo logins, so whitelist account names explicitly for the cleanup test only.
