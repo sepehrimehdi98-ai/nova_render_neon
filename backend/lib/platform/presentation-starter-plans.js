@@ -46,4 +46,13 @@ async function seedPresentationStarterPlans(q,now=Date.now()){
  await q.run('INSERT INTO nova_audit_details VALUES(?,?)',[auditId,JSON.stringify(counts)]);
  return {status:'seeded',...counts};
 }
-module.exports={seedPresentationStarterPlans};
+// The starter-plan seed already bound one specific account to cohort position 2.
+async function hasSecondPresentationIdentity(q,u){
+ const planIds=[0,1,2].map(i=>id('plan:'+u.id+':'+i));
+ return Boolean(await q.one(`SELECT p.id FROM nova_planner p
+  JOIN nova_enrollments n ON n.user_id=p.user_id AND n.course_id=p.course_id AND n.status='active'
+  JOIN nova_audit a ON a.id=? AND a.target_id=p.course_id AND a.action=?
+  WHERE p.course_id=? AND p.user_id=? AND ((p.id=? AND p.title=?) OR (p.id=? AND p.title=?) OR (p.id=? AND p.title=?)) LIMIT 1`,
+ [id('audit'),ACTION,COURSE,u.id,...planIds.flatMap((planId,i)=>[planId,plans[1][i][0]])]));
+}
+module.exports={seedPresentationStarterPlans,hasSecondPresentationIdentity};

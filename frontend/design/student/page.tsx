@@ -12,7 +12,7 @@ import { Icon, SectionHead } from './nova-ui'
 
 export default function HomePage() {
   const [learning,setLearning]=useState<any>(null);useEffect(()=>{api('/profile/account').then(r=>setLearning(r.learning)).catch(()=>{})},[]);
-  const [userName,setUserName]=useState(''),[previewAvailable,setPreviewAvailable]=useState<boolean|null>(null);useEffect(()=>{api('/me').then(r=>{setUserName(r.user.name.split(' ')[0]);setPreviewAvailable(r.user.role==='student'&&r.user.username==='mehdi-student')}).catch(()=>setPreviewAvailable(false))},[]);
+  const [userName,setUserName]=useState(''),[previewAvailable,setPreviewAvailable]=useState<boolean|null>(null);useEffect(()=>{api('/me').then(r=>{setUserName(r.user.name.split(' ')[0]);setPreviewAvailable(r.reportPreviewAvailable===true)}).catch(()=>setPreviewAvailable(false))},[]);
   const [pointer, setPointer] = useState({ x: 70, y: 35 })
   const move = (e: PointerEvent<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect()

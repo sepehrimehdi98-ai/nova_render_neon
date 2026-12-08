@@ -96,7 +96,7 @@ function CourseChange({course,preview,canPreview}:{course:string;preview:boolean
   </div>
   <div className="nhp-metrics">{metrics.map(({label,value,icon:Icon,tone})=><div key={label} className="nhp-metric"><span className="nhp-tile-icon" data-tone={tone}><Icon size={16} aria-hidden="true"/></span><div><span>{label}</span><strong>{value}</strong></div></div>)}</div>
   <footer className="nhp-footer"><span>نمودار: ۹۰ روز اخیر</span><a href={reportHref}>مشاهدهٔ گزارش کامل همین دوره <ArrowLeft size={16} aria-hidden="true"/></a></footer>
-  {canPreview&&!preview&&<a className="nhp-preview-link" href={'/?course='+encodeURIComponent(course)+'&reportPreview=1'}>پیش‌نمایش مهدی</a>}
+  {canPreview&&!preview&&<a className="nhp-preview-link" href={'/?course='+encodeURIComponent(course)+'&reportPreview=1'}>نمای ارائه</a>}
   </>:<p role="status">در حال دریافت پیشرفت…</p>}
  </div>;
 }

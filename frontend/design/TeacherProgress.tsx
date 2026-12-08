@@ -136,7 +136,7 @@ export function StudentPerformance(){
  const [courses,setCourses]=useState<Row[]>([]),[cid,setCid]=useState(''),[days,setDays]=useState<PersonalWindow>(()=>new URLSearchParams(location.search).get('progressDays')==='all'?'all':period());
  const [data,setData]=useState<Row|null>(null),[error,setError]=useState(''),[retry,setRetry]=useState(0),[loadedCourses,setLoadedCourses]=useState(false);
  const viewer=useResource(cid===presentationCourse?'/me':'');
- const eligible=viewer.loading||!viewer.data&&!viewer.error?null:viewer.data?.user?.role==='student'&&viewer.data.user.username==='mehdi-student';
+ const eligible=viewer.loading||!viewer.data&&!viewer.error?null:viewer.data?.reportPreviewAvailable===true;
  const {preview,pending}=useStudentReportMode(cid,eligible);
  useEffect(()=>{const c=new AbortController();api('/courses',undefined,c.signal).then(r=>{const preferred=new URLSearchParams(location.search).get('course');setCourses(r.courses);setCid(r.courses.some((course:Row)=>course.id===preferred)?preferred!:r.courses[0]?.id||'');setLoadedCourses(true)}).catch(e=>{if(!c.signal.aborted)setError(e.message)});return()=>c.abort()},[]);
  useEffect(()=>{if(!cid||pending)return;const c=new AbortController();setError('');api(studentReportPath(cid,days,preview),undefined,c.signal).then(x=>{if(!c.signal.aborted)setData(x)}).catch(e=>{if(!c.signal.aborted)setError(e.message)});return()=>c.abort()},[cid,days,preview,pending,retry]);
@@ -161,7 +161,7 @@ export function StudentPerformance(){
     <label>بازهٔ گزارش<select aria-label="بازه عملکرد شخصی" value={days} onChange={e=>chooseDays(e.target.value==='all'?'all':Number(e.target.value))}><option value={7}>۷ روز گذشته</option><option value={30}>۳۰ روز گذشته</option><option value={90}>۹۰ روز گذشته</option><option value="all">همهٔ زمان‌ها</option></select></label>
    </div>
   </header>
-  {preview?<a className="nhp-original" href={studentReportHref(cid,false)+'&progressDays='+days}>بازگشت به گزارش اصلی</a>:!pending&&cid===presentationCourse&&eligible===true&&<a className="nhp-original" href={studentReportHref(cid,true)}>پیش‌نمایش مهدی</a>}
+  {preview?<a className="nhp-original" href={studentReportHref(cid,false)+'&progressDays='+days}>بازگشت به گزارش اصلی</a>:!pending&&cid===presentationCourse&&eligible===true&&<a className="nhp-original" href={studentReportHref(cid,true)}>نمای ارائه</a>}
   {error&&<div className="teacher-error" role="alert">{error}<button className="teacher-outline-button" onClick={()=>setRetry(x=>x+1)}>تلاش دوباره</button></div>}
   {loadedCourses&&!cid&&!error&&<p className="teacher-empty">هنوز در دوره‌ای ثبت‌نام نکرده‌اید.</p>}
   {current&&selected?<><div className="student-report-toolbar">
@@ -170,11 +170,17 @@ export function StudentPerformance(){
   </div>
   <section className="student-report-kpis" aria-label="خلاصهٔ عملکرد">{stats.map(({label,value,icon:Icon,tone})=><div key={label} className={'report-kpi '+tone}><Icon size={19} aria-hidden="true"/><div><span>{label}</span><strong>{value}</strong></div></div>)}</section>
   <StudentLeagueView key={cid} course={cid} data={current} previewLeague={current.previewMode?current.league:undefined}/>
+  {current.comparisonAvailable&&<section className="nleague-card" aria-label="مقایسه نمره‌ها با میانگین کلاس">
+   <h2>مقایسه با میانگین کلاس</h2><ScoreChart student showData={false} rows={[...recordedMarks,...(current.ordinaryResults||[])].sort((a,b)=>a.submitted_at.localeCompare(b.submitted_at)).map(row=>({id:row.id,title:row.title,average:row.score,classAverage:row.classAverage}))}/>
+  </section>}
   <PersonalActivity data={selected} onAll={days==='all'?undefined:()=>chooseDays('all')}/>
   <section id="report-exams" className="student-report-exams">
    <header className="student-report-section-head"><div><span>نتایج منتشرشده</span><h2>کارنامهٔ دوره</h2></div><a className="nleague-exams-link" aria-label="مشاهدهٔ آزمون‌های این دوره" href={'/exams?course='+encodeURIComponent(cid)}>همهٔ آزمون‌ها <ChevronLeft size={16}/></a></header>
    {recordedMarks.length>0&&<div className="student-report-mark-list" aria-label="نمره‌های ثبت‌شده">
     {recordedMarks.map((row:Row)=><div key={row.id}><span>{row.title}</span><strong>{n(Number(row.score)/5)} <small>از ۲۰</small></strong></div>)}
+   </div>}
+   {current.comparisonAvailable&&current.ordinaryResults?.length>0&&<div className="student-report-mark-list" aria-label="نتایج آزمون‌های عادی">
+    {current.ordinaryResults.map((row:Row)=><div key={row.id}><span>{row.title}</span><strong>{n(Number(row.score)/5)} <small>از ۲۰</small></strong></div>)}
    </div>}
    <div className="nleague"><MarkedExamAnalysis key={cid} course={cid} exams={selected.results||[]} student previewExams={current.previewMode?current.previewExams:undefined}/></div>
   </section>

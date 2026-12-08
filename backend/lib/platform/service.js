@@ -368,7 +368,7 @@ async function createPlatform(store, { demo = false, origin = 'http://127.0.0.1:
                 }
                 if(route==='/notes/delete' && req.method==='POST'){await q.run('DELETE FROM nova_notes WHERE id=? AND user_id=?',[id(data.id),u.id]);return send(res,200,{ok:true});}
                 if (route === '/me' && req.method === 'GET')
-                    return send(res, 200, { user: publicUser(u), demoMode: demo });
+                    return send(res, 200, { user: publicUser(u), demoMode: demo, ...(u.role==='student'?{reportPreviewAvailable:Boolean(await require('./student-report-preview').studentReportProfile(q,u))}:{}) });
                 if (route === '/logout' && req.method === 'POST') {
                     const cookieName = sessionCookieName(req);
                     const token = String(req.headers.cookie || '').split(';').map(v => v.trim()).find(v => v.startsWith(cookieName + '='))?.slice(cookieName.length + 1);
