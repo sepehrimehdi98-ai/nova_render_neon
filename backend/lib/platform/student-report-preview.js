@@ -18,17 +18,17 @@ const questions=[
 function buildPreview(course,name,days,now=Date.now()){
  const iso=back=>new Date(now-back*86400000).toISOString();
  const groups=[
-  {id:'preview-variables',title:'آزمون متغیرها',score:60,weight:20,back:14},
-  {id:'preview-conditions',title:'آزمون شرط‌ها',score:70,weight:20,back:9},
+  {id:'preview-variables',title:'آزمون متغیرها',score:60,weight:10,back:14},
+  {id:'preview-conditions',title:'آزمون شرط‌ها',score:70,weight:15,back:9},
   {id:'preview-midterm',title:'میان‌ترم',score:80,weight:40,back:5},
-  {id:'preview-final',title:'پایان‌ترم',score:90,weight:60,back:2},
+  {id:'preview-final',title:'پایان‌ترم',score:90,weight:35,back:2},
  ];
  const visible=groups.filter(x=>days==='all'||x.back<=days);
  const results=visible.map(g=>({id:g.id,title:g.title,score:g.score,submitted_at:iso(g.back)}));
  const previewExams=Object.fromEntries(visible.map(g=>{
   const answers=questions.map((q,i)=>i<g.score/10?q.correct:i===9?null:1-q.correct);
   const review=assessmentReview(questions,answers),{items,...summary}=review;
-  return [g.id,{exam:{id:g.id,title:g.title,courseId:course.id,courseTitle:course.title,totalPoints:10,passScore:70,important:true,leagueShare:Math.round(g.weight/140*1000)/10},attempt:{score:g.score,submittedAt:iso(g.back)},review,summary}];
+  return [g.id,{exam:{id:g.id,title:g.title,courseId:course.id,courseTitle:course.title,totalPoints:10,passScore:70,important:true,leagueWeight:g.weight,leagueShare:g.weight},attempt:{score:g.score,submittedAt:iso(g.back)},review,summary}];
  }));
  const daily=[15,25,31,18,42,27,37,48,33].map((m,i)=>({day:iso(10-i).slice(0,10),seconds:m*60,back:10-i})).filter(d=>days==='all'||d.back<=days).map(({day,seconds})=>({day,seconds}));
  const [previous,latest]=results.slice(-2);

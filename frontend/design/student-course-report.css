@@ -35,6 +35,8 @@
 .student-report-exams .nleague{margin:0}
 .student-report-exams .nleague-exams-link{margin:0;display:inline-flex;align-items:center;gap:5px;flex-shrink:0}
 .student-report-download{margin:0}
+.student-report-download .student-report-actions{grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))}
+.nleague-chart-example{width:fit-content;max-width:100%;margin:0 0 7px;padding:4px 8px;border-radius:6px;color:#68471c;background:#fffaea;font-size:.81rem}
 @media(max-width:780px){
  .student-report-view .student-report-scoreboard{grid-template-columns:minmax(0,1fr)}
  .student-report-hero{grid-template-columns:minmax(0,1fr)}

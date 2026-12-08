@@ -8,13 +8,14 @@ import './course-league.css';
 const number=(v:unknown)=>v==null?'—':Number(v).toLocaleString('fa-IR',{maximumFractionDigits:1});
 const tiers:Record<string,string>={gold:'طلایی',silver:'نقره‌ای',bronze:'برنزی'};
 const status:Record<string,string>={empty:'هنوز آزمون مهمی برای این دوره انتخاب نشده است.',in_progress:'رتبه پس از پایان همهٔ آزمون‌های مهم محاسبه می‌شود.',unreleased:'نمایش رتبه برای دانش‌آموزان منتظر انتشار نتیجهٔ آزمون‌های مهم است.'};
-export function LeagueTrend({rows,field,label}:{rows:Row[];field:'average'|'score';label:string}){
+export function LeagueTrend({rows,field,label,example=false}:{rows:Row[];example?:boolean;field:'average'|'score';label:string}){
  const valid=rows.filter(r=>r[field]!=null&&Number.isFinite(Number(r[field]))).slice(-8);
  const [selected,setSelected]=useState<string|null>(null);
  const points=valid.map((row,i)=>({row,x:valid.length===1?290:56+i/(valid.length-1)*492,y:164-Number(row[field])*1.34}));
  const line=points.map((p,i)=>(i?'L':'M')+p.x+' '+p.y).join(' ');
  const active=points.find(p=>p.row.id===selected)||points.at(-1);
  return <section className="nleague-card nleague-trend"><h2><BarChart3 size={19}/>{label}</h2>
+ {example&&<p className="nleague-chart-example">دادهٔ آزمایشی، فقط برای نمایش نمودار</p>}
  {!points.length?<p className="nleague-empty">هنوز نتیجه‌ای برای این دوره و بازه ثبت نشده است.</p>:<>
  <svg className="nleague-chart" viewBox="0 0 574 210" role="group" aria-label={label}>
  {[0,25,50,75,100].map(v=><g key={v}><line x1="46" x2="553" y1={164-v*1.34} y2={164-v*1.34}/><text x="35" y={168-v*1.34} textAnchor="end">{number(v)}٪</text></g>)}
@@ -94,13 +95,13 @@ function StudentRivals({standings,ownScore}:{standings:Row[];ownScore?:number}){
   })}</tbody></table>
  </section>;
 }
-export function StudentLeagueView({course,data,previewLeague}:{course:string;data:Row|null;previewLeague?:Row}){
+export function StudentLeagueView({course,data,previewLeague,exampleRows}:{course:string;data:Row|null;previewLeague?:Row;exampleRows?:Row[]}){
  const r=useResource(previewLeague?'':'/courses/'+encodeURIComponent(course)+'/league');
  const league:Row|null=previewLeague?.courseId===course?previewLeague:r.data?.courseId===course?r.data:null,own=league?.own;
  const standings:Row[]=Array.isArray(league?.standings)?league.standings:[],medal=standings.find(row=>row.self)?.medal;
  return <div id="report-scores" dir="rtl" className="nleague nleague-personal student-report-scoreboard">
   <div className="student-report-score-column">
-   <LeagueTrend rows={data?.selected?.results||[]} field="score" label="روند آزمون‌های مهم من"/>
+   <LeagueTrend rows={exampleRows??data?.selected?.results??[]} example={Boolean(exampleRows)} field="score" label={exampleRows?"نمونهٔ نمودار آزمون‌های مهم":"روند آزمون‌های مهم من"}/>
    <section className="nleague-card" aria-label="مقایسه دو آزمون مهم"><h2>تغییر نمره</h2><ProgressChangeValue change={data?.change}/></section>
   </div>
   <div className="student-report-league-column">

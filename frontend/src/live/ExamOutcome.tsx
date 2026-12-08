@@ -30,7 +30,7 @@ export default function ExamOutcome({state,onBack,onRefresh,backLabel='بازگ�
    {summary&&<><div className="nexam-segments" aria-hidden="true">{parts.filter(([count])=>count>0).map(([count,,kind])=><i key={kind} className={kind} style={{flex:count}}/>)}</div><div className="nexam-metrics">{parts.map(([count,label,kind,Icon])=><span key={kind}><Icon size={16} className={kind}/><strong>{fa(count)}</strong> {label}</span>)}</div></>}
    {exam.courseTitle&&<p className="nexam-course-title">{exam.courseTitle}</p>}<small>ثبت پاسخ‌ها: {date(attempt.submittedAt)}</small>
   </section>
-  {exam.important&&<section className="nexam-panel nexam-weight"><span><Crown size={18}/>آزمون مهم · اثرگذار در لیگ دوره</span><b>{exam.leagueShare==null?'وزن '+fa(exam.leagueWeight):fa(exam.leagueShare)+'٪'}</b></section>}
+  {exam.important&&<section className="nexam-panel nexam-weight"><span><Crown size={18}/>آزمون مهم · اثرگذار در لیگ دوره</span><b>{exam.leagueWeight!=null?'وزن '+fa(exam.leagueWeight):'سهم در لیگ'}{exam.leagueShare!=null?' · '+fa(exam.leagueShare)+'٪':''}</b></section>}
   {review?.keyReleased&&exam.important?<ResponseSheet key={exam.id} report={review}/>:exam.important&&<p className="nexam-hint">مرور پاسخ‌برگ بعد از پایان زمان آزمون و انتشار نتیجه در دسترس قرار می‌گیرد.</p>}
   {error&&<p role="alert">{error}</p>}
   <div className="nexam-actions"><button className="nl-button" disabled={refreshing} onClick={async()=>{setRefreshing(true);setError('');try{await onRefresh()}catch(e){setError((e as Error).message)}finally{setRefreshing(false)}}}>{refreshing?'در حال دریافت…':'تازه‌سازی کارنامه'}</button><button className="nl-primary" onClick={onBack}>{backLabel}</button></div>

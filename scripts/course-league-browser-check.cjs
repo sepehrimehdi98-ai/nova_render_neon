@@ -164,7 +164,7 @@ const screenshot=async(loc,name)=>{if(process.env.NOVA_LEAGUE_QA_SCREENSHOTS)awa
   await teacher.page.getByRole('button',{name:'ساخت آزمون',exact:true}).click();
   await teacher.page.getByLabel('عنوان آزمون',{exact:true}).fill('آزمون مهم ساخته‌شده از پنل');
   await teacher.page.getByLabel('آزمون مهم (اثرگذار در لیگ)',{exact:true}).check();
-  assert.equal(await teacher.page.getByLabel('وزن آزمون در لیگ',{exact:true}).count(),0,'exam builder only adds the marked option');
+  assert.equal(await teacher.page.getByLabel('وزن آزمون در لیگ',{exact:true}).inputValue(),'40','important exam starts with a numeric weight of 40');
   await sweep(teacher.page,'exam-builder','.nova-exam-builder');
   await teacher.page.setViewportSize({width:320,height:700});
   await screenshot(teacher.page.locator('.nova-exam-builder>.nl-full-header'),'Nova-Mobile-Exam-Toolbar.png');
@@ -177,7 +177,7 @@ const screenshot=async(loc,name)=>{if(process.env.NOVA_LEAGUE_QA_SCREENSHOTS)awa
   const created=teacher.page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/courses/'+f.python+'/exams'));
   await teacher.page.getByRole('button',{name:'ذخیره پیش‌نویس',exact:true}).click();
   const response=await created;assert.equal(response.status(),201,await response.text());const draft=await response.json();
-  const exams=await teacher.req('/courses/'+f.python+'/exams');assert.equal(exams.exams.find(e=>e.id===draft.id).leagueWeight,1);
+  const exams=await teacher.req('/courses/'+f.python+'/exams');assert.equal(exams.exams.find(e=>e.id===draft.id).leagueWeight,40);
   await store.tx(async q=>{
    for(const [i,scores] of [[0,[100,100]],[1,[90,100]],[2,[60,70]]]){
     const uid='league-privacy-fixture-'+i;
@@ -271,7 +271,7 @@ const screenshot=async(loc,name)=>{if(process.env.NOVA_LEAGUE_QA_SCREENSHOTS)awa
   const mid=student.page.locator('.nl-exam-card').filter({has:student.page.getByRole('heading',{name:'میان‌ترم',exact:true})});
   await mid.getByRole('button',{name:'مشاهده نتیجه',exact:true}).click();
   const report=student.page.getByRole('region',{name:'مرور پاسخ‌برگ',exact:true});
-  await report.waitFor();await sweep(student.page,'important-exam-result','.nexam-outcome');await student.page.setViewportSize({width:390,height:900});await report.getByRole('button',{name:'غلط',exact:true}).click();
+  await report.waitFor();await student.page.locator('.nexam-weight').getByText(/وزن ۴۰/).waitFor();await sweep(student.page,'important-exam-result','.nexam-outcome');await student.page.setViewportSize({width:390,height:900});await report.getByRole('button',{name:'غلط',exact:true}).click();
   assert.equal(await report.locator('details').count(),1);
   await screenshot(student.page.locator('.nexam-outcome'),'Nova-Student-Exam-QA.png');
   await report.getByRole('button',{name:'بی‌پاسخ',exact:true}).click();assert.equal(await report.locator('details').count(),1);
@@ -299,6 +299,9 @@ const screenshot=async(loc,name)=>{if(process.env.NOVA_LEAGUE_QA_SCREENSHOTS)awa
   const upcomingDialog=student.page.getByRole('dialog',{name:'مشخصات آزمون پیش از شروع'});
   assert.equal(await upcomingDialog.getByRole('button',{name:'تأیید و شروع آزمون',exact:true}).isEnabled(),false);
   await upcomingDialog.getByRole('button',{name:/بستن/}).click();
+  await student.page.reload();
+  await filterBar.getByRole('button',{name:'پیش‌رو',exact:true,pressed:true}).waitFor();
+  assert.equal(await cards.count(),1);
   await sweep(student.page,'student-upcoming-exams','.nova-exam-list');
   await filterBar.getByRole('button',{name:'شرکت کرده‌ام',exact:true}).click();
   await ongoingCard.getByRole('button',{name:'ادامه آزمون',exact:true}).waitFor();
@@ -326,9 +329,25 @@ const screenshot=async(loc,name)=>{if(process.env.NOVA_LEAGUE_QA_SCREENSHOTS)awa
   await student.page.getByRole('link',{name:'نمایش داده‌های واقعی',exact:true}).click();
   await student.page.getByRole('region',{name:'سابقهٔ فعالیت من',exact:true}).waitFor();
   assert.equal(await student.page.getByText('حالت آزمایشی',{exact:true}).count(),0);
+  const existing=await student.req('/courses/'+previewCourse+'/my-progress?examScope=important&days=90');
+  const actualScores=existing.selected.results.filter(row=>row.score!=null);
+  assert.equal(actualScores.length,0);
+  const chart=student.page.locator('.nleague-trend');
+  await chart.getByText('دادهٔ آزمایشی، فقط برای نمایش نمودار',{exact:true}).waitFor();
+  assert.equal(await chart.getByRole('button').count(),4);
+  assert.equal(await student.page.locator('.student-report-mark-list').count(),0);
+  assert.equal(await student.page.locator('.progress-detail').count(),0);
+  await student.page.getByRole('region',{name:'دریافت گزارش پیشرفت'}).getByRole('button',{name:'JSON داده‌های خام',exact:true}).waitFor();
+  await sweep(student.page,'student-visual-only-fallback','.student-report-view');
+  await student.page.setViewportSize({width:390,height:844});
+  await chart.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+  await screenshot(chart,'Nova-Student-Example-Chart-Mobile.png');
+  await student.page.setViewportSize({width:1440,height:1000});
+  await screenshot(chart,'Nova-Student-Example-Chart-Desktop.png');
+  assert.deepEqual((await student.req('/courses/'+previewCourse+'/my-progress?examScope=important&days=90')).selected,existing.selected);
   assert.deepEqual(errors,[]);
   console.log('VIEWPORT_MATRIX='+JSON.stringify(findings));
   assert.deepEqual(findings.filter(x=>x.page>1||x.zone>1||x.outside.length||x.collisions.length),[],'no unintended overflow, out-of-bounds inputs or overlapping chart labels');
-  console.log('PASS: course switching and isolation, private rank, teacher class and individual selection, legacy JSON export, important flag only, marked analysis in Progress and Exams ordinary exam analysis and dashboard delta at mobile width.');
+  console.log('PASS: course switching and isolation, private rank, teacher class and individual selection, legacy JSON export, numeric important weight, chart-only fallback, marked analysis in Progress and Exams ordinary exam analysis and dashboard delta at mobile width.');
  }finally{await browser?.close();await Promise.all(servers.map(server=>new Promise(r=>server.close(r))));await app.close();if(prior===undefined)delete process.env.APP_ORIGINS;else process.env.APP_ORIGINS=prior}
 })().catch(err=>{console.error(err);process.exitCode=1});
