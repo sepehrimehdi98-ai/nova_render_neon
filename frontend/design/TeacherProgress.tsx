@@ -82,7 +82,7 @@ function activeDuration(value:unknown){
  const h=Math.floor(minutes/60),m=Math.floor(minutes%60);
  return n(h,0)+' ساعت'+(m?' و '+n(m,0)+' دقیقه':'');
 }
-function PersonalActivity({data,definition,onAll}:{data:Row;definition:string;onAll?:()=>void}){
+function PersonalActivity({data,onAll}:{data:Row;onAll?:()=>void}){
  const daily:Row[]=data.daily||[],summary=data.recorded||{},recent=daily.slice(-7);
  const max=Math.max(1,...recent.map(d=>Number(d.seconds)||0));
  return <section id="report-activity" className="teacher-white-panel student-activity-summary" aria-label="سابقهٔ فعالیت من">
@@ -98,7 +98,6 @@ function PersonalActivity({data,definition,onAll}:{data:Row;definition:string;on
   {summary.exercises!=null&&<div><span>تمرین‌های ارسالی</span><strong>{n(summary.exercises,0)}</strong></div>}{summary.quizzes!=null&&<div><span>آزمونک‌های انجام‌شده</span><strong>{n(summary.quizzes,0)}</strong></div>}{summary.exams!=null&&<div><span>آزمون‌های ارسال‌شده</span><strong>{n(summary.exams,0)}</strong></div>}</div>
   {daily.length?<details><summary>مشاهدهٔ زمان فعالیت هر روز</summary><table className="teacher-data-table"><thead><tr><th>روز</th><th>زمان ثبت‌شده</th></tr></thead><tbody>{[...daily].reverse().map(d=><tr key={d.day}><td>{reportDate(d.day,'fa',true)}</td><td>{activeDuration(d.seconds)}</td></tr>)}</tbody></table></details>:<p className="teacher-empty">برای این دوره و بازه، زمانی از صفحهٔ درس ثبت نشده است.</p>}
   {!daily.length&&onAll&&<button className="teacher-outline-button" type="button" onClick={onAll}>نمایش همهٔ زمان‌ها</button>}
-  <p>{definition} زمان آزمون‌ها یا کارهای بیرون از صفحهٔ درس به این عدد اضافه نمی‌شود.</p>
  </section>;
 }
 type PersonalWindow=number|'all';
@@ -140,7 +139,7 @@ export function StudentPerformance(){
   </div>
   <section className="student-report-kpis" aria-label="خلاصهٔ عملکرد">{stats.map(({label,value,icon:Icon,tone})=><div key={label} className={'report-kpi '+tone}><Icon size={19} aria-hidden="true"/><div><span>{label}</span><strong>{value}</strong></div></div>)}</section>
   <StudentLeagueView key={cid} course={cid} data={current} previewLeague={current.previewMode?current.league:undefined}/>
-  <PersonalActivity data={selected} definition={current.activityDefinition} onAll={days==='all'?undefined:()=>chooseDays('all')}/>
+  <PersonalActivity data={selected} onAll={days==='all'?undefined:()=>chooseDays('all')}/>
   <section id="report-exams" className="student-report-exams">
    <header className="student-report-section-head"><div><span>نتایج منتشرشده</span><h2>کارنامهٔ دوره</h2></div><a className="nleague-exams-link" aria-label="مشاهدهٔ آزمون‌های این دوره" href={'/exams?course='+encodeURIComponent(cid)}>همهٔ آزمون‌ها <ChevronLeft size={16}/></a></header>
    {recordedMarks.length>0&&<div className="student-report-mark-list" aria-label="نمره‌های ثبت‌شده">

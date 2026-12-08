@@ -295,7 +295,7 @@ const screenshot=async(loc,name)=>{if(process.env.NOVA_LEAGUE_QA_SCREENSHOTS)awa
   const mid=student.page.locator('.nl-exam-card').filter({has:student.page.getByRole('heading',{name:'میان‌ترم',exact:true})});
   await mid.getByRole('button',{name:'مشاهده نتیجه',exact:true}).click();
   const report=student.page.getByRole('region',{name:'مرور پاسخ‌برگ',exact:true});
-  await report.waitFor();await student.page.locator('.nexam-weight').getByText(/وزن ۴۰/).waitFor();await sweep(student.page,'important-exam-result','.nexam-outcome');await student.page.setViewportSize({width:390,height:900});await report.getByRole('button',{name:'غلط',exact:true}).click();
+  await report.waitFor();await student.page.locator('.nexam-weight').getByText(/تأثیر ۴۰/).waitFor();await sweep(student.page,'important-exam-result','.nexam-outcome');await student.page.setViewportSize({width:390,height:900});await report.getByRole('button',{name:'غلط',exact:true}).click();
   assert.equal(await report.locator('details').count(),1);
   await screenshot(student.page.locator('.nexam-outcome'),'Nova-Student-Exam-QA.png');
   await report.getByRole('button',{name:'بی‌پاسخ',exact:true}).click();assert.equal(await report.locator('details').count(),1);
@@ -385,6 +385,9 @@ const screenshot=async(loc,name)=>{if(process.env.NOVA_LEAGUE_QA_SCREENSHOTS)awa
   await student.page.getByRole('region',{name:'مرور پاسخ‌برگ',exact:true}).waitFor();
   assert.equal(await student.page.getByText('مدال برنز',{exact:true}).count(),2);
   assert.equal(await student.page.getByRole('button',{name:'JSON داده‌های خام',exact:true}).count(),0);
+  const activityGap=await student.page.locator('#report-activity').evaluate(el=>document.querySelector('#report-exams').getBoundingClientRect().top-el.getBoundingClientRect().bottom);
+  assert.ok(activityGap>=17,'report sections have at least 17px of separation');
+  assert.equal(await student.page.locator('#report-activity').getByText(/به این عدد اضافه نمی‌شود/).count(),0);
   await sweep(student.page,'student-report-preview','.student-report-view');
   assert.equal(await student.page.locator('.nleague-trend').getByRole('button').count(),4);
   assert.equal(await student.page.locator('.nleague-trend').getByText(/آزمایشی/).count(),0);

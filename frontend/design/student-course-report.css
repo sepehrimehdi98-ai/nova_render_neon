@@ -1,4 +1,4 @@
-.student-report-view{--report-text:#162e28;--report-muted:#4f675d;--report-line:#dce7df;display:grid;gap:14px;width:100%;max-width:1120px;padding:0 0 24px;color:var(--report-text)}
+.student-report-view{--report-text:#162e28;--report-muted:#4f675d;--report-line:#dce7df;display:grid;gap:22px;width:100%;max-width:1120px;padding:0 0 24px;color:var(--report-text)}
 .student-report-view :is(#report-scores,#report-activity,#report-exams){scroll-margin-top:86px}
 .student-report-hero{position:relative;display:grid;grid-template-columns:1fr minmax(0,1.05fr);align-items:end;gap:14px 26px;padding:23px 26px;color:#fff;border-radius:20px;overflow:hidden;background:radial-gradient(circle at 8% 105%,#2b6b52 0,transparent 58%),linear-gradient(115deg,#154838,#12382f 70%);border:1px solid #164739}
 .student-report-hero h1{font-size:clamp(1.6rem,3vw,2.3rem);line-height:1.28;margin:7px 0 4px;font-weight:840}
@@ -17,8 +17,8 @@
 .report-kpi>svg{box-sizing:content-box;background:var(--tile);color:var(--tile-accent);padding:7px;border-radius:9px;flex-shrink:0}
 .report-kpi span,.report-kpi strong{display:block;overflow-wrap:anywhere}
 .report-kpi span{color:var(--report-muted);font-size:.78rem;line-height:1.55}.report-kpi strong{font-size:1.02rem;line-height:1.6;margin-top:3px}
-.student-report-view .student-report-scoreboard{margin:0;grid-template-columns:minmax(0,1.48fr) minmax(0,1fr);gap:12px}
-.student-report-score-column,.student-report-league-column{min-width:0;display:grid;align-content:start;gap:12px}
+.student-report-view .student-report-scoreboard{margin:0;grid-template-columns:minmax(0,1.48fr) minmax(0,1fr);gap:16px}
+.student-report-score-column,.student-report-league-column{min-width:0;display:grid;align-content:start;gap:16px}
 .student-report-view .nleague-rivals-table :is(th,td){min-width:0}
 .student-report-view .student-activity-summary{margin:0;padding:16px;border-color:var(--report-line);border-radius:15px}
 .student-report-section-head{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;margin-bottom:10px}
@@ -31,7 +31,7 @@
 .student-report-activity-graph li{display:grid;justify-items:center;gap:4px;min-width:0;color:#396552;font-size:.76rem}
 .report-bar-track{display:flex;align-items:end;justify-content:center;height:58px;width:100%;border-bottom:1px solid #cfe0d4}
 .report-bar-track i{display:block;width:min(28px,56%);min-height:2px;background:linear-gradient(180deg,#52a87b,#287453);border-radius:5px 5px 1px 1px}
-.student-report-exams>.student-report-section-head{margin:0 0 8px;padding:0 2px}
+.student-report-exams>.student-report-section-head{margin:0 0 12px;padding:0 2px}
 .student-report-exams .nleague{margin:0}
 .student-report-exams .nleague-exams-link{margin:0;display:inline-flex;align-items:center;gap:5px;flex-shrink:0}
 .student-report-download{margin:0}
@@ -42,7 +42,7 @@
  .student-report-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:480px){
- .student-report-view{gap:11px}
+ .student-report-view{gap:17px}
  .student-report-hero{padding:15px;border-radius:14px;gap:10px}
  .student-report-hero h1{font-size:1.62rem}
  .student-report-filters{gap:6px}
