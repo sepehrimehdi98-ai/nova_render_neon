@@ -1,3 +1,4 @@
+import StudentDashboardChange from '../ProgressChange';
 import './student-home-polish.css';
 import HomeAgenda from '../HomeAgenda';
 import StudentActivitySummary from './StudentActivitySummary';
@@ -76,7 +77,7 @@ export default function HomePage() {
 
       <div className="mt-7 grid gap-7 xl:grid-cols-[1fr_340px]">
         <div>
-          <StudentActivitySummary/>
+          <StudentActivitySummary/><StudentDashboardChange/>
         </div>
         <aside className="space-y-5">
           <div className="student-home-achievement rounded-[26px] bg-[#e9f7c9] p-5">

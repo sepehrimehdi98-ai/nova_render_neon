@@ -27,6 +27,7 @@ const screenshot=async(loc,name)=>{if(process.env.NOVA_LEAGUE_QA_SCREENSHOTS)awa
   await course.selectOption(f.python);
   const league=teacher.page.getByRole('region',{name:'جدول لیگ همین دوره'});
   await league.getByText('میان‌ترم',{exact:true}).waitFor();await league.getByText('کارنامه ناقص',{exact:true}).waitFor();
+  assert.equal(await teacher.page.locator('.nleague-trend').getByText('تمرین کلاسی',{exact:true}).count(),0);
   await teacher.page.getByRole('button',{name:'JSON داده‌های خام کلاس'}).waitFor();
   await teacher.page.evaluate(()=>{
    const blobs=new Map(),create=URL.createObjectURL;
@@ -35,6 +36,7 @@ const screenshot=async(loc,name)=>{if(process.env.NOVA_LEAGUE_QA_SCREENSHOTS)awa
    HTMLAnchorElement.prototype.click=function(){if(this.download==='nova-class-progress.json'){window.__leagueReport=blobs.get(this.href).text();return}click.call(this)};
   });
   await teacher.page.getByRole('button',{name:'JSON داده‌های خام کلاس'}).click();
+  await teacher.page.waitForFunction(()=>Boolean(window.__leagueReport));
   const exported=await teacher.page.evaluate(async()=>JSON.parse(await window.__leagueReport));
   assert.equal(exported.courseId,f.python);assert.equal(exported.schema,'nova-class-progress-v1');assert.equal(exported.exams.length,3);
   await screenshot(teacher.page.locator('.teacher-progress'),'Nova-Teacher-League-QA.png');
@@ -54,9 +56,24 @@ const screenshot=async(loc,name)=>{if(process.env.NOVA_LEAGUE_QA_SCREENSHOTS)awa
   await teacher.page.getByRole('button',{name:'ذخیره پیش‌نویس',exact:true}).click();
   const response=await created;assert.equal(response.status(),201,await response.text());const draft=await response.json();
   const exams=await teacher.req('/courses/'+f.python+'/exams');assert.equal(exams.exams.find(e=>e.id===draft.id).leagueWeight,25);
+  await student.page.goto(student.url+'/?course='+f.python);
+  const dash=student.page.getByRole('region',{name:'تغییر پیشرفت در آزمون‌های مهم'});
+  await dash.getByText('افزایش ۱۰ واحد درصد',{exact:true}).waitFor();
+  for(const w of [320,390]){await student.page.setViewportSize({width:w,height:900});assert.ok(await dash.evaluate(e=>e.scrollWidth<=e.clientWidth+1),'home progress card does not overflow at '+w)}
+
+  await screenshot(dash,'Nova-Student-Dashboard-Change.png');
+  await dash.getByLabel('دورهٔ تغییر پیشرفت').selectOption(f.logic);
+  await dash.getByText(/دو نتیجهٔ منتشرشده/).waitFor();
   await student.page.goto(student.url+'/progress?course='+f.python);
   await student.page.locator('.nleague-rank-grid').getByText('۸۶',{exact:true}).waitFor();
   assert.equal(await student.page.getByText('عضو با کارنامه ناقص',{exact:true}).count(),0);
+  await student.page.locator('.nleague-chart').waitFor();
+  for(const w of [320,390]){
+   await student.page.setViewportSize({width:w,height:900});
+   assert.ok(await student.page.locator('.student-personal-performance').evaluate(e=>e.scrollWidth<=e.clientWidth+1),'progress does not overflow at '+w);
+   const collisions=await student.page.locator('.nleague-chart').evaluate(el=>{const labels=[...el.querySelectorAll('text')].map(e=>e.getBoundingClientRect());return labels.some((a,i)=>labels.slice(i+1).some(b=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1));});
+   assert.equal(collisions,false,'chart labels do not collide at '+w);
+  }
   await screenshot(student.page.locator('.student-personal-performance'),'Nova-Student-Progress-QA.png');
   const personalCourse=student.page.getByLabel('دوره عملکرد شخصی',{exact:true});
   await personalCourse.selectOption(f.logic);
@@ -75,9 +92,9 @@ const screenshot=async(loc,name)=>{if(process.env.NOVA_LEAGUE_QA_SCREENSHOTS)awa
   await student.page.locator('.nexam-actions').getByRole('button',{name:'بازگشت به آزمون‌ها',exact:true}).click();
   const regular=student.page.locator('.nl-exam-card').filter({has:student.page.getByRole('heading',{name:'تمرین کلاسی',exact:true})});
   await regular.getByRole('button',{name:'مشاهده نتیجه',exact:true}).click();
-  await student.page.getByRole('region',{name:'خلاصه نتیجه آزمون',exact:true}).waitFor();
+  await student.page.getByRole('region',{name:'کارنامه تفصیلی آزمون',exact:true}).waitFor();
   assert.equal(await student.page.getByRole('region',{name:'مرور پاسخ‌برگ',exact:true}).count(),0);
   assert.deepEqual(errors,[]);
-  console.log('PASS: course switching and isolation, private rank, legacy JSON export, important-exam authoring, closed important answer review and regular summary at mobile width.');
+  console.log('PASS: course switching and isolation, private rank, legacy JSON export, important-exam authoring, closed important answer review ordinary exam analysis and dashboard delta at mobile width.');
  }finally{await browser?.close();await Promise.all(servers.map(server=>new Promise(r=>server.close(r))));await app.close();if(prior===undefined)delete process.env.APP_ORIGINS;else process.env.APP_ORIGINS=prior}
 })().catch(err=>{console.error(err);process.exitCode=1});

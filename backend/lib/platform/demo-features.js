@@ -152,13 +152,13 @@ async function demoRoutes(c){
  const marked=await q.one('SELECT weight FROM nova_exam_league WHERE exam_id=?',[exam.id]);
  const leagueTotal=marked?Number((await q.one("SELECT SUM(l.weight) AS weight FROM nova_exam_league l JOIN nova_exams x ON x.id=l.exam_id WHERE x.course_id=? AND x.status='published'",[exam.course_id]))?.weight||0):0;
  const closed=Date.now()>=Date.parse(exam.closes_at);
- let summary=null,review=null;
+ let summary=null,review=null,standardAnalysis=null;
  if(a.submitted_at&&show&&closed){
   const report=require('./assessment-review').assessmentReview(questions,JSON.parse(a.answers_json),{passScore:exam.pass_score,releaseKey:true});
   const {items,...counts}=report;summary=counts;
-  if(marked)review={...counts,items};
+  if(marked)review={...counts,items};else standardAnalysis={...counts,items};
  }
- return reply({summary,review,serverNow:stamp(),attempt:{id:a.id,deadline:a.deadline,answers:JSON.parse(a.answers_json),score:show?a.score:null,submittedAt:a.submitted_at,timedOut:Boolean(a.submitted_at&&Date.parse(a.submitted_at)>=Date.parse(a.deadline)),revision:Number(attemptState.revision),bookmarks:JSON.parse(attemptState.bookmarks_json)},exam:{id:exam.id,title:exam.title,courseId:exam.course_id,courseTitle:examCourse.title,moduleTitle:setting?.module_title||'',durationMinutes:exam.duration_minutes,totalPoints:questions.reduce((n,x)=>n+(x.points||1),0),showResults:show,important:Boolean(marked),leagueWeight:marked?Number(marked.weight):null,leagueShare:leagueTotal?Math.round(Number(marked.weight)/leagueTotal*1000)/10:null,closesAt:exam.closes_at,passScore:exam.pass_score,questions:questions.map(({correct,explanation,...x})=>x)}});
+ return reply({summary,review,standardAnalysis,serverNow:stamp(),attempt:{id:a.id,deadline:a.deadline,answers:JSON.parse(a.answers_json),score:show?a.score:null,submittedAt:a.submitted_at,timedOut:Boolean(a.submitted_at&&Date.parse(a.submitted_at)>=Date.parse(a.deadline)),revision:Number(attemptState.revision),bookmarks:JSON.parse(attemptState.bookmarks_json)},exam:{id:exam.id,title:exam.title,courseId:exam.course_id,courseTitle:examCourse.title,moduleTitle:setting?.module_title||'',durationMinutes:exam.duration_minutes,totalPoints:questions.reduce((n,x)=>n+(x.points||1),0),showResults:show,important:Boolean(marked),leagueWeight:marked?Number(marked.weight):null,leagueShare:leagueTotal?Math.round(Number(marked.weight)/leagueTotal*1000)/10:null,closesAt:exam.closes_at,passScore:exam.pass_score,questions:questions.map(({correct,explanation,...x})=>x)}});
  }
  return null;
 }

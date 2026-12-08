@@ -22,7 +22,7 @@ test('course-scoped leagues, released answer sheets only for important exams, an
   await call('teacher','/courses/'+f.python+'/exams',payload('invalid',101),400);
   const mid=await call('student','/exams/'+f.mid.eid+'/attempt'),ordinary=await call('student','/exams/'+f.practice.eid+'/attempt');
   assert.equal(mid.exam.important,true);assert.equal(mid.review.items.length,10);assert.equal(mid.summary.unanswered,1);
-  assert.equal(ordinary.exam.important,false);assert.equal(ordinary.review,null);assert.equal(ordinary.summary.percentage,70);assert.ok(!('items' in ordinary.summary));
+  assert.equal(ordinary.exam.important,false);assert.equal(ordinary.review,null);assert.equal(ordinary.standardAnalysis.items.length,10);assert.equal(ordinary.summary.percentage,70);assert.ok(!('items' in ordinary.summary));
   await store.tx(q=>q.run('UPDATE nova_exams SET closes_at=? WHERE id=?',[new Date(Date.now()-2000).toISOString(),f.final.eid]));
   await call('teacher','/exams/'+f.final.eid+'/visibility',{showResults:false});
   assert.equal((await call('student',league)).own,null);
@@ -32,6 +32,14 @@ test('course-scoped leagues, released answer sheets only for important exams, an
   assert.deepEqual(teacher.exams.map(x=>x.weight),[40,60]);assert.equal(teacher.rows.find(x=>x.id===f.second).score,null);assert.equal(teacher.memberCount,2);
   assert.deepEqual(student.own,{rank:1,score:86,tier:'gold',completed:2});assert.equal(student.rows,undefined);assert.equal(student.memberCount,undefined);
   assert.equal((await call('student','/courses/'+f.logic+'/league')).own.score,60);
+  const important=await call('teacher','/courses/'+f.python+'/progress?examScope=important&student='+f.student.id);
+  assert.deepEqual(important.exams.map(x=>x.title),['میان‌ترم','پایان‌ترم']);assert.equal(important.summary.average,85);
+  assert.equal(important.selected.results.length,2);
+  const own=await call('student','/courses/'+f.python+'/my-progress?examScope=important');
+  assert.equal(own.change.delta,10);assert.equal(own.change.previous.score,80);assert.equal(own.change.latest.score,90);assert.equal(own.selected.results.length,2);
+  assert.equal((await call('student','/courses/'+f.logic+'/my-progress?examScope=important')).change,null);
+  await call('teacher','/exams/'+f.final.eid+'/visibility',{showResults:false});
+  assert.equal((await call('student','/courses/'+f.python+'/my-progress?examScope=important')).change,null);
   const legacy=await call('teacher','/courses/'+f.python+'/progress');
   assert.equal(legacy.exams.length,3);assert.equal(legacy.courseTitle,'نمونه: پایتون مقدماتی');
   await call('admin','/courses/'+f.python+'/members',{userId:f.student.id,active:false});

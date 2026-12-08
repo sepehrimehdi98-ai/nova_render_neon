@@ -1,3 +1,4 @@
+import {ProgressChangeValue} from './ProgressChange';
 import {useState} from 'react';
 import {BarChart3,CheckCircle2,Crown,FileCheck2,Medal,Trophy,Users} from 'lucide-react';
 import {type Row} from '../src/live/api';
@@ -40,19 +41,20 @@ export function TeacherLeagueView({course,data,openMember}:{course:string;data:R
  <div><BarChart3 size={20}/><span>میانگین در بازهٔ انتخابی</span><strong>{data?.summary?.average==null?'—':number(data.summary.average)+'٪'}</strong></div>
  <div><FileCheck2 size={20}/><span>کارنامهٔ کامل لیگ</span><strong>{number(league?.ranked)}</strong></div>
  </div>
- <div className="nleague-class-grid"><LeagueTrend rows={data?.exams||[]} field="average" label="روند عملکرد دوره"/><section className="nleague-card nleague-weights"><h2>آزمون‌های مؤثر در لیگ</h2>{exams.length?exams.map(e=><div key={e.id}><span>{e.title}</span><b>{number(e.weight/weight*100)}٪</b></div>):<p className="nleague-empty">{r.loading?'در حال دریافت…':status.empty}</p>}</section></div></>}
+ <div className="nleague-class-grid"><LeagueTrend rows={data?.exams||[]} field="average" label="روند آزمون‌های مهم دوره"/><section className="nleague-card nleague-weights"><h2>آزمون‌های مؤثر در لیگ</h2>{exams.length?exams.map(e=><div key={e.id}><span>{e.title}</span><b>{number(e.weight/weight*100)}٪</b></div>):<p className="nleague-empty">{r.loading?'در حال دریافت…':status.empty}</p>}</section></div></>}
  {tab!=='exams'&&league&&<>{status[league.state]&&<p className="nleague-note">{status[league.state]}</p>}<TierTable league={league} roster={openMember}/></>}
- {tab==='exams'&&<section className="nleague-card"><h2>نتایج آزمون‌های همین دوره</h2>{!data?.exams.length?<p className="nleague-empty">هنوز نتیجه‌ای در این بازه ثبت نشده است.</p>:<div className="nleague-scroll"><table><thead><tr><th>آزمون</th><th>میانگین</th><th>تعداد نتایج</th><th>وزن در لیگ</th></tr></thead><tbody>{data.exams.map((e:Row)=>{const entry=exams.find(x=>x.id===e.id);return <tr key={e.id}><td>{e.title}</td><td>{e.average==null?'—':number(e.average)+'٪'}</td><td>{number(e.attempts)}</td><td>{entry?number(entry.weight/weight*100)+'٪':'—'}</td></tr>})}</tbody></table></div>}</section>}
+ {tab==='exams'&&<section className="nleague-card"><h2>نتایج آزمون‌های مهم همین دوره</h2><a className="nleague-exams-link" href={'/?page=exams&course='+encodeURIComponent(course)}>همهٔ آزمون‌ها در صفحهٔ آزمون‌ها</a>{!data?.exams.length?<p className="nleague-empty">هنوز نتیجه‌ای در این بازه ثبت نشده است.</p>:<div className="nleague-scroll"><table><thead><tr><th>آزمون</th><th>میانگین</th><th>تعداد نتایج</th><th>وزن در لیگ</th></tr></thead><tbody>{data.exams.map((e:Row)=>{const entry=exams.find(x=>x.id===e.id);return <tr key={e.id}><td>{e.title}</td><td>{e.average==null?'—':number(e.average)+'٪'}</td><td>{number(e.attempts)}</td><td>{entry?number(entry.weight/weight*100)+'٪':'—'}</td></tr>})}</tbody></table></div>}</section>}
  </div>
 }
 export function StudentLeagueView({course,data}:{course:string;data:Row|null}){
  const r=useResource('/courses/'+encodeURIComponent(course)+'/league');
  const league:Row|null=r.data?.courseId===course?r.data:null,own=league?.own;
  return <div dir="rtl" className="nleague nleague-personal">
- <LeagueTrend rows={data?.selected?.results||[]} field="score" label="روند نمره‌های من"/>
+ <LeagueTrend rows={data?.selected?.results||[]} field="score" label="روند آزمون‌های مهم من"/>
  <section className="nleague-card nleague-personal-rank"><h2><Trophy size={19}/>لیگ دوره</h2>
  {r.loading?<p role="status">در حال دریافت رتبه…</p>:r.error?<p role="alert">{r.error} <button onClick={r.reload}>تلاش دوباره</button></p>:own?.rank!=null?<div className="nleague-rank-grid"><div><span>رتبهٔ من</span><strong>{number(own.rank)} از {number(league?.ranked)}</strong><Status value={own.tier}/></div><div><span>امتیاز لیگ</span><strong>{number(own.score)}</strong></div></div>:<p className="nleague-empty">{status[league?.state]||'کارنامه هنوز کامل نیست. غیبت به‌عنوان صفر محاسبه نمی‌شود.'}</p>}
  </section>
+ <section className="nleague-card" aria-label="مقایسه دو آزمون مهم"><h2>تغییر نمره</h2><ProgressChangeValue change={data?.change}/></section>
  <a className="nleague-exams-link" href={'/exams?course='+encodeURIComponent(course)}><CheckCircle2 size={17}/>مشاهدهٔ آزمون‌های این دوره</a>
  </div>
 }
