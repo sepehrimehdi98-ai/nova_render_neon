@@ -1176,7 +1176,7 @@ function TeacherAssistantPage(){const chatHeight=useChatViewport();const [cid,se
 
 function Dashboard() {
   const [page, setPage] = useState<Page>(()=>new URLSearchParams(location.search).get('page')==='events'?'رویدادها':new URLSearchParams(location.search).get('page')==='planner'?'برنامه‌ریز':new URLSearchParams(location.search).get('page')==='exams'?'آزمون‌ها':new URLSearchParams(location.search).get('page')==='lessons'?'درس‌ها':new URLSearchParams(location.search).get('page')==='assistant'?'دستیار':new URLSearchParams(location.search).get('page')==='progress'?'تحلیل‌ها':new URLSearchParams(location.search).get('page')==='tickets'?'پیام‌ها':'خانه');
-  useEffect(()=>{const pages:Record<string,string>={'رویدادها':'events','برنامه‌ریز':'planner','خانه':'','درس‌ها':'lessons','آزمون‌ها':'exams','تحلیل‌ها':'progress','پیام‌ها':'tickets','دستیار':'assistant'};const url=new URL(location.href);if(pages[page])url.searchParams.set('page',pages[page]);else url.searchParams.delete('page');if(page!=='درس‌ها')url.searchParams.delete('newLesson');if(page!=='آزمون‌ها')url.searchParams.delete('exam');history.replaceState(null,'',url);window.dispatchEvent(new Event('nova:navigation'))},[page]);
+  useEffect(()=>{const pages:Record<string,string>={'رویدادها':'events','برنامه‌ریز':'planner','خانه':'','درس‌ها':'lessons','آزمون‌ها':'exams','تحلیل‌ها':'progress','پیام‌ها':'tickets','دستیار':'assistant'};const url=new URL(location.href);if(pages[page])url.searchParams.set('page',pages[page]);else url.searchParams.delete('page');if(page!=='تحلیل‌ها'){url.searchParams.delete('progressStudent');url.searchParams.delete('progressDays');url.searchParams.delete('progressTab');}if(page!=='درس‌ها')url.searchParams.delete('newLesson');if(page!=='آزمون‌ها')url.searchParams.delete('exam');history.replaceState(null,'',url);window.dispatchEvent(new Event('nova:navigation'))},[page]);
   useEffect(()=>{const open=()=>setPage('آزمون‌ها');window.addEventListener('nova:teacher-exams',open);return()=>window.removeEventListener('nova:teacher-exams',open)},[]);
   const titles = useMemo(
     () => ({
@@ -1202,7 +1202,7 @@ function Dashboard() {
           {page === "خانه" && <خانه goدرس‌ها={() => setPage("درس‌ها")} goProgress={() => setPage("تحلیل‌ها")} />}
           {page === "درس‌ها" && <درس‌هاPage />}
           {page === "آزمون‌ها" && <آزمون‌هاPage />}
-          {page === "تحلیل‌ها" && <TeacherProgress/>}
+          {page === "تحلیل‌ها" && <TeacherProgress standaloneStudents/>}
           {page === "دستیار" && <TeacherAssistantPage/>}
           {page === "پیام‌ها" && <پیام‌هاPage />}
         </div>

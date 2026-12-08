@@ -60,10 +60,10 @@ async function teacherWorkspace(c){
 }
 function examScope(url,fail){
  const mode=url.searchParams.get('examScope')||'all';
- if(!['all','important'].includes(mode))fail(400,'فیلتر آزمون معتبر نیست.');
+ if(!['all','important','assessments'].includes(mode))fail(400,'فیلتر آزمون معتبر نیست.');
  return mode==='important'
   ? {mode,sql:" AND x.status='published' AND x.closes_at<=? AND EXISTS (SELECT 1 FROM nova_exam_league l WHERE l.exam_id=x.id)",args:[new Date().toISOString()],order:'x.closes_at,x.opens_at,x.id'}
-  : {mode,sql:'',args:[],order:'x.opens_at,x.id'};
+  : {mode,sql:mode==='assessments'?" AND x.status IN ('published','archived')":'',args:[],order:'x.opens_at,x.id'};
 }
 function progressChange(rows){
  const graded=rows.filter(x=>x.score!==null&&x.score!==undefined&&Number.isFinite(Number(x.score)));
@@ -89,10 +89,10 @@ async function progress(c,cid){
  }
  const courseInfo=await q.one('SELECT title FROM nova_courses WHERE id=?',[cid]);
  const meta={courseId:cid,courseTitle:courseInfo.title,examScope:pick.mode,since,generatedAt:new Date().toISOString(),selected,days,activityDefinition:'فعالیت ثبت‌شده در صفحه درس؛ معادل حضور یا توجه قطعی نیست.'};
- if(detailOnly)return send(res,200,meta);
- const students=await q.all(studentQuery+' ORDER BY u.name,u.id LIMIT 500',studentArgs);
-
+ if(detailOnly&&pick.mode!=='assessments')return send(res,200,meta);
  const exams=await q.all(`SELECT x.id,x.title,AVG(a.score) AS average,COUNT(a.score) AS attempts FROM nova_exams x LEFT JOIN nova_exam_attempts a ON a.exam_id=x.id AND a.submitted_at>=? AND EXISTS (SELECT 1 FROM nova_enrollments e JOIN nova_users u ON u.id=e.user_id WHERE e.course_id=x.course_id AND e.user_id=a.user_id AND e.status='active' AND u.active=1 AND u.role='student') WHERE x.course_id=?${pick.sql} GROUP BY x.id,x.title ORDER BY ${pick.order}`,[since,cid,...pick.args]);
+ if(detailOnly)return send(res,200,{...meta,exams});
+ const students=await q.all(studentQuery+' ORDER BY u.name,u.id LIMIT 500',studentArgs);
  const counts=await q.one(`SELECT
   (SELECT COUNT(*) FROM nova_enrollments e JOIN nova_users u ON u.id=e.user_id WHERE e.course_id=? AND e.status='active' AND u.active=1 AND u.role='student') AS students,
   (SELECT COUNT(*) FROM nova_lessons l WHERE l.course_id=? AND l.status='published') AS lessons,

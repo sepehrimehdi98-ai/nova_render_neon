@@ -261,3 +261,10 @@
 /* Keep the course select's keyboard cue on the field wrapper, not as a blue inner box. */
 .teacher-progress .teacher-view-header select[aria-label="دوره پیشرفت"]:focus{outline:none;box-shadow:none}
 .teacher-progress .teacher-view-header label:has(select[aria-label="دوره پیشرفت"]:focus){border-color:#5f5272;box-shadow:0 0 0 1px #5f5272}
+
+.teacher-student-page>.progress-detail{width:100%;min-width:0}
+.teacher-student-page .teacher-student-title{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.teacher-student-page .teacher-student-title p{color:#576881;margin:3px 0 0}
+.teacher-activity-history{margin-top:12px}
+.teacher-activity-history summary{cursor:pointer;font-weight:650;padding:8px 0}
+@media(max-width:620px){.teacher-student-page .teacher-view-header{flex-direction:column;align-items:stretch}.teacher-student-page .teacher-student-title{flex-direction:column;align-items:flex-start}}

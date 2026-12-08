@@ -69,27 +69,93 @@ const screenshot=async(loc,name)=>{if(process.env.NOVA_LEAGUE_QA_SCREENSHOTS)awa
   assert.equal(exported.courseId,f.python);assert.equal(exported.schema,'nova-class-progress-v1');assert.equal(exported.exams.length,3);
   await screenshot(teacher.page.locator('.teacher-progress'),'Nova-Teacher-League-QA.png');
   await sweep(teacher.page,'teacher-progress','.teacher-progress');
-  const picker=teacher.page.getByRole('combobox',{name:'انتخاب دانش‌آموز دوره'});
-  await picker.locator('option[value="'+f.student.id+'"]').waitFor({state:'attached'});
-  await picker.selectOption(f.student.id);
-  const person=teacher.page.getByRole('region',{name:'تحلیل فردی دانش‌آموز انتخاب‌شده'});
-  await person.getByRole('heading',{name:'نتایج ثبت‌شده',exact:true}).waitFor();
+  assert.equal(await teacher.page.getByRole('heading',{name:'نمای کلی کلاس',exact:true}).count(),0);
+  assert.equal(await teacher.page.getByText('تکمیل درس‌ها',{exact:true}).isVisible(),true);
+  if(process.env.NOVA_LEAGUE_QA_SCREENSHOTS){
+   for(const [w,h,label] of [[390,844,'Mobile'],[1440,1000,'Desktop']]){
+    await teacher.page.setViewportSize({width:w,height:h});
+    await teacher.page.evaluate(()=>{window.scrollTo(0,0);return document.fonts.ready});
+    await teacher.page.screenshot({path:path.join(process.env.NOVA_LEAGUE_QA_SCREENSHOTS,'Nova-Teacher-New-Class-'+label+'.png'),animations:'disabled'});
+   }
+  }
+  assert.equal(await teacher.page.getByRole('region',{name:'پروندهٔ دانش‌آموزان',exact:true}).count(),0);
+  const rankings=teacher.page.getByRole('region',{name:'رده‌بندی و پرونده‌های دوره'});
+  const member=rankings.getByRole('link',{name:'پروندهٔ '+f.student.name,exact:true});
+  await rankings.getByRole('searchbox',{name:'جست‌وجوی دانش‌آموز در لیگ'}).fill('عضو با کارنامه');
+  assert.equal(await member.count(),0);
+  await rankings.getByRole('searchbox',{name:'جست‌وجوی دانش‌آموز در لیگ'}).fill('');
+  await teacher.page.getByRole('button',{name:'لیگ دوره',exact:true}).click();
+  await member.waitFor();
+  await sweep(teacher.page,'teacher-rankings-inline','.nleague-roster-inline');
+  await teacher.page.setViewportSize({width:320,height:700});
+  const compactRow=teacher.page.locator('.nleague-mobile-member').filter({has:teacher.page.getByRole('link',{name:'پروندهٔ '+f.student.name,exact:true})});
+  await compactRow.getByText('نمره‌های آزمون‌های مهم',{exact:true}).click();
+  await compactRow.getByText('میان‌ترم',{exact:true}).waitFor();
+  await compactRow.getByText('نمره‌های آزمون‌های مهم',{exact:true}).click();
+  if(process.env.NOVA_LEAGUE_QA_SCREENSHOTS){
+   for(const [w,h,label] of [[1440,1000,'Desktop'],[390,844,'Mobile']]){
+    await teacher.page.setViewportSize({width:w,height:h});
+    await rankings.evaluate(el=>{el.scrollIntoView({block:'center',behavior:'instant'});return document.fonts.ready});
+    await teacher.page.screenshot({path:path.join(process.env.NOVA_LEAGUE_QA_SCREENSHOTS,'Nova-Teacher-Rank-Profile-'+label+'.png'),animations:'disabled'});
+   }
+  }
+  await member.click();
+  const person=teacher.page.getByRole('region',{name:'صفحهٔ پروندهٔ دانش‌آموز'});
+  await person.getByRole('heading',{name:'کارنامهٔ همهٔ آزمون‌ها',exact:true}).waitFor();
   await person.getByRole('cell',{name:'۱۶ از ۲۰',exact:true}).waitFor();
-  await sweep(teacher.page,'teacher-individual','.teacher-individual-section');
-  await teacher.page.getByRole('region',{name:'آمار و لیگ کل کلاس'}).getByRole('heading',{name:'لیگ همین دوره',exact:true}).waitFor();
-  await picker.selectOption(f.second);
+  await person.getByRole('cell',{name:'تمرین کلاسی',exact:true}).waitFor();
+  await person.getByRole('button',{name:'CSV نتایج آزمون‌ها',exact:true}).waitFor();
+  const reportDownload=teacher.page.waitForEvent('download');
+  await person.getByRole('button',{name:'JSON داده‌های خام',exact:true}).click();
+  assert.equal((await reportDownload).suggestedFilename(),'nova-progress.json');
+  assert.equal(await league.count(),0,'individual is a separate page');
+  await sweep(teacher.page,'teacher-individual','.teacher-student-page');
+  if(process.env.NOVA_LEAGUE_QA_SCREENSHOTS){
+   await teacher.page.setViewportSize({width:390,height:844});
+   await teacher.page.evaluate(()=>{window.scrollTo(0,0);return document.fonts.ready});
+   await teacher.page.screenshot({path:path.join(process.env.NOVA_LEAGUE_QA_SCREENSHOTS,'Nova-Teacher-Linked-Report-Mobile.png'),animations:'disabled'});
+  }
+  await person.getByRole('link',{name:'بازگشت به نمای کلاس',exact:true}).click();
+  await rankings.waitFor();
+  assert.equal(await teacher.page.getByRole('button',{name:'لیگ دوره',exact:true}).getAttribute('aria-pressed'),'true');
+  await rankings.getByRole('link',{name:'پروندهٔ عضو با کارنامه ناقص',exact:true}).click();
   await person.getByRole('heading',{name:'عضو با کارنامه ناقص',exact:true}).waitFor();
   await person.getByRole('cell',{name:'ثبت نشده',exact:true}).first().waitFor();
-
-  await course.selectOption(f.logic);
-  await picker.locator('option[value="'+f.student.id+'"]').waitFor({state:'attached'});
-  assert.equal(await picker.evaluate(e=>e.value),'','changing course resets the individual selector');
+  await teacher.page.goBack();
+  await rankings.waitFor();
   assert.equal(await person.count(),0);
-
-  await league.getByText('آزمون تعیین‌کنندهٔ منطق',{exact:true}).waitFor();
+  await teacher.page.setViewportSize({width:1440,height:1000});
+  await course.selectOption(f.logic);
+  await member.waitFor();
+  await league.getByRole('columnheader',{name:'آزمون تعیین‌کنندهٔ منطق',exact:true}).waitFor();
   assert.equal(await league.getByText('میان‌ترم',{exact:true}).count(),0);
   await teacher.page.setViewportSize({width:390,height:890});
   assert.ok(await teacher.page.evaluate(()=>document.documentElement.scrollWidth)<=391,'teacher overflow on mobile');
+  const blank=(await portals.admin.req('/courses',{title:'دورهٔ بدون آزمون'},201)).id;
+  const instructor=(await portals.admin.req('/users')).users.find(x=>x.role==='teacher');
+  await portals.admin.req('/courses/'+blank+'/members',{userId:instructor.id,active:true});
+  await portals.admin.req('/courses/'+blank+'/members',{userId:f.student.id,active:true});
+  await store.tx(async q=>{
+   for(let i=1;i<=27;i++){
+    const uid='long-roster-ui-'+i;
+    await q.run('INSERT INTO nova_users (id,username,name,role,password_hash,active,created_at) VALUES (?,?,?,?,?,1,?)',[uid,uid,'عضو تکمیلی '+String(i).padStart(2,'0'),'student','test-only',new Date().toISOString()]);
+    await q.run("INSERT INTO nova_enrollments (course_id,user_id,status) VALUES (?,?,'active')",[blank,uid]);
+   }
+  });
+  const plain=(await teacher.req('/courses/'+blank+'/lessons',{title:'درس نخست',completion:{video:false,practice:false,quiz:false},blocks:[{id:'one',kind:'text',body:'مقدمهٔ دوره'}],exercise:{prompt:'یک مثال بزنید'},quiz:[{prompt:'تمرین نخست؟',options:['بله','خیر'],correct:0}]},201)).id;
+  await teacher.req('/lessons/'+plain+'/publish',{draftRev:1});
+  await portals.admin.req('/courses/'+blank+'/status',{status:'published'});
+  await teacher.page.reload();
+  await course.locator('option[value="'+blank+'"]').waitFor({state:'attached'});
+  await course.selectOption(blank);
+  await league.getByText('هنوز رتبه‌ای ثبت نشده',{exact:true}).first().waitFor();
+  const more=rankings.getByRole('button',{name:/نمایش بیشتر/});
+  await more.waitFor();assert.equal(await league.getByRole('link').count(),24);
+  await more.click();assert.equal(await league.getByRole('link').count(),28);
+  const search=rankings.getByRole('searchbox',{name:'جست‌وجوی دانش‌آموز در لیگ'});
+  await search.fill('عضو تکمیلی 27');
+  await league.getByRole('link',{name:'پروندهٔ عضو تکمیلی 27',exact:true}).waitFor();
+  assert.equal(await league.getByRole('link').count(),1);
   await teacher.page.goto(teacher.url+'/?page=exams&course='+f.python);
   await teacher.page.getByRole('button',{name:'ساخت آزمون',exact:true}).click();
   await teacher.page.getByLabel('عنوان آزمون',{exact:true}).fill('آزمون مهم ساخته‌شده از پنل');
@@ -108,6 +174,17 @@ const screenshot=async(loc,name)=>{if(process.env.NOVA_LEAGUE_QA_SCREENSHOTS)awa
   await teacher.page.getByRole('button',{name:'ذخیره پیش‌نویس',exact:true}).click();
   const response=await created;assert.equal(response.status(),201,await response.text());const draft=await response.json();
   const exams=await teacher.req('/courses/'+f.python+'/exams');assert.equal(exams.exams.find(e=>e.id===draft.id).leagueWeight,1);
+  await store.tx(async q=>{
+   for(const [i,scores] of [[0,[100,100]],[1,[90,100]],[2,[60,70]]]){
+    const uid='league-privacy-fixture-'+i;
+    await q.run('INSERT INTO nova_users (id,username,name,role,password_hash,active,created_at) VALUES (?,?,?,?,?,1,?)',[uid,uid,'حساب داخلی '+i,'student','test-only',new Date().toISOString()]);
+    await q.run("INSERT INTO nova_enrollments (course_id,user_id,status) VALUES (?,?,'active')",[f.python,uid]);
+    for(const [j,exam] of [f.mid.eid,f.final.eid].entries()){
+     const opened=new Date(Date.now()-100000).toISOString(),submitted=new Date(Date.now()-98000).toISOString(),deadline=new Date(Date.now()-95000).toISOString();
+     await q.run('INSERT INTO nova_exam_attempts VALUES(?,?,?,?,?,?,?,?)',[crypto.randomUUID(),exam,uid,opened,deadline,'[]',scores[j],submitted]);
+    }
+   }
+  });
   await student.page.goto(student.url+'/?course='+f.python);
   const dash=student.page.getByRole('region',{name:'تغییر پیشرفت در آزمون‌های مهم'});
   await dash.getByText('افزایش ۱۰ واحد درصد',{exact:true}).waitFor();
@@ -119,8 +196,42 @@ const screenshot=async(loc,name)=>{if(process.env.NOVA_LEAGUE_QA_SCREENSHOTS)awa
   await dash.getByText(/دو نتیجهٔ منتشرشده/).waitFor();
   await student.page.goto(student.url+'/progress?course='+f.python);
   await student.page.locator('.nleague-rank-grid').getByText('۸۶',{exact:true}).waitFor();
+  const rivals=student.page.getByRole('region',{name:'رقبای من در لیگ'});
+  await rivals.getByRole('heading',{name:'سه نفر اول و جایگاه من',exact:true}).waitFor();
+  assert.equal(await rivals.locator('tbody tr').count(),3);
+  assert.equal(await rivals.locator('tbody tr td:last-child strong').count(),3);
+  assert.equal(await rivals.getByText('حساب داخلی',{exact:false}).count(),0);
+  await rivals.getByText('مدال برنز',{exact:true}).waitFor();
+  const top=await student.req('/courses/'+f.python+'/league');assert.equal(top.standings.length,3);
+  assert.equal(top.standings.filter(r=>r.self).length,1);
+  await sweep(student.page,'student-rivals','.nleague-rivals');
+  if(process.env.NOVA_LEAGUE_QA_SCREENSHOTS){
+   for(const [w,h,label] of [[390,844,'Mobile'],[1440,1000,'Desktop']]){
+    await student.page.setViewportSize({width:w,height:h});
+    await student.page.evaluate(()=>document.fonts.ready);
+    await rivals.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+    await student.page.screenshot({path:path.join(process.env.NOVA_LEAGUE_QA_SCREENSHOTS,'Nova-Student-Rivals-'+label+'.png'),animations:'disabled'});
+   }
+  }
   assert.equal(await student.page.getByText('عضو با کارنامه ناقص',{exact:true}).count(),0);
   await student.page.locator('.nleague-chart').waitFor();
+  await store.tx(q=>q.run('UPDATE nova_exam_attempts SET score=93 WHERE user_id=?',['league-privacy-fixture-2']));
+  await student.page.reload();
+  await rivals.locator('tbody tr.rival-own-separate').waitFor();
+  assert.equal(await rivals.locator('tbody tr').count(),4);
+  assert.equal(await rivals.getByRole('rowheader',{name:'شما',exact:true}).count(),1);
+  assert.equal(await student.page.locator('.nleague-podium-medal').count(),0);
+  const outside=await student.req('/courses/'+f.python+'/league');
+  assert.equal(outside.standings.at(-1).self,true);assert.ok(!Object.hasOwn(outside.standings.at(-1),'score'));
+  if(process.env.NOVA_LEAGUE_QA_SCREENSHOTS){
+   await student.page.setViewportSize({width:390,height:844});
+   await rivals.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+   await student.page.screenshot({path:path.join(process.env.NOVA_LEAGUE_QA_SCREENSHOTS,'Nova-Student-Own-Fourth-Mobile.png'),animations:'disabled'});
+  }
+  await store.tx(async q=>{
+   for(const [eid,value] of [[f.mid.eid,60],[f.final.eid,70]])await q.run('UPDATE nova_exam_attempts SET score=? WHERE user_id=? AND exam_id=?',[value,'league-privacy-fixture-2',eid]);
+  });
+  await student.page.reload();
   const personalAnalysis=student.page.getByRole('region',{name:'تحلیل آزمون‌های مهم',exact:true});
   await personalAnalysis.getByRole('region',{name:'مرور پاسخ‌برگ',exact:true}).waitFor();
   assert.equal(await personalAnalysis.getByRole('option',{name:'تمرین کلاسی',exact:true}).count(),0);

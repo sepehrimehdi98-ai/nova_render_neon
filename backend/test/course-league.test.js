@@ -1,12 +1,27 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const {openStore}=require('../lib/platform/store'),{start}=require('../product-server');
-const {rankRows}=require('../lib/platform/course-league');
+const {rankRows,studentStandings}=require('../lib/platform/course-league');
 const {sampleCourses,payload}=require('./fixtures/course-league-data');
 test('ties share a rank, missing exams stay unranked, and zero is a valid result',()=>{
  const rows=rankRows([{id:'a',name:'a'},{id:'b',name:'b'},{id:'c',name:'c'},{id:'d',name:'d'}],[{id:'m',weight:40},{id:'f',weight:60}],[
  ...['a','b','c'].flatMap(id=>[{user_id:id,exam_id:'m',score:id==='c'?0:80,submitted_at:'date'},{user_id:id,exam_id:'f',score:id==='c'?0:90,submitted_at:'date'}]),{user_id:'d',exam_id:'m',score:100,submitted_at:'date'}]);
  assert.deepEqual(rows.map(x=>[x.score,x.rank]),[[86,1],[86,1],[0,3],[null,null]]);
+});
+test('student standings hide other identities and every score beyond the first three rows',()=>{
+ const rows=[100,90,80,80,0,null].map((score,i)=>({id:'person-secret-'+i,name:'حساب خصوصی '+i,scores:[score],rank:[1,2,3,3,5,null][i],score}));
+ const a=studentStandings(rows,rows[4].id,'course-a');
+ assert.equal(a.length,4);assert.deepEqual(a.map(r=>r.score),[100,90,80,undefined]);
+ assert.deepEqual(a.map(r=>r.rank),[1,2,3,5]);
+ assert.equal(a[3].label,'شما');assert.equal(a[3].medal,undefined);assert.equal(Object.hasOwn(a[3],'score'),false);
+ assert.ok(a.every(r=>!['id','name','scores'].some(k=>Object.hasOwn(r,k))));
+ for(const [i,tier] of ['gold','silver','bronze'].entries()){
+  const top=studentStandings(rows,rows[i].id,'course-a');assert.equal(top.length,3);assert.equal(top.filter(r=>r.self).length,1);assert.equal(top[i].medal,tier);
+ }
+ const unranked=studentStandings(rows,rows[5].id,'course-a');
+ assert.deepEqual(unranked[3],{position:null,rank:null,label:'شما',self:true});
+ const tiedOutside=studentStandings(rows,rows[3].id,'course-a').at(-1);assert.equal(tiedOutside.rank,3);assert.equal(tiedOutside.medal,undefined);
+ assert.notEqual(a[0].label,studentStandings(rows,rows[4].id,'course-b')[0].label);
 });
 test('course-scoped leagues, released answer sheets only for important exams, and legacy progress still work',async()=>{
  const store=await openStore({filename:':memory:',url:''}),app=await start({port:0,demo:true,store}),base='http://127.0.0.1:'+app.server.address().port,cookies={};
@@ -16,6 +31,7 @@ test('course-scoped leagues, released answer sheets only for important exams, an
   const f=await sampleCourses(call,store,{leaveFinalOpen:true}),league='/courses/'+f.python+'/league';
   assert.equal(f.mid.submitted.attempt.score,80);assert.equal(f.mid.submitted.review,null);assert.equal(f.mid.submitted.summary,null);
   assert.equal((await call('student',league)).state,'in_progress');
+  assert.deepEqual((await call('student',league)).standings,[]);
   assert.equal((await call('teacher',league)).rows[0].rank,null);
   await call('teacher','/courses/'+f.hidden+'/league',undefined,403);
   const roster=await call('teacher','/courses/'+f.python+'/progress-roster');
@@ -27,6 +43,12 @@ test('course-scoped leagues, released answer sheets only for important exams, an
   await call('student','/courses/'+f.python+'/my-progress?student='+f.second,undefined,400);
   const individual=await call('teacher','/courses/'+f.python+'/progress?examScope=important&student='+f.student.id+'&detailOnly=1');
   assert.equal(individual.selected.id,f.student.id);assert.equal(individual.students,undefined);
+  const groupReport=await call('teacher','/courses/'+f.python+'/progress?examScope=assessments&detailOnly=1&student='+f.student.id);
+  assert.equal(groupReport.students,undefined);assert.equal(groupReport.selected.id,f.student.id);
+  assert.equal(groupReport.selected.results.find(e=>e.id===f.practice.eid).score,70);
+  assert.equal(groupReport.exams.find(e=>e.id===f.practice.eid).average,70);
+  await call('teacher','/courses/'+f.hidden+'/progress?examScope=assessments&detailOnly=1&student='+f.student.id,undefined,403);
+  await call('student','/courses/'+f.python+'/progress?examScope=assessments&detailOnly=1&student='+f.student.id,undefined,403);
 
   await call('student','/courses/'+f.hidden+'/league',undefined,403);
   await call('teacher','/courses/'+f.python+'/exams',payload('invalid',101),400);
@@ -40,7 +62,7 @@ test('course-scoped leagues, released answer sheets only for important exams, an
   await call('teacher','/exams/'+f.final.eid+'/visibility',{showResults:true});
   const teacher=await call('teacher',league),student=await call('student',league);
   assert.deepEqual(teacher.exams.map(x=>x.weight),[40,60]);assert.equal(teacher.rows.find(x=>x.id===f.second).score,null);assert.equal(teacher.memberCount,2);
-  assert.deepEqual(student.own,{rank:1,score:86,tier:'gold',completed:2});assert.equal(student.rows,undefined);assert.equal(student.memberCount,undefined);
+  assert.deepEqual(student.own,{rank:1,score:86,tier:'gold',completed:2});assert.equal(student.rows,undefined);assert.equal(student.memberCount,undefined);assert.deepEqual(student.standings,[{position:1,rank:1,label:'شما',self:true,score:86,medal:'gold'}]);
   assert.equal((await call('student','/courses/'+f.logic+'/league')).own.score,60);
   const important=await call('teacher','/courses/'+f.python+'/progress?examScope=important&student='+f.student.id);
   assert.deepEqual(important.exams.map(x=>x.title),['میان‌ترم','پایان‌ترم']);assert.equal(important.summary.average,85);

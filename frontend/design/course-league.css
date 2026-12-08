@@ -11,3 +11,60 @@
 .marked-analysis{overflow-wrap:anywhere}
 .marked-analysis label{min-width:0;max-width:100%;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .marked-analysis .nexam-outcome{width:100%;margin-bottom:0}
+
+.nleague .nleague-rivals{grid-column:1/-1}
+.nleague-rivals>header{margin-bottom:13px}
+.nleague-rivals>header h2{margin-bottom:3px}
+.nleague-rivals>header p{margin:0;color:#554b66;font-size:.86rem;line-height:1.75}
+.nleague .nleague-rivals-table{width:100%;border-collapse:separate;border-spacing:0;border:1px solid var(--league-border);border-radius:11px;overflow:hidden;text-align:start}
+.nleague .nleague-rivals-table :is(th,td){min-width:0;text-align:start;padding:9px 12px;line-height:1.45;white-space:normal}
+.nleague .nleague-rivals-table th:first-child{width:19%}.nleague .nleague-rivals-table th:last-child{width:25%}
+.nleague .nleague-rivals-table :is(th,td):last-child{text-align:center}
+.nleague .nleague-rivals-table thead th{background:var(--league-wash);color:#4b3766;font-size:.83rem}
+.nleague .nleague-rivals-table tbody :is(th,td){border-top:1px solid #eee9f4;background:#fff}
+.nleague .nleague-rivals-table tbody th{font-weight:650;font-size:.9rem}
+.nleague .nleague-rivals-table .rival-self :is(th,td){background:#f3eefb;color:#4f2b88}
+.rival-rank{display:inline-grid;place-items:center;min-width:28px;height:28px;background:#f0edf5;border-radius:8px;font-weight:780}
+.rival-rank.podium-1{color:#633c09;background:#ffedc1}.rival-rank.podium-2{color:#354e6b;background:#e8eff8}.rival-rank.podium-3{color:#794329;background:#f8e6d9}
+.rival-private{color:#6b6376}
+@media(max-width:480px){.nleague .nleague-rivals-table :is(th,td){padding:8px 6px}.nleague .nleague-rivals-table th:last-child{width:29%}.nleague-rivals>header p{font-size:.82rem}}
+
+.nleague .nleague-stats.nleague-stats-completion{grid-template-columns:repeat(4,minmax(0,1fr))}
+.nleague-podium-medal{display:inline-flex!important;align-items:center;gap:6px;max-width:100%;margin-top:5px;border:1px solid transparent;border-radius:20px;padding:4px 9px;font-size:.81rem;font-weight:780;line-height:1.55;white-space:nowrap}
+.nleague-podium-medal svg{flex-shrink:0}
+.nleague-podium-medal.gold{background:#ffedc1;color:#68430e;border-color:#e8c974}
+.nleague-podium-medal.silver{background:#e8eff8;color:#354e6b;border-color:#bfd0e5}
+.nleague-podium-medal.bronze{background:#f8e6d9;color:#794329;border-color:#e6c6b3}
+.nleague .nleague-rivals-table .rival-own-separate :is(th,td){border-top:2px solid #d6c6ef}
+@media(max-width:720px){.nleague .nleague-stats.nleague-stats-completion{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.nleague-rivals-table .rival-viewer{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.nleague-rivals-table .nleague-podium-medal{margin:0;padding:2px 6px;font-size:.73rem}
+
+.nleague-roster-head{display:flex;align-items:center;justify-content:space-between;gap:8px 14px;flex-wrap:wrap;margin-bottom:12px}
+.nleague-roster-head h2{margin:0}
+.nleague-roster-head label{display:flex;align-items:center;gap:6px;max-width:100%;padding-inline:9px;background:#faf8fd;border:1px solid var(--league-border);border-radius:8px;color:#66448e}
+.nleague-roster-head input{appearance:none;min-width:0;width:12rem;max-width:100%;height:42px;background:transparent;border:0;color:var(--league-text);font:inherit;font-size:.86rem}
+.nleague-roster-head input:focus{outline:none}.nleague-roster-head label:focus-within{box-shadow:0 0 0 1px #7750c3}
+.nleague-student-cell{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px}
+.nleague-profile-link{display:inline-flex;align-items:center;justify-content:center;gap:2px;white-space:nowrap;min-height:44px;padding:4px 8px;border:1px solid #d6c6ed;border-radius:8px;color:#512d87;background:#f8f3ff;text-decoration:none;font-size:.81rem;font-weight:720}
+.nleague-profile-link:hover{background:#eee3ff}.nleague-profile-link svg{flex-shrink:0}
+.nleague-neutral-status{color:#665b73;font-size:.85rem}
+.nleague .nleague-roster-mobile{display:none}
+@media(max-width:720px){
+ .nleague .nleague-roster-desktop{display:none}
+ .nleague .nleague-roster-mobile{display:block}
+ .nleague-roster-head label{width:100%}.nleague-roster-head input{width:100%}
+ .nleague-roster-mobile ul{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+ .nleague-mobile-member{min-width:0;padding:8px;border:1px solid var(--league-border);border-radius:10px;background:#fff}
+ .nleague-mobile-member-head{display:grid;grid-template-columns:30px minmax(0,1fr) auto;align-items:center;gap:6px}
+ .nleague-mobile-member-head>strong{font-size:.9rem;overflow-wrap:anywhere;line-height:1.55}
+ .nleague-mobile-member-meta{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;padding-top:6px;font-size:.81rem}
+ .nleague-mobile-member details{margin-top:5px;border-top:1px solid #eee9f4;padding-top:4px;font-size:.82rem}
+ .nleague-mobile-member summary{min-height:30px;cursor:pointer;padding-block:5px;color:#573987}
+ .nleague-mobile-member dl{display:grid;margin:0;gap:4px}
+ .nleague-mobile-member dl>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px;padding:5px;background:#f9f6fc;border-radius:5px}
+ .nleague-mobile-member dd{margin:0}.nleague-mobile-member dt{overflow-wrap:anywhere}
+}
+
+.nleague-roster-more{margin-top:10px;min-height:44px;background:var(--league-wash);color:#4e2c89;border:1px solid var(--league-border);border-radius:8px;padding:8px 13px;font:inherit;cursor:pointer}
