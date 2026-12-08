@@ -4,14 +4,14 @@ import {fa,type Row} from '../src/live/api';
 import {useResource} from '../src/live/shared';
 import ExamOutcome from '../src/live/ExamOutcome';
 
-export default function MarkedExamAnalysis({course,exams,student=false}:{course:string;exams:Row[];student?:boolean}){
+export default function MarkedExamAnalysis({course,exams,student=false,since}:{course:string;exams:Row[];student?:boolean;since?:string}){
  const options=student?exams.filter(e=>e.score!==null&&e.score!==undefined):exams;
  const [chosen,setChosen]=useState('');
  const selected=options.find(e=>e.id===chosen)||options.at(-1);
  return <section className="nleague-card marked-analysis" aria-label="تحلیل آزمون‌های مهم" dir="rtl">
   <header className="nleague-dashboard-head"><h2><ClipboardCheck size={19}/>تحلیل آزمون‌های مهم</h2>
   {selected&&<label>آزمون <select aria-label="آزمون مهم برای مشاهدهٔ تحلیل" value={selected.id} onChange={e=>setChosen(e.target.value)}>{options.map(e=><option key={e.id} value={e.id}>{e.title}</option>)}</select></label>}</header>
-  {!selected?<p className="nleague-empty">هنوز نتیجهٔ آزمون مهمی برای نمایش در این بازه وجود ندارد.</p>:student?<StudentResult key={selected.id} course={course} exam={selected.id}/>:<ClassResult key={selected.id} exam={selected}/>}
+  {!selected?<p className="nleague-empty">هنوز نتیجهٔ آزمون مهمی برای نمایش در این بازه وجود ندارد.</p>:student?<StudentResult key={selected.id} course={course} exam={selected.id}/>:<ClassResult key={selected.id+":"+since} exam={selected} since={since}/>}
  </section>
 }
 
@@ -24,8 +24,8 @@ function StudentResult({course,exam}:{course:string;exam:string}){
  return <ExamOutcome state={result} onRefresh={async()=>r.reload()} backLabel="باز کردن در آزمون‌ها" onBack={()=>location.assign('/exams?course='+encodeURIComponent(course)+'&exam='+encodeURIComponent(exam))}/>;
 }
 
-function ClassResult({exam}:{exam:Row}){
- const r=useResource('/exams/'+encodeURIComponent(exam.id)+'/results');
+function ClassResult({exam,since}:{exam:Row;since?:string}){
+ const r=useResource('/exams/'+encodeURIComponent(exam.id)+'/results'+(since?'?progressSince='+encodeURIComponent(since):''));
  const rows:Row[]=r.data?.results||[];
  return <>
   <p className="nleague-note"><strong>{exam.title}</strong> · میانگین در بازه: {exam.average==null?'—':fa(Number(Number(exam.average).toFixed(1)))+'٪'} · {fa(Number(exam.attempts||0))} نتیجه در بازه</p>

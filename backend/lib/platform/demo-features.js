@@ -144,7 +144,14 @@ async function demoRoutes(c){
  }
  m=route.match(/^\/exams\/([^/]+)\/(start|attempt|save|submit|results|status|visibility)$/);
  if(m){const exam=await q.one('SELECT * FROM nova_exams WHERE id=?'+(q.postgres?' FOR UPDATE':''),[id(m[1])]);if(!exam)fail(404,'آزمون پیدا نشد.');const examCourse=await scope(q,u,exam.course_id);const action=m[2];
- if(action==='results'&&req.method==='GET'){staff();await finishExpired(q,exam.id);return reply({results:await q.all('SELECT a.id,u.name,u.username,a.started_at,a.deadline,a.score,a.submitted_at FROM nova_exam_attempts a JOIN nova_users u ON u.id=a.user_id WHERE a.exam_id=? ORDER BY u.name',[exam.id])});}
+ if(action==='results'&&req.method==='GET'){
+  staff();
+  const since=url.searchParams.get('progressSince');
+  if(since!==null&&(!Number.isFinite(Date.parse(since))||new Date(since).toISOString()!==since))fail(400,'بازهٔ تحلیل معتبر نیست.');
+  await finishExpired(q,exam.id);
+  const scope=since===null?'':" AND COALESCE(a.submitted_at,a.started_at)>=? AND u.active=1 AND u.role='student' AND EXISTS (SELECT 1 FROM nova_enrollments n WHERE n.user_id=u.id AND n.course_id=? AND n.status='active')";
+  return reply({results:await q.all('SELECT a.id,u.name,u.username,a.started_at,a.deadline,a.score,a.submitted_at FROM nova_exam_attempts a JOIN nova_users u ON u.id=a.user_id WHERE a.exam_id=?'+scope+' ORDER BY u.name',since===null?[exam.id]:[exam.id,since,exam.course_id])});
+ }
  if(action==='status'&&req.method==='POST'){staff();if(!['draft','published','archived'].includes(data.status))fail(400,'وضعیت معتبر نیست.');await q.run('UPDATE nova_exams SET status=?,revision=revision+1 WHERE id=?',[data.status,exam.id]);return reply({ok:true});}
  if(action==='visibility'&&req.method==='POST'){staff();if(typeof data.showResults!=='boolean')fail(400,'نمایش نتیجه معتبر نیست.');await q.run('INSERT INTO nova_exam_settings VALUES(?,NULL,?) ON CONFLICT(exam_id) DO UPDATE SET show_results=excluded.show_results',[exam.id,data.showResults?1:0]);return reply({ok:true});}
  if(u.role!=='student')fail(403,'فقط دانش‌آموز شرکت می‌کند.');if(exam.status!=='published')fail(403,'آزمون منتشر نشده است.');const questions=JSON.parse(exam.questions_json);let a=await q.one('SELECT * FROM nova_exam_attempts WHERE exam_id=? AND user_id=?',[exam.id,u.id]);

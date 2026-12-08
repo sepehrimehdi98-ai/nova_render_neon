@@ -45,6 +45,10 @@ test('course-scoped leagues, released answer sheets only for important exams, an
   const important=await call('teacher','/courses/'+f.python+'/progress?examScope=important&student='+f.student.id);
   assert.deepEqual(important.exams.map(x=>x.title),['میان‌ترم','پایان‌ترم']);assert.equal(important.summary.average,85);
   assert.equal(important.selected.results.length,2);
+  const scopedResults='/exams/'+f.mid.eid+'/results?progressSince=';
+  assert.equal((await call('teacher',scopedResults+encodeURIComponent(important.since))).results.length,1);
+  assert.equal((await call('teacher',scopedResults+encodeURIComponent(new Date(Date.now()+60_000).toISOString()))).results.length,0);
+  await call('student',scopedResults+encodeURIComponent(important.since),undefined,403);
   const own=await call('student','/courses/'+f.python+'/my-progress?examScope=important');
   assert.equal(own.change.delta,10);assert.equal(own.change.previous.score,80);assert.equal(own.change.latest.score,90);assert.equal(own.selected.results.length,2);
   assert.equal((await call('student','/courses/'+f.logic+'/my-progress?examScope=important')).change,null);
@@ -70,6 +74,8 @@ test('course-scoped leagues, released answer sheets only for important exams, an
   assert.equal(attempt.summary.percentage,0);assert.equal(attempt.attempt.timedOut,true);
   await call('admin','/courses/'+f.python+'/members',{userId:f.student.id,active:false});
   await call('student',league,undefined,403);
+  assert.equal((await call('teacher',scopedResults+encodeURIComponent(important.since))).results.length,0);
+  assert.equal((await call('teacher','/exams/'+f.mid.eid+'/results')).results.length,1);
   const remaining=await call('teacher','/courses/'+f.python+'/progress-roster');
   assert.deepEqual(remaining.students.map(x=>x.id),[f.second]);
   await call('teacher','/courses/'+f.python+'/progress?student='+f.student.id+'&detailOnly=1',undefined,404);
