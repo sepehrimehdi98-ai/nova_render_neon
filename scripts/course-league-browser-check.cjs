@@ -113,6 +113,31 @@ const screenshot=async(loc,name)=>{if(process.env.NOVA_LEAGUE_QA_SCREENSHOTS)awa
   await person.getByRole('button',{name:'JSON داده‌های خام',exact:true}).click();
   assert.equal((await reportDownload).suggestedFilename(),'nova-progress.json');
   assert.equal(await league.count(),0,'individual is a separate page');
+  const examTable=person.getByRole('table',{name:'کارنامهٔ همهٔ آزمون‌ها',exact:true});
+  const longExam='ارزیابی روند پیشرفت درس برنامه‌نویسی پایتون — هفتهٔ چهارم و مرور مباحث نیم‌سال';
+  await store.tx(q=>q.run('UPDATE nova_exams SET title=? WHERE id=?',[longExam,f.practice.eid]));
+  await teacher.page.reload();
+  const examRow=examTable.getByRole('row').filter({hasText:longExam});
+  await examRow.waitFor();
+  const examData=await examRow.getByRole('cell').allTextContents();
+  assert.ok(examData[2].length>5,'the supplied result keeps its submission date');
+  for(const [w,h] of [[320,700],[390,844],[430,932],[720,900],[1440,900]]){
+   await teacher.page.setViewportSize({width:w,height:h});
+   await teacher.page.evaluate(()=>document.fonts.ready);
+   const layout=await examRow.evaluate(row=>{
+    const region=row.closest('.progress-results').getBoundingClientRect();
+    const [title,score,date]=[...row.cells].map(cell=>cell.getBoundingClientRect());
+    return {display:getComputedStyle(row).display,inside:[title,score,date].every(x=>x.left>=region.left&&x.right<=region.right),wrapped:row.cells[0].querySelector('span').getBoundingClientRect().height>25,under:score.top>=title.bottom&&date.top>=title.bottom};
+   });
+   assert.equal(layout.display,w<=720?'grid':'table-row');
+   assert.ok(layout.inside,'all exam fields stay within the card at '+w);
+   if(w<=720)assert.ok(layout.under,'score and date are both below the title');
+   if(w<=430)assert.ok(layout.wrapped,'the long exam title wraps at '+w);
+   assert.deepEqual(await examRow.getByRole('cell').allTextContents(),examData);
+  }
+  await teacher.page.setViewportSize({width:390,height:844});
+  await screenshot(person.locator('.progress-results'),'Nova-Exam-Report-Mobile.png');
+  await store.tx(q=>q.run('UPDATE nova_exams SET title=? WHERE id=?',['تمرین کلاسی',f.practice.eid]));
   await sweep(teacher.page,'teacher-individual','.teacher-student-page');
   if(process.env.NOVA_LEAGUE_QA_SCREENSHOTS){
    await teacher.page.setViewportSize({width:390,height:844});

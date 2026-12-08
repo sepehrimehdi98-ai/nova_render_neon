@@ -277,3 +277,19 @@
 .student-activity-totals strong{font-size:1.04rem;color:#204e3c}
 .student-activity-summary>p{margin:8px 0 0;color:#52675f;font-size:.82rem;line-height:1.7}
 .student-activity-summary summary{margin-top:7px;padding:8px 0;cursor:pointer;color:#285d48}
+
+/* The teacher's all-exams report reads as cards at narrow widths, not as a scrolling table. */
+.progress-result-mobile-label{display:none}
+@media(max-width:720px){
+ .teacher-student-page .progress-results{margin-block:18px 0;padding:14px 10px}
+ .teacher-student-page .progress-results h3{margin:0 2px 12px;font-size:17px}
+ .teacher-student-page .progress-results-table{display:block;position:relative;min-width:0}
+ .teacher-student-page .progress-results-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ .teacher-student-page .progress-results-table tbody{display:grid;gap:10px}
+ .teacher-student-page .progress-results-table tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;padding:12px;border:1px solid #dfe7ef;border-radius:12px;background:#fff}
+ .teacher-student-page .progress-results-table tbody td{display:grid;align-content:start;justify-items:start;gap:3px;min-width:0;padding:0;border:0;font-size:13px;line-height:1.55;white-space:normal;overflow-wrap:anywhere}
+ .teacher-student-page .progress-results-table tbody td:first-child{grid-column:1/-1;position:static;background:none;min-width:0;padding-block-end:8px;border-block-end:1px solid #ebeff5}
+ .teacher-student-page .progress-result-title{font-size:15px;font-weight:750;color:#233a55}
+ .teacher-student-page .progress-result-mobile-label{display:block;font-size:12px;color:#56657c}
+ .teacher-student-page .progress-result-score{color:#16477f;background:#ebf3ff;font-weight:750;padding-inline:6px;border-radius:5px}
+}
