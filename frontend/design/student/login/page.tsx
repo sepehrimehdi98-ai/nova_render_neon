@@ -1,3 +1,4 @@
+import type {PortalSignIn} from '../../PortalEntry';
 import AccountRecovery from '../../AccountRecovery';
 import {LoginBrand,DesignerCredit} from '../../LoginBrand';
 import {api} from '../../../src/live/api';
@@ -71,7 +72,7 @@ const codeLines = [
   },
 ]
 
-export default function LoginPage() {
+export default function LoginPage({signIn=(data)=>api('/login',data)}:{signIn?:PortalSignIn}={}) {
   const router = useRouter()
   const [phone, setPhone] = useState('')
   const [password, setPassword] = useState('')
@@ -89,7 +90,7 @@ export default function LoginPage() {
     }
     setError('')
     setLoading(true)
-    try{await api('/login',{username:phone,password});router.push('/')}catch(e){setError(String(e));setLoading(false)}
+    try{await signIn({username:phone.trim(),password});router.push('/')}catch(e){setError(e instanceof Error?e.message:'ورود انجام نشد.');setLoading(false)}
   }
 
   return (

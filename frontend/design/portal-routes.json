@@ -1,0 +1,5 @@
+{
+  "student": {"paths":["/","/login","/assistant","/lessons","/lessons/view","/lessons/python-basics","/profile","/progress","/exams","/planner"],"pages":[]},
+  "teacher": {"paths":["/","/login"],"pages":["assistant","events","exams","lessons","planner","progress","tickets"]},
+  "admin": {"paths":["/","/login"],"pages":["dashboard","students","courses","create-course","tickets","recovery","progress","media","records","events","health","settings"]}
+}

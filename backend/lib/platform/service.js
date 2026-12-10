@@ -292,15 +292,18 @@ async function createPlatform(store, { demo = false, origin = 'http://127.0.0.1:
                     }
                     const current = await q.one('SELECT * FROM nova_users WHERE id=?' + (q.postgres ? ' FOR UPDATE' : ''), [candidate.id]);
                     if (!current || current.password_hash !== candidate.password_hash) fail(401, 'گذرواژه تغییر کرده است؛ دوباره وارد شوید.');
-                    if(portalRole&&current.role!==portalRole)fail(403,'این حساب متعلق به ورودی دیگری است.');
                     if (!current?.active)
                         fail(401, 'حساب غیرفعال است.');
+                    if (portalRole && current.role !== portalRole)
+                        return send(res, 403, {error:'این حساب متعلق به ورودی دیگری است.', code:'PORTAL_ACCESS_DENIED'});
                     const token = await session(q, current);
                     return send(res, 200, { user: publicUser(current) }, { 'Set-Cookie': cookie(token, false, portalRole) });
                 });
             }
             return await store.tx(async (q) => {
                 const u = await auth(q, req);
+                if (!u && route === '/me' && req.method === 'GET')
+                    return send(res, 401, {error:'ابتدا وارد شوید.', code:'SESSION_REQUIRED'});
                 if (!u)
                     fail(401, 'ابتدا وارد شوید.');
                 if(portalRole&&u.role!==portalRole)fail(401,'با حساب متناسب با این ورودی وارد شوید.');

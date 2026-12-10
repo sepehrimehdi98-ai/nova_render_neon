@@ -1,9 +1,10 @@
+import type {PortalSignIn} from '../PortalEntry';
 import {useState} from 'react';
 import {ArrowLeft,ShieldCheck} from 'lucide-react';
 import {api} from '../../src/live/api';
 import {LoginBrand,DesignerCredit} from '../LoginBrand';
 import AccountRecovery from '../AccountRecovery';
-export default function Login({ onLogin }: { onLogin: () => void }) {
+export default function Login({onLogin,signIn=(data)=>api('/login',data)}:{onLogin:()=>void;signIn?:PortalSignIn}) {
   const [email, setEmail] = useState("");
   const [loginBusy,setLoginBusy]=useState(false),[loginError,setLoginError]=useState(''),[recoveryOpen,setRecoveryOpen]=useState(false);
   const [password, setPassword] = useState("");
@@ -40,7 +41,7 @@ export default function Login({ onLogin }: { onLogin: () => void }) {
           className="login-form"
           onSubmit={async (e) => {
             e.preventDefault();
-            if(loginBusy)return;setLoginBusy(true);setLoginError('');try {await api("/login",{username:email.trim(),password});onLogin()}catch(error){setLoginError(error instanceof Error?error.message:'ورود انجام نشد.')}finally{setLoginBusy(false)}
+            if(loginBusy)return;setLoginBusy(true);setLoginError('');try {await signIn({username:email.trim(),password});onLogin()}catch(error){setLoginError(error instanceof Error?error.message:'ورود انجام نشد.')}finally{setLoginBusy(false)}
           }}
         >
           <div className="mobile-brand brand">

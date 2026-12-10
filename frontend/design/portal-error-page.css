@@ -1,0 +1,33 @@
+.nova-status{--ns-accent:#86bcff;--ns-text:#f6f7ff;--ns-muted:#b7c5df;--ns-line:#283752;min-height:100dvh;background:radial-gradient(ellipse at 92% 10%,#142344 0,transparent 42%),#090e1b;color:var(--ns-text);font:500 16px/1.75 Vazirmatn,Tahoma,sans-serif}
+.nova-status[data-portal-error="503"]{--ns-accent:#ffd09a}
+.nova-status[data-portal-error="404"]{--ns-accent:#9ce6da}
+.nova-status[data-portal-error="403"]{--ns-accent:#d2b5ff}
+.nova-status[data-portal-error="session"]{--ns-accent:#adb9ff}
+.nova-status,.nova-status *{box-sizing:border-box}
+.nova-status-shell{max-width:1180px;margin:auto;padding:35px 32px 28px}
+.nova-status-bar{display:flex;align-items:center;justify-content:space-between;margin-bottom:24px;gap:12px}
+.nova-status-bar .nova-login-brand{justify-content:flex-start;margin:0;color:var(--ns-text);width:auto}
+.nova-status-bar .nova-login-word{color:var(--ns-text)}
+.nova-status-bar>span{color:#dbe4ff;border:1px solid var(--ns-line);border-radius:100px;padding:5px 13px;font-size:12px;white-space:nowrap}
+.nova-status-card{min-height:525px;display:grid;grid-template-columns:1.05fr .95fr;border-radius:28px;overflow:hidden;border:1px solid var(--ns-line);background:#111a2d;box-shadow:0 20px 70px #0005}
+.nova-status-copy{padding:52px 44px;display:flex;flex-direction:column;justify-content:center;min-width:0}
+.nova-status-pill{display:flex;align-items:center;gap:8px;color:var(--ns-accent);font-size:13px;font-weight:750}
+.nova-status-pill:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--ns-accent)}
+.nova-status h1{color:var(--ns-text);font-size:clamp(34px,4.1vw,54px);font-weight:850;line-height:1.3;margin:16px 0 15px;letter-spacing:normal}
+.nova-status h1:focus{outline:none}
+.nova-status p{margin:0;color:var(--ns-muted);max-width:44ch;font-size:17px}
+.nova-status-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:27px}
+.nova-status-actions :is(a,button){border-radius:13px;min-height:47px;padding:9px 18px;font:750 15px/1.65 Vazirmatn,Tahoma,sans-serif;border:1px solid transparent;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.nova-status-actions :is(a,button):focus-visible{outline:2px solid #fff;outline-offset:3px}
+.nova-status .nova-status-primary{color:#071225;background:var(--ns-accent)}
+.nova-status .nova-status-secondary{color:var(--ns-text);background:transparent;border-color:#536585}
+.nova-status-art{overflow:hidden;position:relative;display:grid;place-items:center;min-height:100%;isolation:isolate;border-right:1px solid var(--ns-line);background:#121d34;background:radial-gradient(ellipse at 52% 47%,color-mix(in srgb,var(--ns-accent) 23%,#10192d),#0b1325 68%)}
+.nova-status-art svg{position:absolute;width:100%;max-width:530px;height:100%;max-height:530px;color:var(--ns-accent);pointer-events:none}
+.nova-status-code{z-index:1;text-align:center;color:#fff;text-shadow:0 0 45px #8ba9ff55}
+.nova-status-code strong{font:850 clamp(80px,11vw,155px)/1 system-ui;letter-spacing:-.08em;padding-right:.08em}
+.nova-status-code span{display:block;margin-top:12px;color:#d4deef;font:650 12px system-ui;letter-spacing:.20em}
+.nova-status-art-label{position:absolute;left:22px;bottom:20px;color:#cad3e9;font:650 11px system-ui;letter-spacing:.11em}
+.nova-status footer{color:var(--ns-muted);font-size:12px;margin-top:18px;text-align:left}
+.nova-entry-inline{padding:24px;max-width:42rem;margin:auto;text-align:right}
+.nova-entry-inline button,.nova-entry-inline a{font:inherit;min-height:44px}
+@media(max-width:700px){.nova-status-shell{padding:18px 14px 20px}.nova-status-bar{margin-bottom:16px}.nova-status-card{grid-template-columns:1fr;border-radius:22px;min-height:0}.nova-status-art{order:-1;min-height:210px;border-right:0;border-bottom:1px solid var(--ns-line)}.nova-status-art svg{max-width:380px}.nova-status-art-label{bottom:11px;left:13px;font-size:9px}.nova-status-code strong{font-size:88px}.nova-status-code span{font-size:10px}.nova-status-copy{padding:25px 20px}.nova-status h1{font-size:clamp(31px,8.5vw,36px);margin:9px 0 10px}.nova-status p{font-size:15px}.nova-status-actions{margin-top:19px}.nova-status-actions :is(a,button){padding-inline:13px}.nova-status footer{margin-top:13px}}
