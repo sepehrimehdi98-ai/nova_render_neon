@@ -251,6 +251,27 @@ async function createPlatform(store, { demo = false, origin = 'http://127.0.0.1:
                     return send(res,201,{id:uid,username,role:'admin'});
                 });
             }
+            // Voice: authorize and reserve quota in a short transaction, not during GPU inference.
+            if(route==='/voice/synthesize'){
+                if(req.method!=='POST')fail(405,'روش درخواست مجاز نیست.');
+                const voice=require('./voice-worker');
+                const cfg=voice.config();
+                if(!cfg)fail(503,'خواندن صوتی در دسترس نیست.');
+                const spoken=await voice.normalize(data);
+                await store.tx(async q=>{
+                    const actor=await auth(q,req);
+                    await voice.authorizeAndReserve(q,actor,portalRole);
+                });
+                const controller=new AbortController();
+                const abort=()=>controller.abort();
+                res.once('close',abort);
+                try {
+                    const wav=await voice.synthesize(cfg,spoken,{signal:controller.signal});
+                    if(res.destroyed)return {streamed:true};
+                    res.writeHead(200,{'Content-Type':'audio/wav','Content-Length':wav.length,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
+                    res.end(wav);return {streamed:true};
+                } finally {res.removeListener('close',abort);}
+            }
             // Hash passwords outside database locks, after checking authentication/role in a separate read transaction.
             let newHash;
             if (route === '/users' && req.method === 'POST') {
@@ -602,3 +623,4 @@ async function createPlatform(store, { demo = false, origin = 'http://127.0.0.1:
 module.exports = { createPlatform, validateLesson, studentContent, scope };
 
 module.exports.aiScope = {scope,lessonScope,studentContent};
+
