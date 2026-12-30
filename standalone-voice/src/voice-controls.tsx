@@ -9,7 +9,7 @@ export function NovaVoiceWave({level=0,phase}:{level:number;phase:string}){
  return <span className="nvoice-wave" aria-hidden="true" data-live={live}>{heights.map((height,i)=><i key={i} style={{height:`${Math.round(4+height*25*energy)}px`,opacity:live?.35+height*.65:.24}}/>)}</span>;
 }
 export function voiceExample(course:string,lang:Language){if(/زیست|biology|science/i.test(course))return lang==='en'?'Why does oxygen move from the lungs into the blood?':'چرا اکسیژن از کیسه‌های هوایی وارد خون می‌شود؟';if(/فیزیک|physics/i.test(course))return lang==='en'?'Why does a moving object slow down?':'چرا سرعت یک جسم متحرک کم می‌شود؟';if(/زبان|english|language/i.test(course))return lang==='en'?'When do we use the simple past tense?':'چه زمانی از گذشتهٔ ساده استفاده می‌کنیم؟';return lang==='en'?'Explain this topic with a simple example.':'این مبحث را با یک مثال ساده توضیح بده.';}
-type PanelProps={lang:Language;setLang:(l:Language)=>void;configured:boolean;disabled?:boolean;phase:string;level:number;partial:string;draft:string;spoken:string;error:string;auto:boolean;setAuto:(v:boolean)=>void;courseLabel?:string;setDraft:(v:string)=>void;start:()=>void;stop:()=>void;interrupt:()=>void;submit:()=>void;onExample?:(text:string)=>void;};
+type PanelProps={hideLanguage?:boolean;lang:Language;setLang:(l:Language)=>void;configured:boolean;disabled?:boolean;phase:string;level:number;partial:string;draft:string;spoken:string;error:string;auto:boolean;setAuto:(v:boolean)=>void;courseLabel?:string;setDraft:(v:string)=>void;start:()=>void;stop:()=>void;interrupt:()=>void;submit:()=>void;onExample?:(text:string)=>void;};
 export function NovaVoiceControls(p:PanelProps){
  const l=copy[p.lang],active=!['idle','stopped','unavailable'].includes(p.phase),[details,setDetails]=useState(false);const current=(l as Record<string,string>)[p.phase]||l.idle;
  useEffect(()=>{if(active)setDetails(false)},[active]);
@@ -17,7 +17,7 @@ export function NovaVoiceControls(p:PanelProps){
   <div className="nvoice-row">
    <div className="nvoice-ident"><span className="nvoice-mark" aria-hidden="true"><AudioLines size={18}/></span><div><strong role="status" aria-live="polite">{active?current:l.idle}</strong>{!active&&<small>{l.title} · Nova</small>}</div></div>
    {active&&<NovaVoiceWave level={p.level} phase={p.phase}/>}
-   <div className="nvoice-buttons">{!active&&<button type="button" className="nvoice-icon nvoice-lang" onClick={()=>p.setLang(p.lang==='fa'?'en':'fa')} aria-label={l.language}><Globe2 size={16}/><span>{l.language}</span></button>}
+   <div className="nvoice-buttons">{!active&&!p.hideLanguage&&<button type="button" className="nvoice-icon nvoice-lang" onClick={()=>p.setLang(p.lang==='fa'?'en':'fa')} aria-label={l.language}><Globe2 size={16}/><span>{l.language}</span></button>}
    {!active?<button type="button" className="nvoice-start" disabled={!p.configured||p.disabled} onClick={p.start} aria-label={l.start}><Mic size={18}/><span>{l.start}</span></button>:<><button type="button" className="nvoice-icon" disabled={p.phase!=='speaking'&&p.phase!=='preparing_audio'&&p.phase!=='thinking'} onClick={p.interrupt} aria-label={l.interrupt}><VolumeX size={18}/></button><button type="button" className="nvoice-stop" onClick={p.stop} aria-label={l.stop}><Square size={15} fill="currentColor"/></button></>}</div>
   </div>
   {!p.configured&&<div aria-live="polite" className="nvoice-status">{l.notReady}</div>}
