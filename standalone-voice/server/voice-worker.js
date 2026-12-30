@@ -1,0 +1,56 @@
+'use strict';
+const {createHash}=require('node:crypto');
+const MAX=2880044;
+const err=(status,message)=>Object.assign(new Error(message),{status});
+function config(env=process.env){
+ if(env.NOVA_VOICE_ENABLED!=='true')return null;
+ const base=env.NOVA_VOICE_ORIGIN||'',key=env.NOVA_VOICE_SHARED_SECRET||'';
+ let u;try{u=new URL(base)}catch{throw err(503,'سرویس صوتی آماده نیست.');}
+ if(u.protocol!=='https:'||u.origin!==base||u.username||u.password||u.port||!u.hostname.includes('.')||/^(?:localhost|\d+\.\d+\.\d+\.\d+)$/.test(u.hostname)||!/^[A-Za-z0-9_-]{32,128}$/.test(key))throw err(503,'سرویس صوتی آماده نیست.');
+ const provider=env.NOVA_VOICE_PROVIDER||'portable';
+ if(!['portable','modal-stage'].includes(provider))throw err(503,'سرویس صوتی آماده نیست.');
+ let modalHeaders={},timeout=12000;
+ if(provider==='modal-stage'){
+  const proxyKey=env.NOVA_MODAL_PROXY_KEY||'',proxySecret=env.NOVA_MODAL_PROXY_SECRET||'';
+  if(!u.hostname.endsWith('.modal.run')||!/^[A-Za-z0-9_-]{8,256}$/.test(proxyKey)||!/^[A-Za-z0-9_-]{16,256}$/.test(proxySecret))throw err(503,'سرویس صوتی آماده نیست.');
+  modalHeaders={'Modal-Key':proxyKey,'Modal-Secret':proxySecret};timeout=70000;
+ }
+ return {url:u.origin+'/synthesize',key,modalHeaders,timeout};
+}
+function verifyWav(buf){
+ if(!Buffer.isBuffer(buf)||buf.length<4844||buf.length>MAX||buf.toString('ascii',0,4)!=='RIFF'||buf.readUInt32LE(4)!==buf.length-8||buf.toString('ascii',8,12)!=='WAVE')throw err(503,'پاسخ صوتی معتبر نیست.');
+ let off=12,fmt=false,data=false;while(off+8<=buf.length){let name=buf.toString('ascii',off,off+4),size=buf.readUInt32LE(off+4),start=off+8,end=start+size;if(end>buf.length)throw err(503,'پاسخ صوتی معتبر نیست.');if(name==='fmt '){if(fmt||size<16||buf.readUInt16LE(start)!==1||buf.readUInt16LE(start+2)!==1||buf.readUInt32LE(start+4)!==24000||buf.readUInt16LE(start+14)!==16)throw err(503,'پاسخ صوتی معتبر نیست.');fmt=true;}else if(name==='data'){if(data||size<4800||size%2)throw err(503,'پاسخ صوتی معتبر نیست.');data=true;}off=end+(size%2);}
+ if(!fmt||!data||off!==buf.length)throw err(503,'پاسخ صوتی معتبر نیست.');return buf;
+}
+async function synthesize(cfg,text,{fetcher=fetch,signal}={}){
+ if(!cfg)throw err(503,'خواندن صوتی در دسترس نیست.');
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),cfg.timeout||12000),abort=()=>controller.abort();signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();
+ try{
+ const response=await fetcher(cfg.url,{method:'POST',redirect:'error',headers:{authorization:'Bearer '+cfg.key,'content-type':'application/json',accept:'audio/wav',...(cfg.modalHeaders||{})},body:JSON.stringify({text}),signal:controller.signal});
+ if(response.status===429)throw err(429,'سرویس صوتی مشغول است.');if(!response.ok||response.headers.get('content-type')?.split(';')[0]!=='audio/wav'||!response.body)throw err(503,'خواندن صوتی موقتاً در دسترس نیست.');
+ const length=response.headers.get('content-length');if(length!==null&&(!/^\d+$/.test(length)||Number(length)>MAX))throw err(503,'پاسخ صوتی معتبر نیست.');
+ const chunks=[];let total=0;for await(const chunk of response.body){total+=chunk.byteLength;if(total>MAX){controller.abort();throw err(503,'پاسخ صوتی بیش از حد بزرگ است.');}chunks.push(Buffer.from(chunk));}return verifyWav(Buffer.concat(chunks,total));
+ }catch(e){if(e.status===429||e.status===503)throw e;throw err(503,'خواندن صوتی موقتاً در دسترس نیست.');}finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
+}
+async function normalize(data){
+ if(!data||Object.keys(data).length!==1||typeof data.text!=='string'||data.text.length>160||!/[آ-ی]/.test(data.text)||/https?:\/\/|sk-or-|hf_[a-z0-9]{10,}|[\u0000-\u001f]/i.test(data.text))throw err(400,'متن صوتی معتبر نیست.');
+ const {speechText}=await import('./voice-speech-text.mjs');let text;try{text=speechText(data.text)}catch{throw err(400,'متن صوتی معتبر نیست.');}
+ if(text.length>160)throw err(400,'متن را به جمله‌های کوتاه‌تر تقسیم کنید.');return text;
+}
+module.exports={config,synthesize,normalize,verifyWav};
+async function authorizeAndReserve(q,actor,portalRole){
+ if(!actor)throw err(401,'ابتدا وارد شوید.');
+ if(!['student','teacher'].includes(portalRole)||actor.role!==portalRole)throw err(403,'دسترسی مجاز نیست.');
+ // Acquire rows in fixed order; Postgres row locks make quotas atomic across instances.
+ const now=Date.now();
+ for(const [name,max,window] of [['voice:global',60,86400000],['voice:user:'+actor.id,8,60000]]){
+  const key=createHash('sha256').update(name).digest('hex');
+  await q.run('INSERT INTO nova_throttles(key_hash,failures,window_at) VALUES(?,0,?) ON CONFLICT DO NOTHING',[key,now]);
+  const row=await q.one('SELECT failures,window_at FROM nova_throttles WHERE key_hash=?'+(q.postgres?' FOR UPDATE':''),[key]);
+  if(!row)throw err(503,'سرویس صوتی آماده نیست.');
+  const fresh=now-Number(row.window_at)>=window;
+  if(!fresh&&Number(row.failures)>=max)throw err(429,'سقف استفاده از صوت پر شده است.');
+  await q.run('UPDATE nova_throttles SET failures=?,window_at=? WHERE key_hash=?',[fresh?1:Number(row.failures)+1,fresh?now:Number(row.window_at),key]);
+ }
+}
+module.exports.authorizeAndReserve=authorizeAndReserve;

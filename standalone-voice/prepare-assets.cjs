@@ -1,0 +1,1 @@
+const fs=require('node:fs'),path=require('node:path');for(const name of ['nova-voice','fonts']){const src=path.resolve(__dirname,'../frontend/public',name),dest=path.resolve(__dirname,'public',name);fs.mkdirSync(path.dirname(dest),{recursive:true});fs.cpSync(src,dest,{recursive:true});}
