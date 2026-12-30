@@ -252,6 +252,14 @@ async function createPlatform(store, { demo = false, origin = 'http://127.0.0.1:
                 });
             }
             // Voice: authorize and reserve quota in a short transaction, not during GPU inference.
+            if(route==='/voice/status' && req.method==='GET'){
+                const actor=await store.tx(q=>auth(q,req));
+                if(!actor)fail(401,'ابتدا وارد شوید.');
+                if(!['student','teacher'].includes(portalRole)||actor.role!==portalRole)fail(403,'دسترسی مجاز نیست.');
+                // Configured is a feature flag, not proof of GPU readiness; never wakes GPU.
+                let configured=false;try{configured=Boolean(require('./voice-worker').config());}catch{}
+                return send(res,200,{configured,mode:'conversation-candidate',workerReadiness:'not_checked'});
+            }
             if(route==='/voice/synthesize'){
                 if(req.method!=='POST')fail(405,'روش درخواست مجاز نیست.');
                 const voice=require('./voice-worker');

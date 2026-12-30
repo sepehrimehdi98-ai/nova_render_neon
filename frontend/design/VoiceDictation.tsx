@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {Mic,Pause,Play,Square,X} from 'lucide-react';
 import './voice-dictation.css';
+import {claimMic,freeMic} from '../src/lib/voice-mic-lease';
 type Recognition={text?:string;partial?:string};
 type Recognizer={push:(samples:Float32Array)=>Promise<Recognition>;finish:()=>Promise<Recognition>;close:()=>void};
 type Engine=Window & {prepareVosk?:()=>Promise<unknown>;createVoskSession?:(rate:number)=>Promise<Recognizer>};
@@ -19,6 +20,7 @@ export function loadVoiceEngine(){
 }
 type Session={
   audio:AudioContext;
+  micLease:symbol;
   stream?:MediaStream;
   source?:MediaStreamAudioSourceNode;
   capture?:AudioWorkletNode;
@@ -46,6 +48,7 @@ function release(s:Session){
     void s.queue.finally(()=>recognizer.close());
   }
   if(owner===s)owner=null;
+  freeMic(s.micLease);
 }
 
 export default function VoiceDictation({disabled,onText,onActive,onStart}:{
@@ -125,10 +128,11 @@ export default function VoiceDictation({disabled,onText,onActive,onStart}:{
       setStatus('تایپ صوتی زنده به یک مرورگر به‌روز و دسترسی میکروفون نیاز دارد.');
       return;
     }
+    const micLease=claimMic();if(!micLease){setStatus('ابتدا جلسه صوتی دیگر را پایان دهید.');return;}
     let audio:AudioContext;
     try{audio=new AudioContext();}
-    catch{setStatus('راه‌اندازی دریافت صدا ناموفق بود.');return;}
-    const s:Session={audio,queue:Promise.resolve(),parts:[],elapsed:0,started:null,stopping:false};
+    catch{freeMic(micLease);setStatus('راه‌اندازی دریافت صدا ناموفق بود.');return;}
+    const s:Session={audio,micLease,queue:Promise.resolve(),parts:[],elapsed:0,started:null,stopping:false};
     current.current=s;
     owner=s;
     callbacks.current.onStart();

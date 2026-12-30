@@ -7,7 +7,15 @@ function config(env=process.env){
  const base=env.NOVA_VOICE_ORIGIN||'',key=env.NOVA_VOICE_SHARED_SECRET||'';
  let u;try{u=new URL(base)}catch{throw err(503,'سرویس صوتی آماده نیست.');}
  if(u.protocol!=='https:'||u.origin!==base||u.username||u.password||u.port||!u.hostname.includes('.')||/^(?:localhost|\d+\.\d+\.\d+\.\d+)$/.test(u.hostname)||!/^[A-Za-z0-9_-]{32,128}$/.test(key))throw err(503,'سرویس صوتی آماده نیست.');
- return {url:u.origin+'/synthesize',key};
+ const provider=env.NOVA_VOICE_PROVIDER||'portable';
+ if(!['portable','modal-stage'].includes(provider))throw err(503,'سرویس صوتی آماده نیست.');
+ let modalHeaders={},timeout=12000;
+ if(provider==='modal-stage'){
+  const proxyKey=env.NOVA_MODAL_PROXY_KEY||'',proxySecret=env.NOVA_MODAL_PROXY_SECRET||'';
+  if(!u.hostname.endsWith('.modal.run')||!/^[A-Za-z0-9_-]{8,256}$/.test(proxyKey)||!/^[A-Za-z0-9_-]{16,256}$/.test(proxySecret))throw err(503,'سرویس صوتی آماده نیست.');
+  modalHeaders={'Modal-Key':proxyKey,'Modal-Secret':proxySecret};timeout=70000;
+ }
+ return {url:u.origin+'/synthesize',key,modalHeaders,timeout};
 }
 function verifyWav(buf){
  if(!Buffer.isBuffer(buf)||buf.length<4844||buf.length>MAX||buf.toString('ascii',0,4)!=='RIFF'||buf.readUInt32LE(4)!==buf.length-8||buf.toString('ascii',8,12)!=='WAVE')throw err(503,'پاسخ صوتی معتبر نیست.');
@@ -16,9 +24,9 @@ function verifyWav(buf){
 }
 async function synthesize(cfg,text,{fetcher=fetch,signal}={}){
  if(!cfg)throw err(503,'خواندن صوتی در دسترس نیست.');
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000),abort=()=>controller.abort();signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),cfg.timeout||12000),abort=()=>controller.abort();signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();
  try{
- const response=await fetcher(cfg.url,{method:'POST',redirect:'error',headers:{authorization:'Bearer '+cfg.key,'content-type':'application/json',accept:'audio/wav'},body:JSON.stringify({text}),signal:controller.signal});
+ const response=await fetcher(cfg.url,{method:'POST',redirect:'error',headers:{authorization:'Bearer '+cfg.key,'content-type':'application/json',accept:'audio/wav',...(cfg.modalHeaders||{})},body:JSON.stringify({text}),signal:controller.signal});
  if(response.status===429)throw err(429,'سرویس صوتی مشغول است.');if(!response.ok||response.headers.get('content-type')?.split(';')[0]!=='audio/wav'||!response.body)throw err(503,'خواندن صوتی موقتاً در دسترس نیست.');
  const length=response.headers.get('content-length');if(length!==null&&(!/^\d+$/.test(length)||Number(length)>MAX))throw err(503,'پاسخ صوتی معتبر نیست.');
  const chunks=[];let total=0;for await(const chunk of response.body){total+=chunk.byteLength;if(total>MAX){controller.abort();throw err(503,'پاسخ صوتی بیش از حد بزرگ است.');}chunks.push(Buffer.from(chunk));}return verifyWav(Buffer.concat(chunks,total));

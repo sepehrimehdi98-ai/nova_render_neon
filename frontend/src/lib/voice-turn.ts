@@ -1,0 +1,37 @@
+/** Local VAD, opt-in conversational auto-submit; no cloud audio. */
+export type VadEvent='speech-start'|'speech-end'|'none';
+export class TurnDetector {
+  private elapsed=0; private loud=0; private quiet=0; private active=false; private noise=0.005;
+  constructor(private readonly silenceMs=900,private readonly minSpeechMs=300,private readonly maxTurnMs=60000){}
+  reset(){this.elapsed=0;this.loud=0;this.quiet=0;this.active=false;}
+  update(samples:Float32Array,rate:number,playing=false):VadEvent {
+    if(!samples.length||!Number.isFinite(rate)||rate<8000)return 'none';
+    const ms=samples.length*1000/rate;let sum=0;for(const x of samples)sum+=x*x;
+    const rms=Math.sqrt(sum/samples.length); if(!Number.isFinite(rms))return 'none';
+    // During playback, require stronger and longer activity to reduce echo-triggered turns.
+    const threshold=Math.max(playing?0.035:0.012,this.noise*(playing?5:3));
+    const voiced=rms>=threshold;
+    if(!this.active){if(!voiced){this.noise=Math.max(.001,Math.min(.03,.97*this.noise+.03*rms));this.loud=0;return 'none';}this.loud+=ms;if(this.loud>=(playing?450:this.minSpeechMs)){this.active=true;this.elapsed=this.loud;this.quiet=0;return 'speech-start';}return 'none';}
+    this.elapsed+=ms;this.quiet=voiced?0:this.quiet+ms;
+    if(this.quiet>=this.silenceMs||this.elapsed>=this.maxTurnMs){this.reset();return 'speech-end';}
+    return 'none';
+  }
+}
+export function usableTranscript(text:string){return /[آ-ی]/.test(text)&&text.trim().replace(/\s+/g,' ').length>=3&&text.length<=4000;}
+export function resemblesPlayback(text:string,answer:string){
+  const norm=(x:string)=>x.normalize('NFKC').replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[^\p{L}\p{N}\s]/gu,' ').replace(/\s+/g,' ').trim();
+  const t=norm(text),a=norm(answer);return t.length>=5&&a.includes(t);
+}
+// Sentence segmentation for approved model text: split at natural breaks if possible;
+// preserve decimal points and avoid sending URL/citation/code abuse to TTS.
+export function voiceSegments(text:string,max=100):string[]{
+  const clean=text.replace(/```[\s\S]*?```/g,' نمونه کد در متن پاسخ قابل مشاهده است. ')
+    .replace(/\[([^\]]+)\]\(https?:\/\/[^)]+\)/g,'$1').replace(/https?:\/\/\S+/g,' ').replace(/\s+/g,' ').trim();
+  let chunk='';const out:string[]=[];for(const word of clean.split(' ')){
+    if(!word)continue;
+    if(word.length>max){if(chunk)out.push(chunk);chunk='';continue;}
+    if(chunk.length+1+word.length>max){out.push(chunk);chunk='';}
+    chunk+=(chunk?' ':'')+word;
+    if(/[.!؟؛]$/.test(word)){out.push(chunk);chunk='';}
+  }if(chunk)out.push(chunk);return out.filter(t=>/[آ-ی]/.test(t));
+}
