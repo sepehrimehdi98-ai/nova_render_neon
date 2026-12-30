@@ -11,15 +11,16 @@ if(process.env.NODE_ENV==='production'&&upstream.protocol!=='https:')throw Error
 const publicOrigin=options.publicOrigin||process.env.RENDER_EXTERNAL_URL;
 const allowedOrigins=publicOrigin?[publicOrigin,...(process.env.PORTAL_ORIGINS||'').split(',').filter(Boolean)]:[];
 for(const origin of allowedOrigins){const parsed=new URL(origin);if(parsed.origin!==origin||parsed.protocol!=='https:')throw Error('Portal origins must be exact HTTPS origins');}
+const voiceStage=process.env.NOVA_VOICE_PORTAL_STAGE==='true'&&(role==='student'||role==='teacher');
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.woff2':'font/woff2','.svg':'image/svg+xml','.wasm':'application/wasm','.json':'application/json','.zip':'application/zip'};
 const server=http.createServer((req,res)=>{
- res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');res.setHeader('Permissions-Policy',`camera=(), microphone=${role==='teacher'?'(self)':'()'}, geolocation=()`);
+ res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');res.setHeader('Permissions-Policy',`camera=(), microphone=${role==='teacher'||voiceStage?'(self)':'()'}, geolocation=()`);
  if(process.env.NODE_ENV==='production'){res.setHeader('Strict-Transport-Security','max-age=31536000');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: blob: data:; font-src 'self'; connect-src 'self'; media-src 'self' blob: data: https://cdn.cs50.net; frame-src https://stream.novextech.ir https://kavimo.com https://*.kavimo.com https://kavimo.ir https://*.kavimo.ir; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'");}
 
  let pathname;try{pathname=decodeURIComponent(new URL(req.url,'http://local').pathname)}catch{res.writeHead(400);return res.end()}
  // Emscripten's trusted binding generator needs JS code generation only inside this worker.
  // Keep unsafe-eval forbidden on every HTML page and other scripts.
- if(process.env.NODE_ENV==='production'&&role==='teacher'&&pathname==='/nova-voice/worker.js')res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; connect-src 'self' data:; worker-src 'none'; object-src 'none'; base-uri 'none'");
+ if(process.env.NODE_ENV==='production'&&(role==='teacher'||voiceStage)&&pathname==='/nova-voice/worker.js')res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; connect-src 'self' data:; worker-src 'none'; object-src 'none'; base-uri 'none'");
  if(pathname==='/healthz'&&['GET','HEAD'].includes(req.method)){
   const ready=fs.existsSync(path.join(root,'index.html'));
   res.writeHead(ready?200:503,{'Content-Type':'application/json','Cache-Control':'no-store'});
@@ -36,8 +37,19 @@ delete headers['x-forwarded-for'];delete headers['x-forwarded-host'];delete head
   // The backend may trust this gateway address explicitly; never forward a client-supplied chain.
   headers['x-forwarded-for']=req.socket.remoteAddress;
   const transport=upstream.protocol==='https:'?https:http;
-  const proxy=transport.request(new URL('/api/platform'+rest+new URL(req.url,'http://local').search,upstream),{method:req.method,headers,timeout:30000},response=>{res.writeHead(response.statusCode,response.headers);response.pipe(res)});
-  proxy.on('timeout',()=>proxy.destroy());proxy.on('error',()=>{if(!res.headersSent)res.writeHead(502,{'Content-Type':'application/json'});res.end(JSON.stringify({error:'ارتباط با سرویس برقرار نشد.'}))});req.on('aborted',()=>proxy.destroy());req.pipe(proxy);return;
+  // Opt-in staging allowance for exactly the selected voice endpoint, not other traffic.
+  const timeout=voiceStage&&req.method==='POST'&&/^\/portal\/(student|teacher)\/voice\/synthesize$/.test(rest)?75000:30000;
+  let upstreamResponse;
+  const proxy=transport.request(new URL('/api/platform'+rest+new URL(req.url,'http://local').search,upstream),{method:req.method,headers,timeout},response=>{
+    upstreamResponse=response;if(res.destroyed){response.destroy();return;}
+    response.on('error',()=>{if(!res.destroyed)res.destroy()});
+    res.writeHead(response.statusCode,response.headers);response.pipe(res)
+  });
+  const abort=()=>{if(!proxy.destroyed)proxy.destroy();if(upstreamResponse&&!upstreamResponse.destroyed)upstreamResponse.destroy()};
+  proxy.on('timeout',abort);
+  proxy.on('error',()=>{if(res.destroyed||res.writableEnded)return;if(res.headersSent){res.destroy();return;}res.writeHead(502,{'Content-Type':'application/json'});res.end(JSON.stringify({error:'ارتباط با سرویس برقرار نشد.'}))});
+  req.on('aborted',abort);res.on('close',()=>{if(!res.writableEnded)abort()});
+  req.pipe(proxy);return;
  }
  if(!['GET','HEAD'].includes(req.method)){res.writeHead(405);return res.end()}
  if(pathname.split('/').some(p=>p.startsWith('.'))){res.writeHead(404);return res.end()}
@@ -45,7 +57,7 @@ delete headers['x-forwarded-for'];delete headers['x-forwarded-host'];delete head
  const file=fs.existsSync(target)&&fs.statSync(target).isFile()?target:!path.extname(pathname)?path.join(root,'index.html'):null;
  if(!file||!fs.existsSync(file)){res.writeHead(404);return res.end('Not found')}
  const gzip=/^\/python\//.test(pathname)&&acceptsGzip(req.headers['accept-encoding'])&&fs.existsSync(file+'.gz');
- const modelPart=role==='teacher'&&/^\/nova-voice\/model-0[0-2]-[ab]$/.test(pathname);
+ const modelPart=(role==='teacher'||voiceStage)&&/^\/nova-voice\/model-0[0-2]-[ab]$/.test(pathname);
  res.writeHead(200,{...(modelPart?{'Content-Length':fs.statSync(file).size}:{}),...(gzip?{'Content-Encoding':'gzip'}:{}),...(/^\/python\//.test(pathname)?{'Vary':'Accept-Encoding'}:{}),'Content-Type':types[path.extname(file)]||'application/octet-stream','Cache-Control':path.extname(file)==='.html'?'no-cache':(/^\/python\/\d+\.\d+\.\d+\//.test(pathname)?'public, max-age=31536000, immutable':'public, max-age=3600'),'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'strict-origin-when-cross-origin'});if(req.method==='HEAD')return res.end();fs.createReadStream(gzip?file+'.gz':file).pipe(res);
 });server.listen(options.port??Number(process.env.PORT||3101),process.env.HOST||'127.0.0.1');return server;
 }

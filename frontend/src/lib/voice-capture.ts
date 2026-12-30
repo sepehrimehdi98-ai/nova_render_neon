@@ -2,7 +2,7 @@ import {loadVoiceEngine} from '../../design/VoiceDictation';
 import {claimMic,freeMic} from './voice-mic-lease';
 import {TurnDetector,usableTranscript,resemblesPlayback} from './voice-turn';
 type Rec={push:(samples:Float32Array)=>Promise<{text?:string;partial?:string}>;finish:()=>Promise<{text?:string}>;close:()=>void};
-export type CaptureCallbacks={partial:(t:string)=>void;utterance:(t:string)=>void;bargeIn:()=>void;playing:()=>boolean;playbackText:()=>string;error:(m:string)=>void};
+export type CaptureCallbacks={partial:(t:string)=>void;utterance:(t:string)=>void;bargeIn:()=>void;playing:()=>boolean;playbackText:()=>string;error:(m:string)=>void;level?:(level:number)=>void};
 export async function beginConversationCapture(cb:CaptureCallbacks,signal:AbortSignal){
   const lease=claimMic();if(!lease)throw Error('میکروفون در جلسه دیگری فعال است.');
   let context:AudioContext|undefined,stream:MediaStream|undefined,node:AudioWorkletNode|undefined,source:MediaStreamAudioSourceNode|undefined,rec:Rec|undefined,closed=false;
@@ -26,6 +26,7 @@ export async function beginConversationCapture(cb:CaptureCallbacks,signal:AbortS
     node.port.onmessage=({data})=>{
       if(closed||finalizing||!(data instanceof Float32Array))return;
       if(depth>=24){cb.error('پردازش میکروفون عقب افتاد؛ جلسه را دوباره آغاز کنید.');stop();return;}
+      if(!cb.playing()){let power=0;for(const x of data)power+=x*x;cb.level?.(Math.min(1,Math.sqrt(power/data.length)*8));}
       const event=detector.update(data,audio.sampleRate,cb.playing());depth++;
       if(event==='speech-start'){speech=true;wasPlaying=cb.playing();playbackAtStart=wasPlaying?cb.playbackText():'';interrupted=false;}
       if(event==='speech-end')finalizing=true;
@@ -44,7 +45,14 @@ export async function beginConversationCapture(cb:CaptureCallbacks,signal:AbortS
     return {stop,audio};
   }catch(e){stop();throw e;}
 }
-export async function playInContext(context:AudioContext,blob:Blob,signal:AbortSignal){
+export async function playInContext(context:AudioContext,blob:Blob,signal:AbortSignal,onLevel?:(level:number)=>void){
   if(signal.aborted)return;const decoded=await context.decodeAudioData(await blob.arrayBuffer());if(signal.aborted)return;
-  await new Promise<void>((resolve,reject)=>{const s=context.createBufferSource();s.buffer=decoded;s.connect(context.destination);let done=false;const finish=()=>{if(done)return;done=true;signal.removeEventListener('abort',cancel);s.onended=null;s.disconnect();resolve();};const cancel=()=>{try{s.stop();}catch{}finish();};s.onended=finish;signal.addEventListener('abort',cancel,{once:true});try{if(signal.aborted)cancel();else s.start();}catch(e){finish();reject(e);}});
+  await new Promise<void>((resolve,reject)=>{
+    const source=context.createBufferSource(),analyser=context.createAnalyser();source.buffer=decoded;analyser.fftSize=256;source.connect(analyser);analyser.connect(context.destination);
+    const samples=new Float32Array(analyser.fftSize);let done=false,frame=0;
+    function tick(){if(done)return;analyser.getFloatTimeDomainData(samples);let sum=0;for(const x of samples)sum+=x*x;onLevel?.(Math.min(1,Math.sqrt(sum/samples.length)*8));frame=requestAnimationFrame(tick);}
+    const finish=()=>{if(done)return;done=true;cancelAnimationFrame(frame);signal.removeEventListener('abort',cancel);source.onended=null;source.disconnect();analyser.disconnect();onLevel?.(0);resolve();};
+    const cancel=()=>{try{source.stop();}catch{}finish();};source.onended=finish;signal.addEventListener('abort',cancel,{once:true});
+    try{if(signal.aborted)cancel();else{source.start();tick();}}catch(e){finish();reject(e);}
+  });
 }

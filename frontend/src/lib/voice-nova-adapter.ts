@@ -1,5 +1,5 @@
 import type {VoiceAnswerPart} from './voice-conversation.ts';
-export type Context={role:'student'|'teacher';courseId:string;lessonId?:string;threadId?:string;documentIds?:string[];purpose?:string;webSearch?:boolean;onThread?:(id:string)=>void};
+export type Context={role:'student'|'teacher';courseId:string;lessonId?:string;threadId?:string;documentIds?:string[];links?:string[];purpose?:string;webSearch?:boolean;onThread?:(id:string)=>void};
 type Request=(path:string,data?:unknown,signal?:AbortSignal)=>Promise<Record<string,any>>;
 const check=(signal:AbortSignal)=>{if(signal.aborted)throw new DOMException('Cancelled','AbortError');};
 function delay(ms:number,signal:AbortSignal){return new Promise<void>((resolve,reject)=>{const finish=()=>{signal.removeEventListener('abort',cancel);resolve();};const timeout=setTimeout(finish,ms);const cancel=()=>{clearTimeout(timeout);signal.removeEventListener('abort',cancel);reject(new DOMException('Cancelled','AbortError'));};signal.addEventListener('abort',cancel,{once:true});if(signal.aborted)cancel();});}
@@ -27,11 +27,11 @@ export function createNovaAnswerAdapter(context:Context,api:Request){
       try{
         if(!thread){const t=await api(threadRoot,{title:'گفت‌وگوی صوتی'},AbortSignal.timeout(12000));if(!uuid(t.id))throw Error('شناسه گفتگو معتبر نیست.');thread=t.id;context.onThread?.(thread);}
         check(signal);
-        const payload={question,lessonId:context.lessonId||null,purpose:context.purpose||'auto',documentIds:context.documentIds||[]};
+        const payload={question,voiceMode:true,lessonId:context.lessonId||null,purpose:context.purpose||'auto',documentIds:context.documentIds||[]};
         // Bounded POST independent of local abort: preserve returned job ID if remote accepts it.
         postAttempted=true;
         const result=context.role==='student'?await api(jobs,{...payload,threadId:thread,contextMode:context.lessonId?'lesson':'general',publicTopic:context.webSearch?question.slice(0,200):''},AbortSignal.timeout(12000)):
-          await api(threadRoot+'/'+thread+'/messages',{...payload,mode:'online',links:[],webSearch:context.webSearch===true},AbortSignal.timeout(12000));
+          await api(threadRoot+'/'+thread+'/messages',{...payload,mode:'online',links:context.links||[],webSearch:context.webSearch===true},AbortSignal.timeout(12000));
         if(!uuid(result.id))throw Error('شناسه درخواست معتبر نیست.');pending=result.id;
       }catch(e){if(postAttempted)uncertain=true;throw e;}
     })();posting=operation;try{await operation;}finally{if(posting===operation)posting=undefined;}

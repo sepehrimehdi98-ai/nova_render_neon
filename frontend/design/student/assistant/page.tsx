@@ -1,3 +1,4 @@
+import VoiceConversationStage from '../../VoiceConversationStage';
 import ContextPicker from '../../ContextPicker';
 import {useTransientNotice} from '../../useTransientNotice';
 import {useAutosizeTextarea} from '../../useAutosizeTextarea';
@@ -28,6 +29,12 @@ type Message = {
   retry?: boolean
 }
 
+const stagedStarters = [
+  {icon:'book' as const,title:'فهم یک مفهوم',text:'این مبحث را با یک مثال روزمره توضیح بده.'},
+  {icon:'quiz' as const,title:'تمرین و سنجش',text:'یک سؤال برای تمرین این مبحث طرح کن.'},
+  {icon:'spark' as const,title:'توضیح گام به گام',text:'مراحل این پدیده را ساده و دقیق توضیح بده.'},
+  {icon:'book' as const,title:'مرور درس',text:'نکته‌های اصلی درس را به زبان ساده مرور کن.'},
+]
 const starters = [
   { icon: 'code' as const, title: 'توضیح یک مفهوم', text: 'حلقه for را خیلی ساده توضیح بده' },
   { icon: 'quiz' as const, title: 'ساخت تمرین', text: 'یک تمرین درباره لیست‌ها برام بساز' },
@@ -38,6 +45,7 @@ const starters = [
 export default function AssistantPage() {
   const chatHeight=useChatViewport();
   const [input, setInput] = useState('')
+  const [voiceActive,setVoiceActive]=useState(false)
   const [purpose,setPurpose]=useState('auto')
   const [webAvailable,setWebAvailable]=useState(false);
   const [webSearch,setWebSearch]=useState(false),[threads,setThreads]=useState<ChatThread[]>([]),[threadId,setThreadId]=useState(''),[threadRefresh,setThreadRefresh]=useState(0),[userId,setUserId]=useState('');const sentJobs=useRef(new Set<string>()),readError=useRef(''),optionsRef=useRef<HTMLDetailsElement>(null);const posting=useRef(false),chatContext=useRef({courseId:'',threadId:''});
@@ -66,11 +74,11 @@ export default function AssistantPage() {
   function refreshThreads(cid=courseId){return api('/courses/'+cid+'/student-chats').then(r=>{if(chatContext.current.courseId===cid)setThreads(r.threads)})}
   useEffect(()=>{setMessages([]);setThreads([]);setThreadId('');if(!courseId||!userId)return;let live=true;api('/courses/'+courseId+'/student-chats').then(r=>{if(live){setThreads(r.threads);setThreadId('');setDocuments([]);setNotice('');}}).catch(e=>{if(live)setNotice(e.message)});return()=>{live=false}},[courseId,userId]);
   useEffect(()=>{if(!courseId||!threadId)return;try{sessionStorage.setItem('nova-student-thread:'+userId+':'+courseId,threadId)}catch{}let live=true,initial=true,timer:ReturnType<typeof setTimeout>;async function read(){try{const r=await api('/courses/'+courseId+'/student-chats/'+threadId);if(!live)return;readError.current='';if(initial){const last=r.turns.at(-1);setDocuments((last?.context.documents||[]).map((d:Row)=>({...d,courseId})));if(last&&last.status!=='blocked')setLessonId(last.context.lessonId||'');initial=false}const next:Message[]=[];for(const [turnIndex,turn] of r.turns.entries()){const failed=turn.status==='blocked'||turn.result?.verification==='withheld';if(failed&&r.turns.slice(turnIndex+1).some((later:Row)=>later.question===turn.question&&later.status==='completed'&&later.result?.verification!=='withheld'))continue;next.push({role:'user',text:turn.question,retry:failed,context:[turn.context.lessonTitle,...(turn.context.documents||[]).map((d:Row)=>d.name)].filter(Boolean).join(' · ')});if(turn.status==='completed'&&turn.result.verification!=='withheld'){sentJobs.current.delete(turn.jobId);next.push({role:'bot',text:formatConsultResult(turn.result,turn.question)})}else if(failed&&sentJobs.current.delete(turn.jobId))setNotice(turn.status==='blocked'?aiFailureMessage(turn.result):'پاسخ این پیام آماده نشد؛ می‌توانید پیام را ویرایش و دوباره ارسال کنید.')}setMessages(next);const pending=r.turns.find((t:Row)=>t.status==='queued'||t.status==='running');setTyping(Boolean(pending)||posting.current);if(pending)timer=setTimeout(()=>poll(pending.jobId),900)}catch(e){if(live){const message=(e as Error).message;if(readError.current!==message){readError.current=message;setNotice(message)}setTyping(false)}}}async function poll(jobId:string){if(!live)return;try{const r=await api('/courses/'+courseId+'/ai/jobs?jobId='+jobId);if(!live)return;readError.current='';const j=r.jobs[0];if(j&&['queued','running'].includes(j.status))timer=setTimeout(()=>poll(jobId),1200);else await read()}catch(e){if(live){const message=(e as Error).message;if(readError.current!==message){readError.current=message;setNotice(message)}timer=setTimeout(()=>poll(jobId),3000)}}}void read();return()=>{live=false;clearTimeout(timer)}},[courseId,threadId,threadRefresh]);
-  async function newChat(){if(typing||!courseId)return;setTyping(true);try{const t=await api('/courses/'+courseId+'/student-chats',{});setMessages([]);setThreadId(t.id);setInput('');setSidebar(false);setNotice('');await refreshThreads();inputRef.current?.focus()}catch(e){setNotice((e as Error).message)}finally{setTyping(false)}}
+  async function newChat(){if(typing||voiceActive||!courseId)return;setTyping(true);try{const t=await api('/courses/'+courseId+'/student-chats',{});setMessages([]);setThreadId(t.id);setInput('');setSidebar(false);setNotice('');await refreshThreads();inputRef.current?.focus()}catch(e){setNotice((e as Error).message)}finally{setTyping(false)}}
 
-  async function attach(file:File){if(!courseId)return;setUploadError('');if(file.size>1500000||!file.size){setUploadError('فایل باید بین ۱ بایت و ۱٫۵ مگابایت باشد.');return}if(!/\.(pdf|docx|txt|md)$/i.test(file.name)){setUploadError('فقط PDF متنی، DOCX، TXT و Markdown پذیرفته می‌شود.');return}if(documents.length>=6){setUploadError('حداکثر شش فایل برای هر پیام انتخاب کنید.');return}setUploading(true);const captured=courseId;try{const base64=await new Promise<string>((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=()=>reject(Error('خواندن فایل ممکن نشد.'));r.readAsDataURL(file)});const doc=await api('/courses/'+captured+'/documents',{file:{name:file.name,base64}});setDocuments(d=>[...d,{...doc,courseId:captured}])}catch(e){setUploadError((e as Error).message)}finally{setUploading(false)}}
+  async function attach(file:File){if(!courseId||voiceActive)return;setUploadError('');if(file.size>1500000||!file.size){setUploadError('فایل باید بین ۱ بایت و ۱٫۵ مگابایت باشد.');return}if(!/\.(pdf|docx|txt|md)$/i.test(file.name)){setUploadError('فقط PDF متنی، DOCX، TXT و Markdown پذیرفته می‌شود.');return}if(documents.length>=6){setUploadError('حداکثر شش فایل برای هر پیام انتخاب کنید.');return}setUploading(true);const captured=courseId;try{const base64=await new Promise<string>((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=()=>reject(Error('خواندن فایل ممکن نشد.'));r.readAsDataURL(file)});const doc=await api('/courses/'+captured+'/documents',{file:{name:file.name,base64}});setDocuments(d=>[...d,{...doc,courseId:captured}])}catch(e){setUploadError((e as Error).message)}finally{setUploading(false)}}
   async function send(text = input) {
-    if(!text.trim()||typing||posting.current||uploading||contextLoading||!courseId)return;
+    if(!text.trim()||typing||voiceActive||posting.current||uploading||contextLoading||!courseId)return;
     posting.current=true;if(optionsRef.current)optionsRef.current.open=false;readError.current='';setTyping(true);setNotice('');const documentIds=documents.filter(d=>d.courseId===courseId).map(d=>d.id);
     try{let tid=threadId;if(!tid){const t=await api('/courses/'+courseId+'/student-chats',{title:'گفت‌وگوی جدید'});tid=t.id;setThreadId(tid)}const cap=['online','local'].includes(service)?{ai:service==='online'}:await api('/capabilities');setService(cap.ai?'online':'local');if('webSearch' in cap)setWebAvailable(Boolean(cap.webSearch));
       const submitted=await api(cap.ai?'/courses/'+courseId+'/ai/jobs':'/courses/'+courseId+'/student-chats/'+tid+'/local',{threadId:tid,lessonId:lessonId||null,contextMode:lessonId?'lesson':'general',question:text.trim(),purpose,documentIds,publicTopic:webSearch?text.trim().slice(0,200):''});if(cap.ai&&submitted.id)sentJobs.current.add(submitted.id);setInput('');await refreshThreads();setThreadRefresh(n=>n+1);
@@ -105,7 +113,7 @@ export default function AssistantPage() {
         </div>
         <button
           onClick={newChat}
-          disabled={typing}
+          disabled={typing||voiceActive}
           className="mt-4 flex items-center gap-3 rounded-2xl border border-[#ded9d3] bg-white px-4 py-3.5 text-xs font-bold shadow-sm transition hover:border-[#6e9c76]"
         >
           <span className="grid size-7 place-items-center rounded-lg bg-[#1d704b] text-lg font-light text-white">
@@ -116,7 +124,7 @@ export default function AssistantPage() {
         </button>
         <div className="mt-5 flex-1 overflow-y-auto px-1">
           <h2 className="student-ai-history-heading">گفت‌وگوهای ذخیره‌شده</h2>
-          <ChatHistoryList threads={threads} active={threadId} disabled={typing} onSelect={id=>{setTyping(true);setThreadId(id);setThreadRefresh(n=>n+1);setSidebar(false);setNotice('')}} onRename={async(id,title)=>{await api('/courses/'+courseId+'/student-chats/'+id+'/rename',{title});await refreshThreads()}}/>
+          <ChatHistoryList threads={threads} active={threadId} disabled={typing||voiceActive} onSelect={id=>{setTyping(true);setThreadId(id);setThreadRefresh(n=>n+1);setSidebar(false);setNotice('')}} onRename={async(id,title)=>{await api('/courses/'+courseId+'/student-chats/'+id+'/rename',{title});await refreshThreads()}}/>
           {!threads.length&&<p className="student-ai-history-empty">برای شروع یک گفت‌وگوی مستقل، پیام بفرستید یا گفت‌وگوی جدید بسازید.</p>}
           <p className="student-ai-history-empty">گفت‌وگوها برای همین حساب و دوره ذخیره می‌شوند و پس از ورود دوباره قابل مشاهده‌اند.</p>
         </div>
@@ -167,9 +175,9 @@ export default function AssistantPage() {
           </div>
         </header>
 
-        <ContextPicker courseId={courseId} lessonId={lessonId} disabled={typing||uploading} onConfirm={(cid,lid)=>{const url=new URL(location.href);url.searchParams.set('course',cid);history.replaceState(null,'',url);window.dispatchEvent(new Event('nova:navigation'));if(cid!==courseId){pickedLesson.current=lid;setCourseId(cid)}else setLessonId(lid)}}/>
+        <ContextPicker courseId={courseId} lessonId={lessonId} disabled={typing||uploading||voiceActive} onConfirm={(cid,lid)=>{const url=new URL(location.href);url.searchParams.set('course',cid);history.replaceState(null,'',url);window.dispatchEvent(new Event('nova:navigation'));if(cid!==courseId){pickedLesson.current=lid;setCourseId(cid)}else setLessonId(lid)}}/>
 
-        {contextError&&<p className="student-ai-context-error" role="alert">{contextError}<button type="button" disabled={typing} onClick={()=>setContextAttempt(x=>x+1)}>تلاش دوباره</button></p>}
+        {contextError&&<p className="student-ai-context-error" role="alert">{contextError}<button type="button" disabled={typing||voiceActive} onClick={()=>setContextAttempt(x=>x+1)}>تلاش دوباره</button></p>}
         {!contextLoading&&!contextError&&!lessonId&&<p className="student-context-help">می‌توانید هر پرسشی بپرسید؛ انتخاب دوره و درس، فقط زمینهٔ اختیاری پاسخ است.</p>}
         <div className="flex-1 overflow-y-auto">
           {messages.length === 0 ? (
@@ -183,16 +191,15 @@ export default function AssistantPage() {
                   سلام {userName?userName.split(' ')[0]:'دوست من'}، امروز چی یاد بگیریم؟
                 </h1>
                 <p className="mx-auto mt-2 max-w-md text-[11px] leading-6 text-[#8e8793]">
-                  سؤال برنامه‌نویسی بپرس، کدت را برای رفع اشکال بفرست یا از من بخواه یک مفهوم را ساده
-                  توضیح بدهم.
+                  {import.meta.env.VITE_NOVA_VOICE_STAGE==='true'?'از هر موضوعی سؤال بپرس؛ مفهوم را با یک مثال یاد بگیر، تمرین کن یا با نوا گفت‌وگوی صوتی داشته باش.':'سؤال برنامه‌نویسی بپرس، کدت را برای رفع اشکال بفرست یا از من بخواه یک مفهوم را ساده توضیح بدهم.'}
                 </p>
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
-                {starters.map((item) => (
+                {(import.meta.env.VITE_NOVA_VOICE_STAGE==='true'?stagedStarters:starters).map((item) => (
                   <button
                     key={item.title}
                     onClick={() => send(item.text)}
-                    disabled={typing||contextLoading||!courseId}
+                    disabled={typing||voiceActive||contextLoading||!courseId}
                     className="student-ai-starter group rounded-[20px] border border-[#e7e2dd] bg-white p-4 text-right transition hover:-translate-y-0.5 hover:border-[#83aa86] hover:shadow-[0_10px_30px_rgba(49,37,69,.07)]"
                   >
                     <span className="mb-4 grid size-9 place-items-center rounded-xl bg-[#eaf2e4] text-[#30764c] transition group-hover:bg-[#1d704b] group-hover:text-white">
@@ -219,7 +226,7 @@ export default function AssistantPage() {
                     </b>
                     {message.context&&<small className="student-ai-message-context">{message.context}</small>}
                     <AiMessage text={message.text}/>{message.retry&&<button type="button" className="chat-retry-message" onClick={()=>{setInput(message.text);setNotice('');inputRef.current?.focus()}}>ویرایش و ارسال دوباره</button>}
-                    {message.role==='bot'&&<div className="student-ai-response-actions"><button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(message.text);setNotice('پاسخ کپی شد.')}catch{setNotice('کپی خودکار ممکن نیست؛ متن پاسخ را انتخاب کنید.')}}}><Copy size={14}/>کپی پاسخ</button>{message.error&&<button type="button" disabled={typing} onClick={()=>{setInput([...messages.slice(0,index)].reverse().find(m=>m.role==='user')?.text||'');inputRef.current?.focus()}}><RotateCcw size={14}/>ویرایش و ارسال دوباره</button>}</div>}
+                    {message.role==='bot'&&<div className="student-ai-response-actions"><button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(message.text);setNotice('پاسخ کپی شد.')}catch{setNotice('کپی خودکار ممکن نیست؛ متن پاسخ را انتخاب کنید.')}}}><Copy size={14}/>کپی پاسخ</button>{message.error&&<button type="button" disabled={typing||voiceActive} onClick={()=>{setInput([...messages.slice(0,index)].reverse().find(m=>m.role==='user')?.text||'');inputRef.current?.focus()}}><RotateCcw size={14}/>ویرایش و ارسال دوباره</button>}</div>}
                   </div>
                 </div>
               ))}
@@ -242,13 +249,15 @@ export default function AssistantPage() {
 
         <div className="student-chat-composer shrink-0 bg-gradient-to-t from-white via-white to-white/0 px-4 pb-4 pt-4">
           <div className="mx-auto max-w-[780px]">
-            <div className="student-input-surface rounded-[18px] border border-[#dcdfe4] bg-white p-2">
-              <div className="student-ai-files">{documents.filter(d=>d.courseId===courseId).map(d=><span key={d.id}>{d.name}<button type="button" aria-label={'حذف پیوست '+d.name} disabled={typing} onClick={()=>setDocuments(items=>items.filter(x=>x.id!==d.id))}><X size={13}/></button></span>)}</div>{uploadError&&<p role="alert">{uploadError}</p>}<input hidden ref={fileInput} type="file" accept=".pdf,.docx,.txt,.md" onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void attach(file)}}/>
+            <VoiceConversationStage context={{role:'student',courseId,lessonId,threadId,documentIds:documents.filter(d=>d.courseId===courseId).map(d=>d.id),purpose,webSearch,onThread:tid=>{setThreadId(tid);void refreshThreads().catch(()=>{});}}} courseLabel={courses.find(c=>c.id===courseId)?.title} disabled={typing||uploading||contextLoading||!courseId||service!=='online'} onActive={setVoiceActive} onHistory={()=>setThreadRefresh(n=>n+1)} onExample={t=>{setInput(t);inputRef.current?.focus();}}/>
+            <div hidden={voiceActive} className="student-input-surface nvoice-text-composer rounded-[18px] border border-[#dcdfe4] bg-white p-2">
+              <div className="student-ai-files">{documents.filter(d=>d.courseId===courseId).map(d=><span key={d.id}>{d.name}<button type="button" aria-label={'حذف پیوست '+d.name} disabled={typing||voiceActive} onClick={()=>setDocuments(items=>items.filter(x=>x.id!==d.id))}><X size={13}/></button></span>)}</div>{uploadError&&<p role="alert">{uploadError}</p>}<input hidden ref={fileInput} type="file" accept=".pdf,.docx,.txt,.md" onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void attach(file)}}/>
 
               <textarea
                 ref={inputRef}
                 aria-label="پیام دستیار"
                 maxLength={4000}
+                disabled={voiceActive}
                 value={input}
                 onChange={(event) => {setInput(event.target.value);setNotice('')}}
                 onKeyDown={(event) => {
@@ -262,11 +271,11 @@ export default function AssistantPage() {
                 className="max-h-32 w-full resize-none bg-transparent px-3 py-2 text-xs leading-6 outline-none"
               />
               <div className="flex items-center justify-between px-1">
-                <button type="button" className="student-attach" disabled={typing||uploading||contextLoading||!courseId} onClick={()=>fileInput.current?.click()}><Paperclip size={17}/>{uploading?'در حال بارگذاری…':'افزودن فایل'}</button><details ref={optionsRef} className="student-composer-tools"><summary>ابزارها</summary><div><label className="student-web-toggle"><input type="checkbox" checked={webSearch} disabled={typing||service!=='online'||!webAvailable} onChange={e=>setWebSearch(e.target.checked)}/>جست‌وجوی منابع عمومی وب</label><ChatPurpose value={purpose} onChange={setPurpose} text={input} disabled={typing}/></div></details>
+                <button type="button" className="student-attach" disabled={typing||voiceActive||uploading||contextLoading||!courseId} onClick={()=>fileInput.current?.click()}><Paperclip size={17}/>{uploading?'در حال بارگذاری…':'افزودن فایل'}</button><details ref={optionsRef} className="student-composer-tools"><summary>ابزارها</summary><div><label className="student-web-toggle"><input type="checkbox" checked={webSearch} disabled={typing||voiceActive||service!=='online'||!webAvailable} onChange={e=>setWebSearch(e.target.checked)}/>جست‌وجوی منابع عمومی وب</label><ChatPurpose value={purpose} onChange={setPurpose} text={input} disabled={typing||voiceActive}/></div></details>
                 <button
                   aria-label="ارسال پیام دستیار"
                   onClick={() => send()}
-                  disabled={!input.trim() || typing || uploading || contextLoading || !courseId}
+                  disabled={!input.trim() || typing || voiceActive || uploading || contextLoading || !courseId}
                   className="grid size-9 place-items-center rounded-[12px] bg-[#1d704b] text-white transition disabled:bg-[#ddd8e2]"
                 >
                   <Icon name="send" className="size-4" />

@@ -1,5 +1,7 @@
 FROM node:24-bookworm-slim AS build
 ARG PORTAL_ROLE
+ARG VITE_NOVA_VOICE_STAGE=false
+ENV VITE_NOVA_VOICE_STAGE=${VITE_NOVA_VOICE_STAGE}
 WORKDIR /app
 COPY frontend/package*.json frontend/
 RUN cd frontend && npm ci
