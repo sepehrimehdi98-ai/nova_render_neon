@@ -11,7 +11,7 @@ function clean(s){return typeof s==='string'&&s.trim().length>0&&s.length<=1200&
 const canonical=s=>s.normalize('NFKC').replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[^\p{L}\p{N}\s]/gu,' ').replace(/\s+/g,' ').trim();
 function createServer({env=process.env,upstreamFetch=fetch,rootDir=root}={}){
  const sessions=new Map(),ttl=3600000,unlockLimit={count:0,since:Date.now()},chatLimit={count:0,since:Date.now()},voiceLimit={count:0,since:Date.now()};
- const key=env.OPENROUTER_API_KEY||'',code=env.NOVA_DEMO_ACCESS_CODE||'';const chatConfigured=key.length>20&&code.length>=12&&(!env.OPENROUTER_MODEL||env.OPENROUTER_MODEL===MODEL);
+ const key=env.OPENROUTER_API_KEY||(/^sk-or-v1-[a-f0-9]{64}$/i.test(env.OPEN_API_KEY||'')?env.OPEN_API_KEY:'')||'',code=env.NOVA_DEMO_ACCESS_CODE||'';const chatConfigured=key.length>20&&code.length>=12&&(!env.OPENROUTER_MODEL||env.OPENROUTER_MODEL===MODEL);
  function cfg(){try{return voice.config(env)}catch{return null;}}
  const origin=env.RENDER_EXTERNAL_URL||env.PUBLIC_ORIGIN||'';const secure=env.NODE_ENV==='production';
  function reserve(w,max,duration){const n=Date.now();if(n-w.since>=duration){w.since=n;w.count=0;}if(w.count>=max)throw fail(429,'سقف درخواست آزمایشی تکمیل شد.');w.count++;}
