@@ -2,7 +2,7 @@
 export type VadEvent='speech-start'|'speech-end'|'none';
 export class TurnDetector {
   private elapsed=0; private loud=0; private quiet=0; private active=false; private noise=0.005;
-  constructor(private readonly silenceMs=900,private readonly minSpeechMs=300,private readonly maxTurnMs=60000){}
+  constructor(private readonly silenceMs=900,private readonly minSpeechMs=180,private readonly maxTurnMs=60000){}
   reset(){this.elapsed=0;this.loud=0;this.quiet=0;this.active=false;}
   update(samples:Float32Array,rate:number,playing=false):VadEvent {
     if(!samples.length||!Number.isFinite(rate)||rate<8000)return 'none';
@@ -17,7 +17,7 @@ export class TurnDetector {
     return 'none';
   }
 }
-export function usableTranscript(text:string){return /[آ-ی]/.test(text)&&text.trim().replace(/\s+/g,' ').length>=3&&text.length<=4000;}
+export function usableTranscript(text:string){const t=text.normalize('NFKC').replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[.!؟،؛]/g,'').trim().replace(/\s+/g,' ');return /[آ-ی]/.test(t)&&text.length<=4000&&(t.length>=3||/^نه$/.test(t));}
 export function resemblesPlayback(text:string,answer:string){
   const norm=(x:string)=>x.normalize('NFKC').replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[^\p{L}\p{N}\s]/gu,' ').replace(/\s+/g,' ').trim();
   const t=norm(text),a=norm(answer);return t.length>=5&&a.includes(t);
