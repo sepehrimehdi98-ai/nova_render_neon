@@ -21,7 +21,7 @@ services:
       - key: OPENROUTER_CONTENT_MODEL
         value: nvidia/nemotron-3.5-super-vl:free
       - key: OPENROUTER_TUTOR_MODEL
-        value: nvidia/nemotron-3.5-super-vl:free
+        value: nvidia/nemotron-3-ultra-550b-a55b:free
       - key: OPENROUTER_CHAT_API_KEY
         sync: false
       - key: OPENROUTER_CONTENT_API_KEY
