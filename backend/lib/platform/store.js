@@ -94,11 +94,14 @@ CREATE TABLE IF NOT EXISTS nova_exam_league(exam_id TEXT PRIMARY KEY REFERENCES 
 CREATE TABLE IF NOT EXISTS nova_exam_attempt_state(attempt_id TEXT PRIMARY KEY REFERENCES nova_exam_attempts(id),revision INTEGER NOT NULL DEFAULT 0,bookmarks_json TEXT NOT NULL DEFAULT '[]');
 `;
 async function openStore(options = {}) {
-    const postgres = Boolean(options.url ?? process.env.DATABASE_URL);
+    const { getPool, databaseTarget } = require('../database');
+    const target = databaseTarget();
+    if (target.showcaseActive && (options.url !== undefined || options.pool))
+        throw new Error('Explicit database overrides are forbidden in active showcase mode.');
+    const postgres = Boolean(options.url ?? target.url);
     let pool, db;
     let tail = Promise.resolve();
     if (postgres) {
-        const { getPool } = require('../database');
         pool = options.pool || getPool();
     }
     else {
@@ -124,7 +127,7 @@ async function openStore(options = {}) {
         catch(error) { await migration.query('ROLLBACK'); throw error; }
         finally { migration.release(); }
     } else db.exec(schema);}
-    return { postgres, async tx(work) { if (postgres) {
+    return { postgres, showcaseActive:target.showcaseActive, async tx(work) { if (postgres) {
             const client = await pool.connect();
             try {
                 await client.query('BEGIN');

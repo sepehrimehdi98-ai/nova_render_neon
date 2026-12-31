@@ -9,7 +9,8 @@ const DEMO_USERS = Object.freeze([
 ]);
 
 function isDemoMode() {
-  const url = String(process.env.DATABASE_URL || '').trim();
+  const target = require('./database').databaseTarget();
+  const url = String(target.url || '').trim();
   const placeholder = /@host(?::\d+)?\//i.test(url) || /user:password/i.test(url);
   return process.env.NOVA_DEMO_MODE === 'true' && process.env.NODE_ENV !== 'production' && !process.env.VERCEL && (!url || placeholder);
 }

@@ -11,11 +11,13 @@ async function start({ onStartup = () => {}, port = Number(process.env.PORT || 3
     const parsed = new URL(origin);
     if (parsed.origin !== origin)
         throw new Error('APP_ORIGIN must be an exact origin without a trailing slash.');
-    if (process.env.NODE_ENV === 'production' && (demo || parsed.protocol !== 'https:' || !process.env.DATABASE_URL))
+    const target=require('./lib/database').databaseTarget();
+    if (process.env.NODE_ENV === 'production' && (demo || parsed.protocol !== 'https:' || !target.url))
         throw new Error('Production requires HTTPS APP_ORIGIN, PostgreSQL and demo mode disabled.');
     if (process.env.NODE_ENV === 'production' && (process.env.BOOTSTRAP_ADMIN_PASSWORD || process.env.BOOTSTRAP_ADMIN_USERNAME || process.env.BOOTSTRAP_ADMIN_NAME || process.env.ADMIN_RECOVERY_PASSWORD || process.env.ADMIN_RECOVERY_USERNAME)) throw new Error('Remove bootstrap environment variables before starting the server.');
     for(const allowed of (process.env.APP_ORIGINS||'').split(',').filter(Boolean)){const u=new URL(allowed);if(u.origin!==allowed||(process.env.NODE_ENV==='production'&&u.protocol!=='https:'))throw Error('APP_ORIGINS must contain exact HTTPS origins in production.');}
     onStartup('database_connect_and_migrate');
+    if(target.showcaseActive && (providedStore || demo)) throw Error('Store overrides and local demo mode are forbidden in active showcase mode.');
     const store = providedStore || await openStore();
     onStartup('platform_initialization');
     if (demo && store.postgres)

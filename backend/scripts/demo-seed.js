@@ -5,7 +5,9 @@ const {hashPassword}=require('../lib/passwords');
 const {randomUUID}=require('node:crypto');
 const fs=require('node:fs');const path=require('node:path');
 async function seed(){
- const hosted=process.env.NODE_ENV==='production'||!!process.env.DATABASE_URL;
+ const target=require('../lib/database').databaseTarget();
+ if(target.showcaseActive)throw Error('Legacy demo seed is forbidden in active showcase mode.');
+ const hosted=process.env.NODE_ENV==='production'||!!target.url;
  if(hosted&&(process.env.NOVA_SEED_CONFIRM!=='empty-demo-database'||!process.env.NOVA_SEED_PASSWORD||process.env.NOVA_SEED_PASSWORD.length<16))throw Error('Hosted seed requires NOVA_SEED_CONFIRM=empty-demo-database and NOVA_SEED_PASSWORD with at least 16 characters.');
  const store=await openStore();
  try{
