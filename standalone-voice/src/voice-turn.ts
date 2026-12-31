@@ -41,7 +41,19 @@ export function voiceSegments(text:string,max=100):string[]{
     if(chunk.length+1+word.length>max){out.push(chunk);chunk='';}
     chunk+=(chunk?' ':'')+word;if(/[.!؟؛]$/.test(word)){out.push(chunk);chunk='';}
   }if(chunk)out.push(chunk);}
-  return out.filter(t=>/[آ-ی]/.test(t));
+  const splitLong=(value:string):string[]=>{
+    const words=value.split(' ');if(words.length<=10)return [value];
+    // Prefer a natural Persian clause boundary. Never remove or rewrite words:
+    // the gateway authorizes only a contiguous portion of the approved answer.
+    const candidates:number[]=[];
+    for(let i=4;i<=Math.min(12,words.length-3);i++){
+      if(/[،,؛;:]$/u.test(words[i-1])||/^(?:که|اما|ولی|زیرا|چون|بنابراین|سپس|درنتیجه)$/u.test(words[i])) candidates.push(i);
+    }
+    const cut=candidates.sort((a,b)=>Math.abs(a-8)-Math.abs(b-8))[0]??(words.length>14?Math.ceil(words.length/2):0);
+    if(!cut)return [value];
+    return [...splitLong(words.slice(0,cut).join(' ')),...splitLong(words.slice(cut).join(' '))];
+  };
+  return out.filter(t=>/[آ-ی]/.test(t)).flatMap(splitLong);
 }
 // Incremental boundary scanner. An open code fence is never consumed until
 // closed, even if a model streams punctuation or line breaks inside code.
