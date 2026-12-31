@@ -5,6 +5,7 @@ const {norm}=require('./conversation-context.cjs');
 function scientificIssue(question,reply,anchors=[]){
  const q=norm([question,...anchors.flatMap(c=>c.keywords||[])].join(' ')),a=norm(reply);
  const checks=[
+ [/اسمز|اسموز|osmosis/u,/(?:تا|تا زمانی که) (?:غلظت (?:حل شونده|نمک|مواد محلول)|غلظت ها) (?:در )?(?:هر )?دو طرف(?: تقریبا| کاملا)? (?:یکسان|برابر) (?:شود|شوند|بشود)|until (?:the )?solute concentrations (?:on both sides )?(?:are|become) equal/u,'osmosis-concentration-equilibrium'],
  [/اسمز|اسموز|osmosis/u,/(?:اسمز|اسموز)(?: یک| نوعی)? انتقال فعال (?:است|هست)|osmosis is (?:a form of )?active transport|osmosis requires atp|اسمز[^.]{0,40}atp (?:مصرف می کند|مصرف میکند|نیاز دارد)/u,'osmosis-active'],
  [/فتوسنتز|photosynthesis/u,/اکسیژن(?: آزاد(?: شده|شده))?(?: فتوسنتز| در فتوسنتز)? از (?:دی اکسید کربن|co2) (?:آزاد می شود|آزاد میشود|به دست می آید|است)|oxygen (?:released (?:during|in) photosynthesis )?(?:comes from|is produced from) carbon dioxide/u,'photosynthesis-oxygen'],
  [/آنزیم|enzyme/u,/(?:آنزیم(?: ها)?|کاتالیزور زیستی)[^.]{0,45}انرژی فعال سازی را (?:افزایش می دهد|افزایش میدهد|زیاد می کند)|enzymes? (?:increase|raises?) (?:the )?activation energy/u,'enzyme-activation'],

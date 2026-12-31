@@ -71,3 +71,11 @@ test('spoken normalization reads science units and Persian decimal quantities wi
  const{speechText}=await import('./server/voice-speech-text.mjs');const s='شتاب ۳٫۵ m/s² و نیرو ۶ N و مقاومت ۴ Ω است.';const out=speechText(s);assert.match(out,/سه ممیز پنج متر بر مجذور ثانیه/);assert.match(out,/شش نیوتن/);assert.match(out,/چهار اهم/);assert.ok(!out.includes('m/s'));assert.equal(s,'شتاب ۳٫۵ m/s² و نیرو ۶ N و مقاومت ۴ Ω است.');
 });
 test('explicit lasting language preference survives short follow-ups but can be overridden',()=>{const {language}=require('./server/conversation-context.cjs');const h=[{role:'user',content:'از این به بعد انگلیسی جواب بده'},{role:'assistant',content:'Sure.'}];assert.equal(language('یه مثال بزن',h),'English');assert.equal(language('الان به فارسی بگو',h),'Persian');});
+test('live observed osmosis misconception is rejected and corrected water-potential examples remain valid',()=>{
+ const {scientificIssue}=require('./server/science-guard.cjs'),{retrieve}=require('./server/knowledge.cjs');
+ const anchors=retrieve('اسمز چیست؟');assert.match(anchors[0].fact,/نه لزوماً غلظت حل‌شونده/);
+ const bad='مثلاً اگر یک غشای نیمه‌تراوا بین آب خالص و محلول نمک قرار گیرد، آب از طرف آب خالص به طرف محلول نمک حرکت می‌کند تا غلظت حل‌شونده در هر دو طرف تقریبا یکسان شود.';
+ assert.equal(scientificIssue('یه مثال ساده بزن',bad,anchors),'osmosis-concentration-equilibrium');
+ assert.equal(scientificIssue('یه مثال ساده بزن','آب ابتدا به طرف محلول نمک می‌رود؛ نمک از غشا نمی‌گذرد. در تعادل پتانسیل آب برابر می‌شود و الزاماً غلظت حل‌شونده برابر نیست.',anchors),null);
+ assert.equal(scientificIssue('یه مثال بزن','Water moves until the solute concentrations on both sides become equal.',anchors),'osmosis-concentration-equilibrium');
+});

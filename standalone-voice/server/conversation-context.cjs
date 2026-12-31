@@ -8,6 +8,10 @@ function followKind(question){const q=norm(question);return followPattern.test(q
 function previousSubject(history=[]){for(const m of history.filter(x=>x.role==='user'&&typeof x.content==='string').slice(-12).reverse()){if(followKind(m.content)==='new')return m.content;}return '';}
 function language(question,history=[]){
  const q=String(question);
+ if(/از این به بعد|از حالا به بعد|همیشه|from now on|always respond/iu.test(q)){
+  if(/انگلیسی|english/iu.test(q)&&!/فارسی|persian|farsi/iu.test(q))return 'English';
+  if(/فارسی|persian|farsi/iu.test(q)&&!/انگلیسی|english/iu.test(q))return 'Persian';
+ }
  if(/(?:به زبان انگلیسی|به انگلیسی|پاسخ را انگلیسی|answer in english|respond in english|in english please)/iu.test(q))return 'English';
  if(/(?:به زبان فارسی|به فارسی|پاسخ را فارسی|answer in persian|respond in farsi|in persian please)/iu.test(q))return 'Persian';
  // Respect an explicitly lasting preference, not the language of a stale answer.
