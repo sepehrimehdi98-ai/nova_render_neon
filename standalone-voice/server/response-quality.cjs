@@ -3,10 +3,12 @@
 // This does NOT establish factual correctness; complete sentences are streamed
 // as soon as checked, retaining normal code/English learning paths.
 const persian=/[\u0600-\u06ff]/u;
-const disallowedScript=/[\u0590-\u05ff\u0400-\u04ff\u3040-\u30ff\u4e00-\u9fff]/u;
+// Unicode script properties catch Hangul, Indic and other unexpected
+// alphabets missed by a handpicked list. Greek symbols are allowed for science.
+const permittedScript=/^(?:\p{Script_Extensions=Arabic}|\p{Script=Latin}|\p{Script=Greek})$/u;
 const mixedWord=/[\p{L}\p{M}]+/gu;
 function assertPersianSentence(text){
- if(disallowedScript.test(text))throw Object.assign(Error('Foreign-script artifact'),{quality:true});
+ if([...text].some(c=>/\p{L}/u.test(c)&&!permittedScript.test(c)))throw Object.assign(Error('Foreign-script artifact'),{quality:true});
  for(const word of text.match(mixedWord)||[]){
   if(!persian.test(word)||!/[A-Za-z]/.test(word))continue;
   // Common scientific abbreviations may attach a Persian suffix (e.g. ATPها).

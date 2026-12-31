@@ -79,3 +79,11 @@ test('live observed osmosis misconception is rejected and corrected water-potent
  assert.equal(scientificIssue('یه مثال ساده بزن','آب ابتدا به طرف محلول نمک می‌رود؛ نمک از غشا نمی‌گذرد. در تعادل پتانسیل آب برابر می‌شود و الزاماً غلظت حل‌شونده برابر نیست.',anchors),null);
  assert.equal(scientificIssue('یه مثال بزن','Water moves until the solute concentrations on both sides become equal.',anchors),'osmosis-concentration-equilibrium');
 });
+test('live Hangul artifact and other foreign-letter scripts are blocked in Persian scientific text, while valid notation remains accepted',()=>{
+ const {assertPersianSentence,createQualityGate}=require('./server/response-quality.cjs');
+ const bad='واکنش‌ها ادامه دارند و اثرات آن‌ها 서로 خنثی می‌شوند.';
+ assert.throws(()=>assertPersianSentence(bad),/Foreign-script/);
+ assert.throws(()=>assertPersianSentence('تعریف नमस्ते این است.'),/Foreign-script/);
+ assert.doesNotThrow(()=>assertPersianSentence('در رابطه ΔT و ATP و α از نماد علمی استفاده می‌کنیم.'));
+ let emitted=[];const gate=createQualityGate(true,t=>emitted.push(t));gate.push('تعادل برقرار است. ');assert.throws(()=>gate.push(bad+' '),/Foreign-script/);assert.equal(emitted.join(''),'تعادل برقرار است. ');
+});
