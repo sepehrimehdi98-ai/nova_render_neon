@@ -1,0 +1,41 @@
+/* Only teacher/admin classroom analysis; the student league is unchanged. */
+.teacher-class-league{gap:16px}
+.teacher-class-league .nleague-tabs{border-radius:13px;width:fit-content}
+.teacher-class-league .nleague-tabs button{min-height:44px;padding-inline:18px;font-weight:650}
+.teacher-class-league :is(.nleague-card,.nleague-stats>div){box-shadow:0 2px 6px #38275906}
+.teacher-class-league .nleague-stats>div{background:linear-gradient(145deg,#fff 55%,#f8f6fc);border-radius:16px}
+.teacher-class-league .nleague-stats strong{font-variant-numeric:tabular-nums;font-weight:850}
+.teacher-class-league .nleague-chart{max-height:300px}
+.teacher-class-league .nleague-chart g[role=button]:focus-visible{outline:2px solid #663db6;outline-offset:3px}
+.teacher-class-league .nleague-chart-note{min-height:42px;padding:10px 12px;align-items:center;font-size:.94rem}
+.teacher-league-influence{display:flex;flex-direction:column;gap:12px;align-self:stretch}
+.teacher-league-influence h2{margin-bottom:0}
+.teacher-league-influence>p{font-size:.84rem;color:#615770;line-height:1.75}
+.teacher-league-influence-rows{display:grid;gap:10px}
+.teacher-league-influence-row{padding:10px 12px;border:1px solid #e8e2f0;background:#faf8fd;border-radius:12px;display:grid;gap:9px;min-width:0}
+.teacher-league-influence-row>div:first-child,.teacher-league-complete>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:.91rem;line-height:1.8;min-width:0}
+.teacher-league-influence-row span{overflow-wrap:anywhere;min-width:0}
+.teacher-league-influence-row b{color:#6035a6;white-space:nowrap;flex-shrink:0;font-size:1.02rem}
+.teacher-league-meter{height:8px;overflow:hidden;border-radius:100px;background:#ece5f6}
+.teacher-league-meter i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#ad8de8,#7450c0)}
+.teacher-league-complete{margin-top:auto;border-radius:12px;background:#f0f7f2;border:1px solid #d5e8dc;padding:12px;display:grid;gap:9px;color:#205943}
+.teacher-league-complete strong{white-space:nowrap;font-variant-numeric:tabular-nums}
+.teacher-league-complete .teacher-league-meter{background:#dcece0}.teacher-league-complete .teacher-league-meter i{background:#459374}
+.teacher-league-roster-note{font-size:.82rem;color:#60586f;line-height:1.7;margin-top:3px!important}
+.teacher-league-filter-summary{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;margin-bottom:12px;padding:6px 10px;background:#f6f2fd;border-radius:10px;color:#5a3d8e;font-size:.83rem}
+.teacher-league-filter-summary button{min-height:40px;padding:4px 8px;text-decoration:underline;text-underline-offset:3px;background:transparent;color:inherit;border:0}
+.teacher-class-league .nleague-rank{min-width:32px;min-height:32px;display:inline-grid;place-items:center;font-variant-numeric:tabular-nums;font-weight:750}
+.teacher-class-league [data-rank="1"]{background:#ffedc1;color:#754d14}.teacher-class-league [data-rank="2"]{background:#e8eff8;color:#354e6b}.teacher-class-league [data-rank="3"]{background:#f8e6d9;color:#794329}
+.teacher-class-league .nleague-roster-desktop tbody tr:nth-child(even){background:#fcfbfe}
+.teacher-class-league .nleague-roster-desktop td:nth-last-child(2){font-weight:750;color:#5c3798;font-variant-numeric:tabular-nums}
+.teacher-class-league .nleague-profile-link:focus-visible{outline:2px solid #7450c0;outline-offset:2px}
+@media(max-width:720px){
+ .teacher-class-league .nleague-tabs{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+ .teacher-class-league .nleague-tabs button{padding-inline:6px;font-size:.9rem}
+ .teacher-class-league .nleague-chart text{font-size:12px}.teacher-class-league .nleague-chart .nleague-dot-label{font-size:12px}
+ .teacher-class-league .nleague-card{padding:14px}
+ .teacher-class-league .nleague-mobile-member{padding:12px;border-radius:12px}
+ .teacher-class-league .nleague-mobile-member-head{grid-template-columns:34px minmax(0,1fr) auto;gap:8px}
+ .teacher-class-league .nleague-mobile-member summary{min-height:44px;padding-block:10px}
+}
+@media(prefers-reduced-motion:reduce){.teacher-class-league *{scroll-behavior:auto!important}}
