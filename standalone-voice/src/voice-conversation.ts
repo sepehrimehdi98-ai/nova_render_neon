@@ -6,7 +6,7 @@ const cancelled=(s:AbortSignal)=>{if(s.aborted)throw new DOMException('Cancelled
 /** Playback queue owns a single request/turn. New microphone activity invalidates all stale outputs. */
 export class VoiceConversation {
   private active?:AbortController; private generation=0; private enabled=false; private lastAnswer='';
-  constructor(private deps:VoiceDependencies){}
+  constructor(private deps:VoiceDependencies,private readonly audioEnabled=true){}
   start(){this.enabled=true;this.deps.phase('listening');}
   stop(){this.enabled=false;this.generation++;this.active?.abort();this.active=undefined;this.deps.onSpoken?.('');this.deps.phase('stopped');}
   interrupt(){if(!this.enabled)return;this.generation++;this.active?.abort();this.active=undefined;this.deps.onSpoken?.('');this.deps.phase('listening');}
@@ -18,7 +18,7 @@ export class VoiceConversation {
     let full='',buffer='',queued=0,audioFailed=false,playing=false,omitted=false;
     let synthTail:Promise<unknown>=Promise.resolve(),playTail:Promise<void>=Promise.resolve(),olderPlay:Promise<void>=Promise.resolve();
     const enqueue=(segment:string)=>{
-      if(!segment.trim()||audioFailed)return;if(queued>=8){omitted=true;return;}queued++;
+      if(!this.audioEnabled||!segment.trim()||audioFailed)return;if(queued>=8){omitted=true;return;}queued++;
       const previousPlayback=playTail,backpressure=olderPlay;
       const audio=Promise.all([synthTail,backpressure]).then(async()=>{
         cancelled(signal);if(audioFailed)return undefined;
@@ -44,8 +44,8 @@ export class VoiceConversation {
         if(consumed>0){for(const s of voiceSegments(buffer.slice(0,consumed)))enqueue(s);buffer=buffer.slice(consumed);}
       }
       if(!full.trim())throw Error('پاسخ تأییدشده‌ای دریافت نشد.');
-      for(const s of voiceSegments(buffer))enqueue(s);await playTail;cancelled(signal);if(queued===0)this.deps.onError('خواندن صوتی فارسی برای این پاسخ در دسترس نیست؛ متن پاسخ حفظ شده است.');if(omitted)this.deps.onError('ادامهٔ پاسخ به صورت متن در دسترس است.');
+      for(const s of voiceSegments(buffer))enqueue(s);await playTail;cancelled(signal);if(this.audioEnabled&&queued===0)this.deps.onError('خواندن صوتی فارسی برای این پاسخ در دسترس نیست؛ متن پاسخ حفظ شده است.');if(omitted)this.deps.onError('ادامهٔ پاسخ به صورت متن در دسترس است.');
       if(id===this.generation){this.active=undefined;this.deps.onSpoken?.('');this.deps.phase('listening');}return true;
-    }catch(e){if(!signal.aborted&&id===this.generation){this.active=undefined;this.deps.onError(e instanceof Error?e.message:'پاسخ آماده نشد.');this.deps.phase('unavailable');}return false;}
+    }catch(e){if(!signal.aborted&&id===this.generation){this.active=undefined;this.deps.onError(e instanceof Error?e.message:'پاسخ آماده نشد.');this.deps.onSpoken?.('');this.deps.phase('listening');}return false;}
   }
 }

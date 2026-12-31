@@ -17,7 +17,7 @@ export class TurnDetector {
     return 'none';
   }
 }
-export function usableTranscript(text:string){const t=text.normalize('NFKC').replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[.!؟،؛]/g,'').trim().replace(/\s+/g,' ');return /[آ-ی]/.test(t)&&text.length<=4000&&(t.length>=3||/^نه$/.test(t));}
+export function usableTranscript(text:string){const t=text.normalize('NFKC').replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[.!؟،؛]/g,'').trim().replace(/\s+/g,' ');return /[آ-ی]/.test(t)&&text.length<=1200&&(t.length>=3||/^(نه|خب|چی)$/.test(t));}
 export function resemblesPlayback(text:string,answer:string){
   const norm=(x:string)=>x.normalize('NFKC').replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[^\p{L}\p{N}\s]/gu,' ').replace(/\s+/g,' ').trim();
   const t=norm(text),a=norm(answer);return t.length>=5&&a.includes(t);
