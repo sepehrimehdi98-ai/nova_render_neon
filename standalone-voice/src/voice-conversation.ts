@@ -46,6 +46,6 @@ export class VoiceConversation {
       if(!full.trim())throw Error('پاسخ تأییدشده‌ای دریافت نشد.');
       for(const s of voiceSegments(buffer))enqueue(s);await playTail;cancelled(signal);if(this.audioEnabled&&queued===0)this.deps.onError('خواندن صوتی فارسی برای این پاسخ در دسترس نیست؛ متن پاسخ حفظ شده است.');if(omitted)this.deps.onError('ادامهٔ پاسخ به صورت متن در دسترس است.');
       if(id===this.generation){this.active=undefined;this.deps.onSpoken?.('');this.deps.phase('listening');}return true;
-    }catch(e){if(!signal.aborted&&id===this.generation){this.active=undefined;this.deps.onError(e instanceof Error?e.message:'پاسخ آماده نشد.');this.deps.onSpoken?.('');this.deps.phase('listening');}return false;}
+    }catch(e){if(!signal.aborted&&id===this.generation){controller.abort();this.active=undefined;this.deps.onError(e instanceof Error?e.message:'پاسخ آماده نشد.');this.deps.onSpoken?.('');this.deps.phase('listening');}return false;}
   }
 }
