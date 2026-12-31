@@ -66,7 +66,12 @@ function pick(q,norm){
 }
 function answerPack({question,history,classify,norm,resolvePrior}){
  if(require('./chat-input').responseLanguage(question)!=='Persian')return null;
- const {prior,priorAnswer}=resolvePrior(history),intent=classify(question,prior),match=pick(intent.topicQuery,norm);if(!match)return null;
+ const {prior,priorAnswer}=resolvePrior(history),intent=classify(question,prior);let match=pick(intent.topicQuery,norm);
+ // A worked numerical problem is also a topic anchor for a contiguous follow-up.
+ // Re-parse and recompute the exact prior problem; never infer context from an
+ // unsupported equation or from an unrelated/failed answer.
+ if(!match&&intent.follow&&prior){const calc=calculatePublic(prior);if(calc&&norm(priorAnswer).includes(norm(calc.answer))){const card=cards.find(c=>'public-reference:'+c.id===calc.sources[0].id);if(card)match={card,kind:'calculation'};}}
+ if(!match)return null;
  const {card,kind}=match;
  const priorText=norm(priorAnswer),unused=v=>!priorText.includes(norm(v));
  let answer;

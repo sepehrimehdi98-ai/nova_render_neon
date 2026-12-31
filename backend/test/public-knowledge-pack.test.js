@@ -45,3 +45,16 @@ test('unit-aware local calculations accept safe numerical variants and reject in
  for(const q of ['اگر نیروی خالص ۶ نیوتن و جرم ۰ کیلوگرم باشد شتاب چقدر است؟','اگر ولتاژ ۸ ولت و مقاومت ۰ اهم باشد جریان چقدر است؟','اگر ولتاژ ۸ ولت و مقاومت ۴ اهم باشد جریان چقدر است با مدار موازی','اگر مکان از ۸ متر به ۲ متر در ۰ ثانیه برسد سرعت متوسط چقدر است؟','اگر نیرو ۶ و جرم ۲ باشد شتاب چقدر است؟'])assert.equal(request(q).basis,'no_matching_source',q);
  assert.equal(request('اگر نیروی خالص ۶ نیوتن و جرم ۲ کیلوگرم باشد شتاب چقدر است؟',{allowPublic:false}).basis,'no_matching_source');
 });
+test('conversation continues from correctly solved numerical questions, preserves exact subject, and never guesses after failed or invalid work',()=>{
+ for(const [q,id] of [
+ ['اگر نیروی خالص ۶ نیوتن و جرم ۲ کیلوگرم باشد شتاب چقدر است؟','newton'],
+ ['اگر ولتاژ ۸ ولت و مقاومت ۴ اهم باشد جریان چقدر است؟','ohm'],
+ ['اگر مکان جسم از ۸ متر به ۲ متر در ۳ ثانیه برسد سرعت متوسط چقدر است؟','position-graph'],
+ ['اگر سرعت جسم از ۲ متر بر ثانیه به ۱۰ متر بر ثانیه در ۴ ثانیه برسد شتاب متوسط چیست؟','velocity-graph']]){
+  const original=request(q),history=[{question:q,answer:original.answer}],card=cards.find(c=>c.id===id);assert.equal(original.verification,'deterministic-calculation');
+  for(const answer of card.examples){const r=request('یک مثال دیگر بزن',{history});assert.equal(r.answer,answer,id);assert.equal(r.sources[0].id,'public-reference:'+id);history.push({question:'یک مثال دیگر بزن',answer:r.answer});}
+  assert.equal(request('یک مثال دیگر بزن',{history}).basis,'no_matching_source');
+  assert.equal(request('یک مثال دیگر بزن',{history:[{question:q,answer:'این پاسخ نامرتبط است.'}]}).basis,'no_matching_source');
+  assert.equal(request('یک مثال دیگر بزن',{history,allowPublic:false}).basis,'no_matching_source');
+ }
+});
