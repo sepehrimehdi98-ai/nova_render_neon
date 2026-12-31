@@ -52,7 +52,7 @@ test('conversation continues from correctly solved numerical questions, preserve
  ['اگر مکان جسم از ۸ متر به ۲ متر در ۳ ثانیه برسد سرعت متوسط چقدر است؟','position-graph'],
  ['اگر سرعت جسم از ۲ متر بر ثانیه به ۱۰ متر بر ثانیه در ۴ ثانیه برسد شتاب متوسط چیست؟','velocity-graph']]){
   const original=request(q),history=[{question:q,answer:original.answer}],card=cards.find(c=>c.id===id);assert.equal(original.verification,'deterministic-calculation');
-  for(const answer of card.examples){const r=request('یک مثال دیگر بزن',{history});assert.equal(r.answer,answer,id);assert.equal(r.sources[0].id,'public-reference:'+id);history.push({question:'یک مثال دیگر بزن',answer:r.answer});}
+  for(let i=0;i<2;i++){const r=request('یک مثال دیگر بزن',{history});assert.match(r.answer,/^مثال:/u,id);assert.ok(!r.answer.includes(q));assert.ok(!history.some(h=>h.answer===r.answer));assert.equal(r.sources[0].id,'public-reference:'+id);history.push({question:'یک مثال دیگر بزن',answer:r.answer});}
   assert.equal(request('یک مثال دیگر بزن',{history}).basis,'no_matching_source');
   assert.equal(request('یک مثال دیگر بزن',{history:[{question:q,answer:'این پاسخ نامرتبط است.'}]}).basis,'no_matching_source');
   assert.equal(request('یک مثال دیگر بزن',{history,allowPublic:false}).basis,'no_matching_source');

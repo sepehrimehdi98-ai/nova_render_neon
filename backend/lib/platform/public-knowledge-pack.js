@@ -75,7 +75,23 @@ function answerPack({question,history,classify,norm,resolvePrior}){
  const {card,kind}=match;
  const priorText=norm(priorAnswer),unused=v=>!priorText.includes(norm(v));
  let answer;
- if(intent.follow){const choices=intent.example?card.examples:[card.detail,card.rule,...card.examples];answer=choices.find(unused);}
+ if(intent.follow){
+  let choices=intent.example?card.examples:[card.detail,card.rule,...card.examples];
+  if(intent.example&&kind==='calculation'){
+   // A differently worded copy of the same numbers is not another example.
+   // Offer fresh, independently evaluated exercises, avoiding the original
+   // operands even when their order differs or they use Persian numerals.
+   const examples={
+    newton:['اگر نیروی خالص ۱۲ نیوتن و جرم ۳ کیلوگرم باشد شتاب چقدر است؟','اگر نیروی خالص ۲۰ نیوتن و جرم ۵ کیلوگرم باشد شتاب چقدر است؟','اگر نیروی خالص ۱۵ نیوتن و جرم ۳ کیلوگرم باشد شتاب چقدر است؟'],
+    ohm:['اگر ولتاژ ۱۲ ولت و مقاومت ۳ اهم باشد جریان چقدر است؟','اگر ولتاژ ۱۰ ولت و مقاومت ۵ اهم باشد جریان چقدر است؟','اگر ولتاژ ۱۵ ولت و مقاومت ۳ اهم باشد جریان چقدر است؟'],
+    'position-graph':['اگر مکان جسم از ۲ متر به ۱۴ متر در ۴ ثانیه برسد سرعت متوسط چقدر است؟','اگر مکان جسم از ۱۰ متر به ۴ متر در ۲ ثانیه برسد سرعت متوسط چقدر است؟','اگر مکان جسم از ۳ متر به ۱۸ متر در ۵ ثانیه برسد سرعت متوسط چقدر است؟'],
+    'velocity-graph':['اگر سرعت جسم از ۳ متر بر ثانیه به ۱۵ متر بر ثانیه در ۴ ثانیه برسد شتاب متوسط چیست؟','اگر سرعت جسم از ۱۲ متر بر ثانیه به ۲ متر بر ثانیه در ۵ ثانیه برسد شتاب متوسط چیست؟','اگر سرعت جسم از ۴ متر بر ثانیه به ۱۶ متر بر ثانیه در ۳ ثانیه برسد شتاب متوسط چیست؟']
+   };
+   const numbers=q=>(require('./retrieval-terms').normalize(q).replace(/٫/gu,'.').match(/-?\d+(?:\.\d+)?/gu)||[]).map(Number).sort((a,b)=>a-b).join(',');
+   choices=(examples[card.id]||[]).filter(q=>numbers(q)!==numbers(prior)).slice(0,2).map(q=>'مثال: '+q+'\n\n'+calculatePublic(q).answer);
+  }
+  answer=choices.find(unused);
+ }
  else if(kind==='specific')answer=match.specificAnswer;
  else answer=kind==='example'?card.examples[0]:card.rule;
  if(!answer)return null;
