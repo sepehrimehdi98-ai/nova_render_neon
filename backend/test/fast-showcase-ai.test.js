@@ -18,7 +18,7 @@ test('fast answers use exact topic only, preserve source revisions, and refuse a
  
 });
 test('fallback preserves source attribution and distinguishes genuine web, no match, private learner queries and assessments',()=>{
- const input={resilient:true,question:'اسمز چیست؟'};const r=fallbackAnswer({input,context:{sources:[source]},reason:'AI_RATE_LIMITED'});assert.equal(r.mode,'local-grounded');assert.match(r.answer,/تولید هوشمند فعلاً کامل نشد/);assert.equal(r.sources[0].sourceId,'bio');
+ const input={resilient:true,question:'اسمز چیست؟'};const r=fallbackAnswer({input,context:{sources:[source]},reason:'AI_RATE_LIMITED'});assert.equal(r.mode,'local-grounded');assert.match(r.answer,/اسمز/);assert.doesNotMatch(r.answer,/تولید هوشمند فعلاً کامل نشد/);assert.equal(r.fallbackReason,'AI_RATE_LIMITED');assert.equal(r.sources[0].sourceId,'bio');
  assert.equal(fallbackAnswer({input:{...input,question:'نمره من در آزمون اسمز چقدر است؟'},context:{sources:[source]},reason:'AI_RATE_LIMITED'}),null);
  assert.equal(fallbackAnswer({input:{...input,question:'مکانیک کوانتومی چیست؟'},context:{sources:[source]},reason:'AI_RATE_LIMITED'}).basis,'no_matching_source');
  const w=fallbackAnswer({input:{...input,publicTopic:'osmosis'},context:{sources:[source]},web:{status:'retrieved',sources:[{id:'web:1',url:'https://en.wikipedia.org/wiki/Osmosis',title:'Osmosis',text:source.body}]},reason:'AI_TIMEOUT'});assert.equal(w.mode,'web-excerpts');assert.equal(w.webStatus,'retrieved');assert.equal(w.sources[0].url,'https://en.wikipedia.org/wiki/Osmosis');

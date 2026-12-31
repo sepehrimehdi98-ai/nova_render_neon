@@ -14,3 +14,10 @@
 .ai-working{min-height:42px;padding:6px 9px!important;gap:7px!important;border-radius:10px!important}.ai-working .ai-stage-symbol{flex-basis:28px;height:28px;border-radius:8px}.ai-working .ai-stage-time{font-size:10px!important;background:#ffffffa8;padding:3px 6px;border-radius:6px}.ai-working .ai-stage-name{font-size:12px!important;font-weight:650;line-height:1.65}.ai-working[data-state=reconnecting] .ai-stage-symbol{background:#f7ebcf;color:#98702d}.ai-working[data-state=searching] .ai-stage-symbol{background:#e6eff9;color:#346aa2}.ai-working[data-state=validating] .ai-stage-symbol{background:#dcefe1;color:#2e7950}.ai-working[data-state=sending] .ai-stage-symbol,.ai-working[data-state=reading] .ai-stage-symbol{background:#e4edf7;color:#55749a}@media(max-width:600px){.ai-response-status{padding:7px 9px}.ai-response-status strong{font-size:12px}.ai-response-status small{font-size:11px!important}.ai-evidence-excerpt>summary,.ai-evidence-cards a{min-height:44px}.ai-working .ai-stage-symbol{flex-basis:25px;height:25px}.ai-working .ai-stage-time{padding:3px 4px}}@media(prefers-reduced-motion:reduce){.ai-evidence-chevron{transition:none!important}.ai-stage-pulse{animation:none!important}}
 /* Keep the staff author label and provenance card on successive reading lines. */
 .tc-message.assistant>div>small:first-child{display:block;line-height:1.75;margin:0 0 5px}.tc-message.assistant>div>.ai-response-status{display:flex;width:fit-content;max-width:100%}
+
+.ai-response-provenance{margin:0 0 .45rem;color:inherit;max-width:100%}
+.ai-response-provenance>summary{display:inline-flex;align-items:center;gap:.3rem;cursor:pointer;font-size:.72rem;color:#64748b;font-weight:600;list-style:none;padding:.2rem 0}
+.ai-response-provenance>summary::before{content:'ⓘ';font-size:.77rem;line-height:1}
+.ai-response-provenance>summary::-webkit-details-marker{display:none}
+.ai-response-provenance>summary:focus-visible{outline:2px solid currentColor;outline-offset:3px;border-radius:4px}
+.ai-response-provenance .ai-response-status{margin:.35rem 0 .5rem}

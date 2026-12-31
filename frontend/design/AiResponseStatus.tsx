@@ -2,7 +2,7 @@ import {BookOpen,Calculator,Cloud,Globe2,Info,Sparkles} from 'lucide-react';
 import type {Row} from '../src/live/api';
 import './ai-evidence.css';
 const localModes=new Set(['local','local-excerpts','source-quick','local-grounded','web-excerpts']);
-const localVerified=new Set(['extractive-not-generative','approved-source-excerpt','deterministic-calculation','model-selected-extractive']);
+const localVerified=new Set(['extractive-not-generative','approved-source-excerpt','deterministic-calculation','model-selected-extractive','reviewed-public-reference']);
 const sourceList=(value:unknown)=>Array.isArray(value)?value.filter(s=>s&&typeof s==='object'):[];
 // Provenance is derived from explicit server fields, not guessed from the answer text.
 export function responseKind(result:Row={},transportMode?:string){
@@ -22,7 +22,7 @@ export function responseKind(result:Row={},transportMode?:string){
  return 'unknown';
 }
 const descriptions:Record<string,{title:string;description:string;Icon:typeof BookOpen}>= {
- 'local-source':{title:'پاسخ محلی مستند',description:'گزیدهٔ منبع دوره؛ بدون تولید آزاد پاسخ',Icon:BookOpen},
+ 'local-source':{title:'پاسخ محلی مستند',description:'پاسخ مستند از منابع آموزشی؛ بدون تولید آزاد مدل',Icon:BookOpen},
  calculation:{title:'محاسبهٔ محلی',description:'با فرمول منبع؛ بدون مدل آنلاین',Icon:Calculator},
  'local-model':{title:'بازیابی هوشمند محلی',description:'متن منبع تأییدشده؛ بدون تولید آزاد پاسخ',Icon:BookOpen},
  'local-excerpts':{title:'استخراج مستقیم منابع',description:'پاسخ تولیدشده با AI نیست',Icon:BookOpen},
@@ -35,5 +35,5 @@ const descriptions:Record<string,{title:string;description:string;Icon:typeof Bo
 export default function AiResponseStatus({result,transportMode}:{result?:Row;transportMode?:string}){
  const kind=responseKind(result,transportMode),item=descriptions[kind];if(!item)return null;
  const {title,description,Icon}=item;
- return <div className="ai-response-status" data-response-kind={kind} aria-label="روش تهیه پاسخ" dir="rtl"><span className="ai-response-status-icon"><Icon size={16} aria-hidden="true"/></span><div><strong>{title}</strong><small>{description}</small>{result?.fallbackReason&&kind!=='online'&&<small>مدل آنلاین نتوانست پاسخ را تکمیل کند.</small>}{kind==='online'&&result?.routing?.usedFreeFallback&&<small>از مسیر رایگان جایگزین استفاده شد.</small>}</div></div>;
+ return <details className="ai-response-provenance" data-response-kind={kind} dir="rtl"><summary>جزئیات پاسخ</summary><div className="ai-response-status" aria-label="روش تهیه پاسخ"><span className="ai-response-status-icon"><Icon size={16} aria-hidden="true"/></span><div><strong>{title}</strong><small>{description}</small>{result?.fallbackReason&&kind!=='online'&&<small>{result.fallbackReason==='LOCAL_RESPONSE_DEADLINE'?'برای کاهش انتظار، پاسخ بررسی‌شده از منابع محلی ارائه شد.':'پاسخ از مسیر جایگزینِ مستند آماده شد.'}</small>}{kind==='online'&&result?.routing?.usedFreeFallback&&<small>از مسیر رایگان جایگزین استفاده شد.</small>}</div></div></details>;
 }

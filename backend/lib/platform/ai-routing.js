@@ -3,20 +3,21 @@ const ULTRA='nvidia/nemotron-3-ultra-550b-a55b:free';
 function configured(env=process.env){return env.AI_PROVIDER==='openrouter'?Boolean(env.OPENROUTER_CHAT_API_KEY||env.OPENROUTER_CONTENT_API_KEY||env.OPENROUTER_API_KEY):Boolean(env.LIARA_AI_API_KEY&&env.LIARA_AI_CHAT_MODEL);}
 function contentTask(kind,input={}){return ['document','author','review','index'].includes(kind)||Boolean(input.documentIds?.length)||kind==='block'&&Boolean(input.intent==='proposal'||input.intent==='summary'||input.blockTypes?.length||input.target);}
 function contentRequest(instruction,data={}){return require('./response-style').responseStyle(data.question,data.purpose).language==='Persian'||/^(Independently|Check source|Refine|Act as a teacher author)/.test(instruction)||data.intent==='proposal'||data.intent==='summary'||Boolean(data.blockTypes?.length||data.selectedDocuments?.length||data.document)||Boolean(Array.isArray(data.evidence)&&data.evidence.some(e=>e.documentId));}
-function taskDeadline(kind,input={}){
+function taskDeadline(kind,input={},policy={}){
  // An opt-in interactive budget, not a blanket limit on teacher authoring/index jobs.
  // Web and selected-file requests need genuine retrieval and review time.
  if(!input.resilient||!['tutor','conversation'].includes(kind))return 0;
  const detailed=require('./response-style').responseStyle(input.question,input.purpose).detail==='detailed';
- return Date.now()+(input.webSearch||input.publicTopic||input.links?.length||input.documentIds?.length||detailed?22000:12000);
+ const normal=Date.now()+(input.webSearch||input.publicTopic||input.links?.length||input.documentIds?.length||detailed?22000:12000);
+ return policy.localReady===true&&Number.isFinite(policy.deadline)?Math.min(normal,policy.deadline):normal;
 }
 function transient(error){return ['TimeoutError','AbortError'].includes(error?.name)||['AI_PROVIDER_UNAVAILABLE','AI_MODEL_UNAVAILABLE'].includes(error?.message);}
 function timeout(){return Object.assign(Error('AI_TIMEOUT'),{name:'TimeoutError'});}
 function singleView(client,signal){
  const cache=require('./ai-efficiency').validatedCache(),pending=new Map();let outageUntil=0;
- function view(scope,deadline=0){return {
+ function view(scope,deadline=0,localReady=false){return {
   embeddingModel:client.embeddingModel,embed:client.embed.bind(client),search:client.search.bind(client),
-  forTask:(kind,input,scope)=>view(scope,taskDeadline(kind,input)),
+  forTask:(kind,input,scope,policy={})=>view(scope,taskDeadline(kind,input,policy),policy.localReady===true),
   rememberValidated:(instruction,data,value)=>cache.put(cache.key(scope,instruction,data),value),
   invalidateResponse:(instruction,data)=>cache.delete(cache.key(scope,instruction,data)),
   async json(instruction,data,online=false){
@@ -27,7 +28,7 @@ function singleView(client,signal){
    // Do not share an in-flight call across unequal interactive budgets.
    const pendingKey=key&&key+':'+deadline;
    if(pendingKey&&pending.has(pendingKey))return pending.get(pendingKey).then(value=>{const copy={...value};if(value.__routing)Object.defineProperty(copy,'__routing',{value:{...value.__routing,coalesced:true},enumerable:false});return copy});
-   const request=(async()=>{try{const result=await client.json(instruction,data,online,deadline);outageUntil=0;return result}catch(error){if(deadline&&transient(error)&&!signal?.aborted)outageUntil=Date.now()+30000;throw error;}})();
+   const request=(async()=>{try{const result=await client.json(instruction,data,online,deadline,{localReady});outageUntil=0;return result}catch(error){if(deadline&&transient(error)&&!signal?.aborted&&!(localReady&&['TimeoutError','AbortError'].includes(error?.name)))outageUntil=Date.now()+30000;throw error;}})();
    if(pendingKey)pending.set(pendingKey,request);try{return await request}finally{if(pendingKey&&pending.get(pendingKey)===request)pending.delete(pendingKey)}
   }
  };}
@@ -49,17 +50,17 @@ function routedProvider(env,signal,create){
  // Validate configured routes at startup, including the free-only guard.
  route('chat');route('content');route('tutor');if(env.OPENROUTER_ALTERNATE_MODEL)route('alternate');
  function requestRoute(task,instruction,data){const content=contentRequest(instruction,data);return ['alternate','ultra','reserve-chat','reserve-content'].includes(task)?task:task==='tutor-documents'?'tutor':task==='tutor'?(content?'tutor':'chat'):content?'content':task||'chat';}
- function view(task,scope,deadline=0){return {
+ function view(task,scope,deadline=0,localReady=false){return {
   embeddingModel:route('chat').client.embeddingModel,
   embed:texts=>route('chat').client.embed(texts),
   search:topic=>route('chat').client.search(topic),
-  forTask:(kind,input,scope)=>view(kind==='tutor'?(input.documentIds?.length?'tutor-documents':'tutor'):contentTask(kind,input)?'content':'chat',scope,taskDeadline(kind,input)),
+  forTask:(kind,input,scope,policy={})=>view(kind==='tutor'?(input.documentIds?.length?'tutor-documents':'tutor'):contentTask(kind,input)?'content':'chat',scope,taskDeadline(kind,input,policy),policy.localReady===true),
   rememberValidated:(instruction,data,value)=>cache.put(cache.key(scope,instruction,data),value),
   invalidateResponse:(instruction,data)=>cache.delete(cache.key(scope,instruction,data)),
   async repairJson(instruction,data,online=false){
-   if(env.OPENROUTER_FREE_FALLBACK==='off')return view(task,scope,deadline).json(instruction,data,online);
+   if(env.OPENROUTER_FREE_FALLBACK==='off')return view(task,scope,deadline,localReady).json(instruction,data,online);
    const original=requestRoute(task,instruction,data),preferred=deadline&&env.OPENROUTER_ALTERNATE_MODEL?'alternate':task?.startsWith('tutor')?'tutor-documents':env.OPENROUTER_API_KEY?'ultra':requestRoute(task,instruction,data);
-   const result=await view(preferred,scope,deadline).json(instruction,{...data,repairRequested:true},online),copy={...result};Object.defineProperty(copy,'__routing',{value:{...result.__routing,requestedModel:route(original).model,route:original,usedFreeFallback:true,fallbackReason:'response_validation'},enumerable:false});return copy;
+   const result=await view(preferred,scope,deadline,localReady).json(instruction,{...data,repairRequested:true},online),copy={...result};Object.defineProperty(copy,'__routing',{value:{...result.__routing,requestedModel:route(original).model,route:original,usedFreeFallback:true,fallbackReason:'response_validation'},enumerable:false});return copy;
   },
   async json(instruction,data,online=false){
    if(online)throw Error('WEB_NOT_CONFIGURED');const cacheKey=cache.key(scope,instruction,data),cached=cache.get(cacheKey);if(cached)return cached;
@@ -73,19 +74,19 @@ function routedProvider(env,signal,create){
     const current=route(candidate),identity=current.key+'\0'+current.model;
     if(tried.has(identity)||exhausted.has(current.key))continue;
     tried.add(identity);
-    if(deadline&&(outages.get(identity)||0)>Date.now()){circuitSkipped++;lastError=Object.assign(Error('AI_PROVIDER_UNAVAILABLE'),{fallbackReason:'local_circuit_open'});continue;}
+    if(deadline&&(outages.get(identity)||0)>Date.now()){circuitSkipped++;lastError=Object.assign(Error('AI_PROVIDER_UNAVAILABLE'),{fallbackReason:'local_circuit_open'});if(localReady)throw lastError;continue;}
     try{
      if(deadline&&Date.now()>=deadline)throw timeout();
      // Leave a bounded opportunity for a distinct backup route, rather than letting a
      // stalled primary spend the entire interactive deadline. No parallel inference.
      const left=deadline-Date.now(),attemptDeadline=deadline&&candidate===name&&identities.size>1&&left>7000?Date.now()+Math.max(5000,left-3500):deadline;
-     const result=await current.client.json(instruction,data,online,attemptDeadline);outages.delete(identity);
+     const result=await current.client.json(instruction,data,online,attemptDeadline,{localReady});outages.delete(identity);
      if(candidate===name)return result;
      const copy={...result};Object.defineProperty(copy,'__routing',{value:{...result.__routing,requestedModel:primary.model,route:name,usedFreeFallback:true,fallbackReason:lastError.message},enumerable:false});return copy;
     }catch(error){
      const retryable=['TimeoutError','AbortError'].includes(error.name)||['AI_DAILY_LIMIT','AI_CREDITS_REQUIRED','AI_RATE_LIMITED','AI_PROVIDER_UNAVAILABLE','AI_MODEL_UNAVAILABLE','INVALID_AI_RESPONSE'].includes(error.message);
-     if(deadline&&transient(error)&&!signal?.aborted)outages.set(identity,Date.now()+30000);
-     if(!retryable||signal?.aborted||deadline&&Date.now()>=deadline)throw error;
+     if(deadline&&transient(error)&&!signal?.aborted&&!(localReady&&['TimeoutError','AbortError'].includes(error?.name)))outages.set(identity,Date.now()+30000);
+     if(localReady||!retryable||signal?.aborted||deadline&&Date.now()>=deadline)throw error;
      if(['AI_DAILY_LIMIT','AI_CREDITS_REQUIRED'].includes(error.message))exhausted.add(current.key);lastError=error;
     }
    }

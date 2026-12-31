@@ -51,7 +51,7 @@ export default function AssistantPage() {
   const [input, setInput] = useState('')
   const [purpose,setPurpose]=useState('auto')
   const [webAvailable,setWebAvailable]=useState(false),[fastAnswer,setFastAnswer]=useState(true);
-  const [webSearch,setWebSearch]=useState(false),[threads,setThreads]=useState<ChatThread[]>([]),[threadId,setThreadId]=useState(''),[threadRefresh,setThreadRefresh]=useState(0),[userId,setUserId]=useState('');const sentJobs=useRef(new Set<string>()),readError=useRef(''),optionsRef=useRef<HTMLDetailsElement>(null);const posting=useRef(false),chatContext=useRef({courseId:'',threadId:''}),submittedJob=useRef<{courseId:string;threadId:string;jobId:string}|null>(null);
+  const [webSearch,setWebSearch]=useState(false),[threads,setThreads]=useState<ChatThread[]>([]),[threadId,setThreadId]=useState(''),[threadRefresh,setThreadRefresh]=useState(0),[userId,setUserId]=useState('');const sentJobs=useRef(new Set<string>()),readError=useRef(''),optionsRef=useRef<HTMLDetailsElement>(null);const posting=useRef(false),chatContext=useRef({courseId:'',threadId:''}),submittedJob=useRef<{courseId:string;threadId:string;jobId:string}|null>(null),inlineThread=useRef<{courseId:string;threadId:string}|null>(null),messageRevision=useRef(0);
   const [documents,setDocuments]=useState<Row[]>([]),[uploading,setUploading]=useState(false),[uploadError,setUploadError]=useState('');const fileInput=useRef<HTMLInputElement>(null);
 
   const [messages, setMessages] = useState<Message[]>([])
@@ -83,7 +83,7 @@ export default function AssistantPage() {
     let live=true,initial=true,timer:ReturnType<typeof setTimeout>;
     const reconnect=(e:unknown,again:()=>void)=>{if(!live)return;const message=(e as Error).message;if(readError.current!==message){readError.current=message;setNotice(message)}if(e instanceof ApiError&&[403,404].includes(e.status)){setTyping(false);setWork(null);setThreadId('');setMessages([]);return}setTyping(true);setWork(previous=>({status:'reconnecting',createdAt:previous?.createdAt}));timer=setTimeout(again,3000)};
     async function read(){try{
-      const r=await api('/courses/'+courseId+'/student-chats/'+threadId);if(!live)return;if(readError.current)setNotice('');readError.current='';
+      const observed=messageRevision.current;const r=await api('/courses/'+courseId+'/student-chats/'+threadId);if(!live||observed!==messageRevision.current)return;if(readError.current)setNotice('');readError.current='';
       if(initial){const last=r.turns.at(-1);setDocuments((last?.context.documents||[]).map((d:Row)=>({...d,courseId})));if(last&&last.status!=='blocked')setLessonId(last.context.lessonId||'');initial=false}
       const next:Message[]=[];
       for(const [turnIndex,turn] of r.turns.entries()){
@@ -100,21 +100,22 @@ export default function AssistantPage() {
     async function poll(jobId:string){if(!live)return;try{
       const r=await api('/courses/'+courseId+'/ai/jobs?jobId='+encodeURIComponent(jobId));if(!live)return;if(readError.current)setNotice('');readError.current='';const j=r.jobs.find((row:Row)=>row.id===jobId);
       if(j&&['queued','running'].includes(j.status)){setWork({status:aiWorkState(j.status,j.result_json),createdAt:j.created_at});timer=setTimeout(()=>poll(jobId),Date.now()-Date.parse(j.created_at)<8000?650:1200);return;}
-      if(submittedJob.current?.jobId===jobId)submittedJob.current=null;
+      const ownSubmission=submittedJob.current?.jobId===jobId&&submittedJob.current.threadId===threadId&&submittedJob.current.courseId===courseId;
+      if(ownSubmission)submittedJob.current=null;
       const verified=verifiedJobAnswer(j,jobId,threadId);
       if(verified){
         sentJobs.current.delete(jobId);
         setMessages(previous=>mergePolledAnswer(previous,jobId,verified.question,verified.result,formatConsultResult));
         setTyping(posting.current);setWork(null);
         // The job endpoint already checked account, course, lesson and source access.
-        // Paint this committed answer immediately; synchronize other tabs/history
-        // in the background rather than making it a prerequisite for display.
-        void read();void refreshThreads().catch(()=>{});return;
+        // A newly submitted turn is already in this thread. Do not fetch the complete
+        // history after every answer; rehydrate on thread selection or reconnect.
+        if(!ownSubmission){void read();void refreshThreads().catch(()=>{});}return;
       }
       await read();void refreshThreads().catch(()=>{});
     }catch(e){reconnect(e,()=>void poll(jobId))}}
     const submitted=submittedJob.current;
-    if(submitted?.courseId===courseId&&submitted.threadId===threadId){initial=false;void poll(submitted.jobId)}else void read();
+    if(submitted?.courseId===courseId&&submitted.threadId===threadId){initial=false;void poll(submitted.jobId)}else if(inlineThread.current?.courseId===courseId&&inlineThread.current.threadId===threadId){inlineThread.current=null;initial=false;}else void read();
     return()=>{live=false;clearTimeout(timer)}
   },[courseId,threadId,threadRefresh]);
   async function newChat(){if(typing||!courseId)return;setTyping(true);setWork({status:'reading',createdAt:new Date().toISOString()});try{const t=await api('/courses/'+courseId+'/student-chats',{});setMessages([]);setThreadId(t.id);setInput('');setSidebar(false);setNotice('');await refreshThreads();inputRef.current?.focus()}catch(e){setNotice((e as Error).message)}finally{setTyping(false);setWork(null)}}
@@ -123,25 +124,31 @@ export default function AssistantPage() {
     const canRestoreLesson=lessons.some(l=>l.id===context.lessonId)&&!lockedLessons.includes(context.lessonId);setLessonId(canRestoreLesson?context.lessonId:'');if(context.lessonId&&!canRestoreLesson)setNotice('درس قبلی دیگر در دسترس نیست؛ پیش از ارسال دوباره، زمینهٔ مجاز را انتخاب کنید.');
     setDocuments((context.documents||[]).map((d:Row)=>({...d,courseId})));inputRef.current?.focus();
   }
-  async function localFallback(message:Message){if(!message.fallback||!threadId||!courseId||typing||posting.current)return;posting.current=true;setTyping(true);setWork({status:'local',createdAt:new Date().toISOString()});setNotice('');const context=message.retryContext||{};try{
-    await api('/courses/'+courseId+'/student-chats/'+threadId+'/local',{threadId,question:message.text,lessonId:context.lessonId||null,contextMode:context.lessonId?'lesson':'general',documentIds:(context.documents||[]).map((d:Row)=>d.id)});
-    setInput(current=>current.trim()===message.text.trim()?'':current);setThreadRefresh(n=>n+1);
-  }catch(e){setNotice((e as Error).message);setTyping(false);setWork(null)}finally{posting.current=false;setThreadRefresh(n=>n+1)}}
+  async function localFallback(message:Message){if(!message.fallback||!threadId||!courseId||typing||posting.current)return;let inline=false;messageRevision.current++;posting.current=true;setTyping(true);setWork({status:'local',createdAt:new Date().toISOString()});setNotice('');const context=message.retryContext||{};try{
+    const local=await api('/courses/'+courseId+'/student-chats/'+threadId+'/local',{threadId,question:message.text,lessonId:context.lessonId||null,contextMode:context.lessonId?'lesson':'general',documentIds:(context.documents||[]).map((d:Row)=>d.id)});
+    setInput(current=>current.trim()===message.text.trim()?'':current);
+    if(local.result){inline=true;setMessages(previous=>[...previous.filter(m=>!message.jobId||m.jobId!==message.jobId),{role:'user',jobId:local.turnId,text:message.text},{role:'bot',jobId:local.turnId,text:formatConsultResult(local.result,message.text),result:local.result}]);setTyping(false);setWork(null);}else setThreadRefresh(n=>n+1);
+  }catch(e){setNotice((e as Error).message);setTyping(false);setWork(null)}finally{posting.current=false;if(!inline)setThreadRefresh(n=>n+1)}}
 
   async function attach(file:File){if(!courseId)return;setUploadError('');if(file.size>1500000||!file.size){setUploadError('فایل باید بین ۱ بایت و ۱٫۵ مگابایت باشد.');return}if(!/\.(pdf|docx|txt|md)$/i.test(file.name)){setUploadError('فقط PDF متنی، DOCX، TXT و Markdown پذیرفته می‌شود.');return}if(documents.length>=6){setUploadError('حداکثر شش فایل برای هر پیام انتخاب کنید.');return}setUploading(true);const captured=courseId;try{const base64=await new Promise<string>((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=()=>reject(Error('خواندن فایل ممکن نشد.'));r.readAsDataURL(file)});const doc=await api('/courses/'+captured+'/documents',{file:{name:file.name,base64}});setDocuments(d=>[...d,{...doc,courseId:captured}])}catch(e){setUploadError((e as Error).message)}finally{setUploading(false)}}
   async function send(text = input) {
     if(!text.trim()||typing||posting.current||uploading||contextLoading||!courseId)return;
-    posting.current=true;setWork({status:'sending',createdAt:new Date().toISOString()});if(optionsRef.current)optionsRef.current.open=false;readError.current='';setTyping(true);setNotice('');const documentIds=documents.filter(d=>d.courseId===courseId).map(d=>d.id);
+    let completedInline=false;messageRevision.current++;posting.current=true;setWork({status:'sending',createdAt:new Date().toISOString()});if(optionsRef.current)optionsRef.current.open=false;readError.current='';setTyping(true);setNotice('');const documentIds=documents.filter(d=>d.courseId===courseId).map(d=>d.id);
     try{let tid=threadId;const cap=['online','local'].includes(service)?{ai:service==='online'}:await api('/capabilities');setService(cap.ai?'online':'local');if('webSearch' in cap)setWebAvailable(Boolean(cap.webSearch));
-      if(!cap.ai){setWork(previous=>({status:'local',createdAt:previous?.createdAt}));if(!tid){const t=await api('/courses/'+courseId+'/student-chats',{title:'گفت‌وگوی جدید'});tid=t.id;setThreadId(tid)}}const submitted=await api(cap.ai?'/courses/'+courseId+'/ai/jobs':'/courses/'+courseId+'/student-chats/'+tid+'/local',{threadId:tid||undefined,createThread:cap.ai&&!tid,fastAnswer:cap.ai&&fastAnswer&&!webSearch,resilient:cap.ai,lessonId:lessonId||null,contextMode:lessonId?'lesson':'general',question:text.trim(),purpose,documentIds,publicTopic:webSearch?text.trim().slice(0,200):''});
-      if(submitted.threadId){tid=submitted.threadId;setThreadId(tid);setThreads(previous=>previous.some(t=>t.id===tid)?previous:[{id:tid,title:'گفت‌وگوی جدید'},...previous])}
-      if(submitted.status==='completed'&&submitted.result){setMessages(previous=>previous.some(m=>m.jobId===submitted.id)?previous:[...previous,{role:'user',jobId:submitted.id,text:text.trim()},{role:'bot',jobId:submitted.id,text:formatConsultResult(submitted.result,text),result:submitted.result}]);setTyping(false);setWork(null)}
+      if(!cap.ai){setWork(previous=>({status:'local',createdAt:previous?.createdAt}));if(!tid){const t=await api('/courses/'+courseId+'/student-chats',{title:'گفت‌وگوی جدید'});tid=t.id}}const submitted=await api(cap.ai?'/courses/'+courseId+'/ai/jobs':'/courses/'+courseId+'/student-chats/'+tid+'/local',{threadId:tid||undefined,createThread:cap.ai&&!tid,fastAnswer:cap.ai&&fastAnswer&&!webSearch,resilient:cap.ai,lessonId:lessonId||null,contextMode:lessonId?'lesson':'general',question:text.trim(),purpose,documentIds,publicTopic:webSearch?text.trim().slice(0,200):''});
+      if(submitted.threadId)tid=submitted.threadId;
+      if(tid)setThreads(previous=>[{id:tid,title:previous.find(t=>t.id===tid)?.title||'گفت‌وگوی جدید'},...previous.filter(t=>t.id!==tid)]);
+      if(submitted.result&&(submitted.status==='completed'||submitted.saved===true)){
+        completedInline=true;const completedId=submitted.id||submitted.turnId;
+        if(tid!==threadId&&tid){inlineThread.current={courseId,threadId:tid};setThreadId(tid)}
+        setMessages(previous=>completedId&&previous.some(m=>m.jobId===completedId)?previous:[...previous,{role:'user',jobId:completedId,text:text.trim()},{role:'bot',jobId:completedId,text:formatConsultResult(submitted.result,text),result:submitted.result}]);setTyping(false);setWork(null)
+      }
       else if(cap.ai&&submitted.id&&tid){
-        sentJobs.current.add(submitted.id);submittedJob.current={courseId,threadId:tid,jobId:submitted.id};
+        sentJobs.current.add(submitted.id);submittedJob.current={courseId,threadId:tid,jobId:submitted.id};if(tid!==threadId)setThreadId(tid);
         setMessages(previous=>previous.some(m=>m.jobId===submitted.id)?previous:[...previous,{role:'user',jobId:submitted.id,text:text.trim(),context:[lessonId?lessons.find(l=>l.id===lessonId)?.title:'پرسش عمومی',...documents.filter(d=>d.courseId===courseId).map(d=>d.name)].filter(Boolean).join(' · ')}]);
         setWork(previous=>({status:'queued',createdAt:previous?.createdAt}))
-      }setInput(current=>current.trim()===text.trim()?'':current);if(!cap.ai||submitted.status==='completed'||!submitted.id)void refreshThreads().catch(()=>{});setThreadRefresh(n=>n+1);
-    }catch(e){setNotice(e instanceof Error?e.message:'ارسال انجام نشد؛ متن درخواست حفظ شده است.');setInput(current=>current.trim()?current:text);setTyping(false);setWork(null)}finally{posting.current=false;setThreadRefresh(n=>n+1)}
+      }if(!completedInline&&tid&&tid!==threadId)setThreadId(tid);setInput(current=>current.trim()===text.trim()?'':current);if(!cap.ai&&!submitted.result)void refreshThreads().catch(()=>{});if(submitted.status!=='completed'&&!submitted.result)setThreadRefresh(n=>n+1);
+    }catch(e){setNotice(e instanceof Error?e.message:'ارسال انجام نشد؛ متن درخواست حفظ شده است.');setInput(current=>current.trim()?current:text);setTyping(false);setWork(null)}finally{posting.current=false;if(!completedInline)setThreadRefresh(n=>n+1)}
   }
 
   return (
@@ -222,7 +229,7 @@ export default function AssistantPage() {
           <AiGuide scope=".student-assistant-chat" sections={[{selector:'[aria-label="باز کردن فهرست گفت‌وگو"]',title:'گفتگوی دلخواه شما',body:'در فهرست گفتگوها، مداد کنار نام را بزنید و عنوان دلخواه بنویسید؛ نام اختیاری است و پیام اول آن را عوض نمی‌کند. هر گفتگو مستقل و مخصوص همین حساب و دوره است.'},{selector:'textarea',title:'پرسش، فایل و جستجو',body:'فارسی یا انگلیسی بنویسید، لینک عمومی را در پیام بگذارید و با گیره فایل PDF متنی، DOCX، TXT یا MD تا ۱٫۵ مگابایت پیوست کنید. جستجوی عمومی وب اختیاری است. پاسخ و منابع را بررسی کنید.'},{selector:'.student-ai-context',title:'درس و هدف پاسخ',body:'دوره، درس و هدف پاسخ را مشخص کنید تا راهنمایی مرتبط بگیرید. از فهرست گفتگوها برای ادامه جلسه‌های قبلی استفاده کنید.'}]} label="راهنمای دستیار"/><div className="mr-auto flex items-center gap-2">
             <span className="hidden items-center gap-1.5 text-[9px] text-[#918a96] sm:flex">
               <i className={"size-1.5 rounded-full "+(service==='online'?'bg-[#5ac277]':service==='local'?'bg-[#c89f4c]':'bg-[#a9a9a9]')} aria-hidden="true"/>
-              {typing?'درخواست در حال پیگیری':service==='online'?'حالت آنلاین':service==='local'?'استخراج محلی منابع':service==='unknown'?'وضعیت اتصال نامشخص':'بررسی سرویس…'}
+              {typing?'درخواست در حال پیگیری':service==='online'||service==='local'?'آمادهٔ پاسخ‌گویی':service==='unknown'?'وضعیت اتصال نامشخص':'بررسی سرویس…'}
             </span>
             <Link
               href="/"

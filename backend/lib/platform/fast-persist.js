@@ -34,7 +34,7 @@ async function persistFastGeneral({q,u,cid,data,question,purpose,publicTopic='',
  if(Number(row.pending)>=3)fail(429,'لطفاً منتظر پردازش درخواست‌های قبلی بمانید.');
  if(Number(row.recent)>=30)fail(429,'سقف درخواست ساعتی');
  const fresh=row.window_at===null||row.window_at===undefined||now-Number(row.window_at)>3600000;if(!fresh&&Number(row.failures)>=30)fail(429,'درخواست زیاد است؛ کمی بعد تلاش کنید.');
- const jid=randomUUID(),input={question,lessonId,contextMode:general?'general':'lesson',threadId,publicTopic,focusBlockId:'',purpose,resilient:data.resilient===true,documentIds:[]},context={lessonId,contextMode:general?'general':'lesson',lessonTitle:row.lesson_title||'پرسش عمومی',documents:[]},status=result?'completed':'queued';
+ const jid=randomUUID(),input={question,lessonId,lessonVersion,contextMode:general?'general':'lesson',threadId,publicTopic,focusBlockId:'',purpose,resilient:data.resilient===true,documentIds:[]},context={lessonId,lessonVersion,contextMode:general?'general':'lesson',lessonTitle:row.lesson_title||'پرسش عمومی',documents:[]},status=result?'completed':'queued';
  // Each referenced CTE performs exactly one insert. Existing threads are touched
  // only when owned, new threads already have the correct timestamp. No external calls.
  await q.run(`WITH new_thread AS (

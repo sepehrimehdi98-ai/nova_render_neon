@@ -5,8 +5,8 @@ const labels:Record<string,string>={
  sending:'در حال ثبت پرسش',reading:'در حال دریافت گفتگو',queued:'در صف دریافت پاسخ',running:'در حال پردازش پرسش',
  context:'در حال تحلیل پرسش و زمینهٔ درس',retrieving:'در حال بازیابی منابع آموزشی',reading_links:'در حال خواندن پیوندهای مرجع',
  searching:'در حال جست‌وجوی وب',generating:'در حال تدوین پاسخ',validating:'در حال بررسی دقت پاسخ',
- retrying:'در حال اصلاح و بازبینی پاسخ',fallback:'در حال استخراج پاسخ از منابع',saving:'در حال ثبت پاسخ',
- reconnecting:'در حال بررسی دوباره وضعیت درخواست',local:'در حال استخراج متن منابع'};
+ retrying:'در حال اصلاح و بازبینی پاسخ',fallback:'در حال تکمیل پاسخ',saving:'در حال ثبت پاسخ',
+ reconnecting:'در حال بررسی دوباره وضعیت درخواست',local:'در حال تدوین پاسخ'};
 const serverPhases=new Set(['context','retrieving','reading_links','searching','generating','validating','retrying','fallback','saving']);
 export function aiWorkState(status:string,result?:unknown):string{
  if(status!=='running')return status;

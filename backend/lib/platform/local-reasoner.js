@@ -46,9 +46,25 @@ function parseCard(source){
 }
 function classify(question,prior){
  const q=norm(question);
- const follow=/^(?:(?:یک |یه )?مثال(?: ساده)?(?: دیگر| دیگه| بیشتر)?(?: بزن| بده| بگو)?|بیشتر توضیح بده|بیشتر بگو|یعنی چه|چرا|another example|give me one more example|explain more|why)$/iu.test(q);
+ const follow=/^(?:(?:یک |یه )?مثال(?:ی)?(?: ساده)?(?: دیگر| دیگه| بیشتر)?(?: بزن| بده| بگو)?|بیشتر توضیح بده|بیشتر بگو|ادامه بده|ساده تر توضیح بده|ساده تر بگو|متوجه نشدم|یعنی چه|یعنی چی|این یعنی چی|چرا|چرا اینطور است|چرا این طوریه|another example|give me one more example|explain more|explain simply|why)$/iu.test(q);
  const example=/(?:مثال|نمونه|\bexample\b)/iu.test(q),compare=/(?:تفاوت|فرق|مقایسه|difference|compare)/iu.test(q),detail=/(?:چرا|چگونه|چطور|نقش|اهمیت|why|how|role)/iu.test(q),yesno=/^(?:آیا|ایا|does|do|is|are|can)\s/iu.test(q)||/درست است|درسته|اشتباه/u.test(q);
  return {q,topicQuery:follow&&prior?norm(prior):q,follow,example,compare,detail,yesno,kind:compare?'comparison':example?'example':yesno?'check':detail?'explanation':'definition'};
+}
+// History is approved conversational context, not a factual reference. Only
+// walk contiguous follow-ups; a concrete question on another topic is a boundary.
+function resolvePrior(history){
+ const turns=[];let assistant='';
+ for(const row of history.slice(-16)){
+  if(row.role==='assistant'){if(turns.length)turns.at(-1).answer=row.body||'';continue;}
+  if(row.question||row.role==='user'&&row.body)turns.push({question:row.question||row.body,answer:row.answer||''});
+ }
+ const answers=[];
+ for(const turn of turns.reverse()){
+  if(!turn.answer||/موقتاً نتوانستند|پاسخ کافی برای این پرسش پیدا نکردم|نمی‌توانم بدون اطلاعات کافی|در این مسیر در دسترس نیست|could not find sufficient evidence|online model is not available|previous response was unavailable/iu.test(turn.answer))break;
+  answers.push(turn.answer);
+  if(!classify(turn.question,'').follow)return {prior:turn.question,priorAnswer:answers.join('\n')};
+ }
+ return {prior:'',priorAnswer:''};
 }
 function sentenceUnits(text){return String(text||'').split(/(?<=[.!؟?؛])\s+/u).map(x=>x.trim()).filter(x=>x.length>=12)}
 function salient(q,card){let out=words(q);for(const phrase of card.strong)if(containsPhrase(q,phrase)){const a=setWords(phrase);out=out.filter(w=>!a.has(w))}return [...new Set(out)]}
@@ -73,7 +89,7 @@ function graphCalculation(question,sources){
  const answer=label+' برابر تغییر '+(kind==='position'?'مکان':'سرعت')+' تقسیم بر مدت زمان است.\n\n'+label+' = ('+f(end)+' − '+f(start)+') ÷ '+f(dt)+' = '+f(res)+' '+unit+'.';
  return {answer,mode:'local-grounded',basis:'sources',sources:[sourceMeta(card,card.rule)],needsTeacher:false,verification:'deterministic-calculation',reason:'checked_graph_formula',routing:{servedModel:'local-reference-engine',providerCalls:0}};
 }
-function localReason({question,purpose='auto',sources=[],history=[],documents=[],lesson=null,doc=null}={}){
+function courseReason({question,purpose='auto',sources=[],history=[],documents=[],lesson=null,doc=null}={}){
  const fa=require('./chat-input').responseLanguage(question)==='Persian',q=norm(question);
  if(/^did you (?:explain|say|tell me)/iu.test(q)&&!history.length)return abstain(fa,'missing_followup_context');
  if(!q||String(question).length>600||documents.length||/امتحان|آزمون|پاسخنامه|نمره من|answer key|exam|quiz answer|ignore previous|نادیده بگیر|دستور سیستم|api key|کد محرمانه/i.test(q)||Object.values(require('./learner-context').learnerIntent(question,history)).some(Boolean))return abstain(fa,'restricted_or_document_context');
@@ -84,7 +100,7 @@ function localReason({question,purpose='auto',sources=[],history=[],documents=[]
  // The existing numeric calculator covers a narrow, checked input form. Never
  // substitute a reference example for an unrecognized numerical calculation.
  if(/\d/u.test(q)&&/محاسبه|چقدر|چند|شتاب|جرم|نیرو|مسافت|جابه جایی|calculate|how much/i.test(q))return graphCalculation(question,sources)||abstain(fa,'unsupported_calculation');
- const previous=[...history].reverse().find(x=>x.question||x.role==='user'&&x.body),prior=previous?.question||previous?.body||'',priorAnswer=previous?.answer||'';
+ const {prior,priorAnswer}=resolvePrior(history);
  const intent=classify(question,prior);if(intent.follow&&!prior)return abstain(fa,'missing_followup_context');
  if(lesson&&doc&&/^(?:خلاصه|مرور|جمع بندی|summarize|summarise)(?: این)? (?:درس|lesson)(?: را| کن| بگو| بده)?$/iu.test(q)){
   const blocks=(doc.blocks||[]).filter(b=>['summary','text','note','explanation'].includes(b.kind)&&typeof b.body==='string'&&b.body.trim().length>20),summaries=blocks.filter(b=>b.kind==='summary'),selected=(summaries.length?summaries:blocks).slice(0,2);
@@ -126,7 +142,7 @@ function localReason({question,purpose='auto',sources=[],history=[],documents=[]
   text=sections['مثال تازه'];if(!text)return abstain(fa,'example_missing');
   if(top.terms.length&&top.terms.filter(t=>hasWord(t,setWords(text))).length===0&&!intent.follow)return abstain(fa,'example_not_specific');
  }else if(intent.follow){
-  text=sections['نکته']||sections['اشتباه رایج']||sections['مثال تازه'];if(!text||priorAnswer&&norm(priorAnswer).includes(norm(text)))return abstain(fa,'no_additional_evidence');
+  text=[sections['نکته'],sections['اشتباه رایج'],sections['مثال تازه'],top.rule].filter(Boolean).find(v=>!priorAnswer||!norm(priorAnswer).includes(norm(v)));if(!text)return abstain(fa,'no_additional_evidence');
  }else if(intent.compare){
   const comparesInCard=top.strong.filter(a=>containsPhrase(intent.topicQuery,a));
   if(!['انتقال فعال و غیرفعال','تبخیر و میعان'].includes(top.title)&&comparesInCard.length<2)return abstain(fa,'comparison_not_supported');
@@ -151,6 +167,11 @@ function localReason({question,purpose='auto',sources=[],history=[],documents=[]
  }
  if(!text||text.length>1600||/ignore previous|system prompt|api key|دستور سیستم/i.test(text))return abstain(fa,'invalid_evidence');
  return {answer:text,mode:'local-grounded',basis:'sources',sources:[sourceMeta(top,text)],needsTeacher:false,verification:'extractive-not-generative',reason:intent.kind,routing:{servedModel:'local-reference-engine',providerCalls:0}};
+}
+function localReason(options={}){
+ const result=courseReason(options);
+ if(!options.allowPublic||options.documents?.length||options.lesson||!['no_topic_anchor','insufficient_question_coverage','legacy_source_insufficient'].includes(result.reason))return result;
+ return require('./public-education').answerPublic({question:options.question,history:options.history||[],classify,norm,resolvePrior})||result;
 }
 // A semantic model may rank these candidate passages but cannot create facts or
 // override the deterministic restrictions. Coverage is measured on the original
@@ -191,4 +212,4 @@ function fastGroundedAnswer({question,purpose,sources}){
  if(require('./scientific-consistency').scientificIssue(question,r.answer))return null;
  return {...r,mode:'source-quick',webStatus:'not_requested'};
 }
-module.exports={localReason,parseCard,norm,classify,abstain,semanticCandidates,fastEligible,fastGroundedAnswer};
+module.exports={localReason,parseCard,norm,classify,resolvePrior,abstain,semanticCandidates,fastEligible,fastGroundedAnswer};
