@@ -12,3 +12,6 @@ From repo root: `npm --prefix standalone-voice ci && npm --prefix standalone-voi
 
 ## QA
 `npm --prefix standalone-voice test` verifies public shell, disabled unconfigured state, access code, no unauthenticated inference, same origin, exact model/stream/no fallback, session memory, WAV format, TTS allowed text scope and reset. Upstream is mocked only. Build passes. Real NVIDIA and GPU requests must be explicitly tested after configuring credentials and after corrected GPU benchmark. This is a separate service, not a change to Nova production. Free Render may sleep when idle and shares workspace limits.
+
+## Conversational upgrade
+The independent branch now retains a bounded paired history and an explicit current-topic anchor, handles referential continuations and explicit language preferences, keeps literal ASR transcripts, and provides cautious speech interpretation hints. The live model is still the exact free NVIDIA variant, price caps reject billable providers, and a temporary 429 cooldown avoids repeated inference. A new voice turn can supersede an in-flight turn without saving the interrupted response. Only complete, checked sentence chunks can reach speech; limited scientific checks supplement, rather than replace, the model. Voice synthesis remains optional and does not create GPU resources automatically.

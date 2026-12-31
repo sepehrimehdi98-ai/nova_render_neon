@@ -7,9 +7,27 @@ const cards=[
 {id:'enzyme',topic:'biology',keywords:['آنزیم','فعال سازی','انرژی فعال','کاتالیزور','enzyme','activation energy'],fact:'آنزیم سرعت واکنش را با کاهش انرژی فعال‌سازی افزایش می‌دهد؛ تغییر انرژی آزاد واکنش یا نقطه تعادل را عوض نمی‌کند و در واکنش مصرف خالص نمی‌شود. دما و pH شدید می‌توانند ساختار و عملکرد آن را تغییر دهند.',source:'https://openstax.org/books/biology-2e/pages/6-5-enzymes'},
 {id:'phase-change',topic:'physics',keywords:['تبخیر','میعان','چگالش','ذوب','جوش','بخار','evaporation','condensation','boiling','phase change'],fact:'تبخیر تبدیل مایع به گاز از سطح مایع است و می‌تواند در دمای کمتر از نقطه جوش رخ دهد؛ افزایش دما معمولاً سرعت تبخیر را بیشتر می‌کند. میعان تبدیل گاز به مایع و همراه با آزاد شدن گرماست. جوش هنگامی رخ می‌دهد که فشار بخار تعادلی با فشار محیط برابر شود.',source:'https://openstax.org/books/chemistry-2e/pages/10-3-phase-transitions'},
 {id:'force-motion',topic:'physics',keywords:['نیروی خالص','قانون دوم نیوتن','شتاب','جرم','سرعت ثابت','newton','net force','acceleration'],fact:'برای جرم ثابت، شتاب جسم با نیروی خالص نسبت مستقیم و با جرم نسبت عکس دارد (Fnet = ma). نیروی خالص صفر یعنی شتاب صفر، نه الزاماً سرعت صفر؛ جسم ممکن است با سرعت ثابت حرکت کند.',source:'https://openstax.org/books/physics/pages/4-3-newtons-second-law-of-motion'},
+{id:'photosynthesis',topic:'biology',keywords:['فتوسنتز','نورساخت','photosynthesis'],fact:'فتوسنتز اکسیژن‌زا انرژی نور را در مواد آلی ذخیره می‌کند. اکسیژن آزادشده از آب منشأ می‌گیرد. تنفس سلولی گیاه در روز و شب ادامه دارد.',source:'https://openstax.org/books/biology-2e/pages/8-chapter-summary'},
+{id:'respiration',topic:'biology',keywords:['تنفس سلولی','تنفس یاخته ای','گلیکولیز','cellular respiration','glycolysis'],fact:'گلیکولیز در سیتوزول آغاز می‌شود. در تنفس هوازی، بخش عمده ATP از فسفریلاسیون اکسایشی حاصل می‌شود؛ اکسیژن در زنجیره انتقال الکترون پذیرنده نهایی الکترون است.',source:'https://openstax.org/books/biology-2e/pages/7-chapter-summary'},
+{id:'ohm',topic:'physics',keywords:['قانون اهم','مدار اهمی','مقاومت الکتریکی','ohm','ohm law'],fact:'در مقاومت اهمی با شرایط ثابت، V = IR. جریان برابر ولتاژ تقسیم بر مقاومت است؛ واحدها ولت، آمپر و اهم‌اند.',source:'https://openstax.org/books/college-physics-2e/pages/20-2-ohms-law-resistance-and-simple-circuits'},
+{id:'motion-graphs',topic:'physics',keywords:['نمودار مکان زمان','نمودار سرعت زمان','سرعت متوسط','شتاب متوسط','تندشونده','کندشونده','velocity time','position time'],fact:'شیب نمودار مکان-زمان سرعت و شیب نمودار سرعت-زمان شتاب است. مساحت علامت‌دار زیر نمودار سرعت-زمان جابه‌جایی است. در حرکت یک‌بعدی، هم‌علامت بودن سرعت و شتاب اندازهٔ سرعت را زیاد می‌کند؛ علامت مخالف آن را کم می‌کند.',source:'https://openstax.org/books/college-physics-2e/pages/2-8-graphical-analysis-of-one-dimensional-motion'},
+{id:'heat-capacity',topic:'physics',keywords:['گرمای ویژه','ظرفیت گرمایی','specific heat','heat capacity'],fact:'گرمای ویژه ویژگی ماده است؛ برای گرم کردن جسم بدون تغییر فاز، Q = mcΔT. ظرفیت گرمایی کل به جرم وابسته است، اما گرمای ویژه به جرم نمونه وابسته نیست.',source:'https://openstax.org/books/college-physics-2e/pages/14-2-temperature-change-and-heat-capacity'},
+{id:'equilibrium',topic:'chemistry',keywords:['تعادل شیمیایی','تعادل پویا','chemical equilibrium','dynamic equilibrium'],fact:'در تعادل پویا سرعت واکنش رفت و برگشت برابر است، نه الزاماً غلظت مواد. واکنش‌ها ادامه دارند و غلظت‌ها در شرایط ثابت تغییر خالص ندارند.',source:'https://openstax.org/books/chemistry-2e/pages/13-1-chemical-equilibria'},
+{id:'redox',topic:'chemistry',keywords:['اکسایش','کاهش عدد اکسایش','عامل اکسنده','عامل کاهنده','redox','oxidation','reduction'],fact:'اکسایش یعنی از دست دادن الکترون یا افزایش عدد اکسایش؛ کاهش یعنی گرفتن الکترون یا کاهش عدد اکسایش. عامل اکسنده خودش کاهش می‌یابد و عامل کاهنده خودش اکسید می‌شود.',source:'https://openstax.org/books/chemistry-2e/pages/4-summary'},
+{id:'logarithm',topic:'mathematics',keywords:['لگاریتم','logarithm','log base','پایه لگاریتم'],fact:'اگر b مثبت و مخالف یک و x مثبت باشد، log پایه b از x نمایی است که b را به x می‌رساند. مثال مستقل: چون ۲ به توان ۵ برابر ۳۲ است، لگاریتم ۳۲ در پایه ۲ برابر ۵ است.',source:'https://openstax.org/books/algebra-and-trigonometry-2e/pages/6-3-logarithmic-functions'},
+{id:'linear-function',topic:'mathematics',keywords:['شیب خط','تابع خطی','linear function','slope'],fact:'شیب برابر تغییر y تقسیم بر تغییر x است. برای خط عمودی شیب تعریف نشده؛ برای خط افقی صفر است. در y=mx+b، m شیب و b عرض از مبدا است.',source:'https://openstax.org/books/algebra-and-trigonometry-2e/pages/4-1-linear-functions'},
 ];
-const norm=s=>String(s||'').normalize('NFKC').replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/‌/g,' ').toLowerCase();
-function retrieve(question,history=[]){const q=norm(question);function rank(text){return cards.map(c=>({c,score:c.keywords.reduce((n,k)=>n+(text.includes(norm(k))?(k.length>6?2:1):0),0)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,2).map(x=>x.c);}
- let found=rank(q);const refers=/این (?:فرایند|فرآیند|پدیده|انتقال|حالت)|همین|آن فرایند|فرقش|this (?:process|phenomenon|mechanism)|\bit (?:need|require|use)/i.test(q);const follow=refers||(!found.length&&/مثال|چرا|بیشتر|ادامه|دوباره|چطور|example|why|explain more|how/i.test(q));if(follow){const last=history.filter(m=>m.role==='user').at(-1)?.content;if(last){const prev=rank(norm(last));found=[...new Map([...prev,...found].map(c=>[c.id,c])).values()].slice(0,2);}}return found;
+const {norm,followKind,previousSubject,contextFor}=require('./conversation-context.cjs');
+const wordMatch=(text,word)=>(' '+text+' ').includes(' '+norm(word)+' ');
+function rank(text){return cards.map(c=>({c,score:c.keywords.reduce((n,k)=>n+(wordMatch(text,k)?(norm(k).includes(' ')?3:norm(k).length>=5?2:1):0),0)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,2).map(x=>x.c);}
+function retrieve(question,history=[]){
+ const prepared=contextFor(question,history,true),q=norm(question);let found=rank(q);
+ if(prepared.kind!=='new'&&prepared.prior){
+  const prev=rank(norm(prepared.prior));
+  // A referential ATP/energy question inherits the current concept first.
+  // Never reach across a substantive intervening unrelated question.
+  if(prev.length)found=[...new Map([...prev,...found].map(c=>[c.id,c])).values()].slice(0,2);
+ }
+ return found;
 }
-module.exports={cards,retrieve};
+module.exports={cards,retrieve,rank};

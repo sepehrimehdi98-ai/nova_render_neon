@@ -1,4 +1,4 @@
-import {usableTranscript,voiceSegments} from './voice-turn.ts';
+import {usableTranscript,voiceSegments,completedSpeechPrefix} from './voice-turn.ts';
 export type VoicePhase='idle'|'listening'|'transcribing'|'thinking'|'preparing_audio'|'speaking'|'unavailable'|'stopped';
 export type VoiceAnswerPart={text:string;approved:boolean};
 export type VoiceDependencies={answer:(question:string,signal:AbortSignal)=>AsyncIterable<VoiceAnswerPart>;synthesize:(text:string,signal:AbortSignal)=>Promise<Blob>;play:(audio:Blob,signal:AbortSignal)=>Promise<void>;phase:(p:VoicePhase)=>void;onAnswer:(t:string)=>void;onSpoken?:(t:string)=>void;onError:(message:string)=>void};
@@ -40,7 +40,7 @@ export class VoiceConversation {
         if(!part.approved||typeof part.text!=='string')continue; // do not voice unverified raw model tokens
         full+=part.text;this.lastAnswer=full;this.deps.onAnswer(full);buffer+=part.text;
         // Only speak completed sentences or explicit safe chunks, not partial words.
-        let consumed=0;for(const m of buffer.matchAll(/[.!؟؛](?=\s)/gu))consumed=(m.index??0)+1;
+        const consumed=completedSpeechPrefix(buffer);
         if(consumed>0){for(const s of voiceSegments(buffer.slice(0,consumed)))enqueue(s);buffer=buffer.slice(consumed);}
       }
       if(!full.trim())throw Error('پاسخ تأییدشده‌ای دریافت نشد.');

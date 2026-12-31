@@ -21,3 +21,53 @@ test('silent upstream is aborted quickly, no automatic retry and session can acc
 test('voice prompt handles transcript ambiguity and stays on asked topic',async()=>withServer(env,async url=>{requests=[];const a=await post(url,'/api/unlock',{code:env.NOVA_DEMO_ACCESS_CODE});const cookie=a.headers.get('set-cookie').split(';')[0];const r=await post(url,'/api/chat',{question:'خب یک مثال بزن',topic:'physics',voice:true},cookie);await r.text();const sys=JSON.parse(requests[0].opt.body).messages[0].content;assert.match(sys,/transcript may contain recognition errors/);assert.match(sys,/clarifying question when meaning is ambiguous/);assert.match(sys,/Answer only the question asked/);}));
 test('Persian voice quality gate releases complete sentences and blocks corrupt mixed-script words',()=>{const {createQualityGate,assertPersianSentence}=require('./server/response-quality.cjs');let parts=[];const g=createQualityGate(true,t=>parts.push(t));g.push('تبخیر یعنی تبدیل آب');assert.deepEqual(parts,[]);g.push(' به بخار. ');assert.equal(parts.join(''),'تبخیر یعنی تبدیل آب به بخار. ');assert.throws(()=>g.push('میean تعریف خوبی نیست. '),/Mixed-script/);assert.throws(()=>assertPersianSentence('انتقال غیرفעال'),/Foreign-script/);assert.doesNotThrow(()=>assertPersianSentence('ATPها و DNA در این مثال.'));const code=createQualityGate(false,t=>parts.push(t));code.push('print(1)');assert.equal(parts.at(-1),'print(1)');});
 test('corrupt Persian model sentence never reaches text/audio stream and is not recorded as complete history',async()=>{let calls=[];const provider=async(url,opt)=>{const b=JSON.parse(opt.body);calls.push(b);const value=calls.length===1?'تبخیر یعنی تبدیل آب به بخار. میean یعنی چیز دیگر. ':'مثال: خشک شدن لباس. ';return new Response('data: '+JSON.stringify({model:MODEL,choices:[{delta:{content:value}}]})+'\n\ndata: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}})};const s=createServer({env,upstreamFetch:provider});s.listen(0,'127.0.0.1');await new Promise(r=>s.once('listening',r));const url='http://127.0.0.1:'+s.address().port;try{const u=await post(url,'/api/unlock',{code:env.NOVA_DEMO_ACCESS_CODE});const cookie=u.headers.get('set-cookie').split(';')[0];const r=await post(url,'/api/chat',{question:'تبخیر چیست؟',topic:'physics',voice:true},cookie);const t=await r.text();assert.match(t,/تبخیر یعنی تبدیل آب به بخار/);assert.doesNotMatch(t,/میean/);assert.match(t,/event: error/);assert.doesNotMatch(t,/event: done/);const next=await post(url,'/api/chat',{question:'یک مثال بگو',topic:'physics',voice:true},cookie);assert.match(await next.text(),/event: done/);assert.equal(calls[1].messages.filter(m=>m.role==='assistant').length,0);}finally{s.closeAllConnections();await new Promise(r=>s.close(r));}});
+test('multi-turn referential questions retain original subject through two follow-ups; new subject and unsupported intervening query break scope',()=>{
+ const {retrieve}=require('./server/knowledge.cjs'),{contextFor}=require('./server/conversation-context.cjs');
+ const history=[{role:'user',content:'اسمز چیست؟'},{role:'assistant',content:'حرکت خالص آب.'},{role:'user',content:'یه مثال بزن'},{role:'assistant',content:'نمونهٔ اول.'},{role:'user',content:'بیشتر بگو'},{role:'assistant',content:'آب از غشا عبور می‌کند.'}];
+ assert.equal(retrieve('آیا این فرایند ATP مصرف می کند؟',history)[0].id,'osmosis-diffusion');
+ assert.equal(retrieve('یه مثال دیگه بزن',history)[0].id,'osmosis-diffusion');
+ assert.deepEqual(retrieve('قانون اهم چیست؟',history).map(c=>c.id),['ohm']);
+ assert.deepEqual(retrieve('مثال دیگری بزن',[...history,{role:'user',content:'تاریخچه هنر ایران چیست؟'},{role:'assistant',content:'پاسخ تاریخی.'}]),[]);
+ assert.equal(contextFor('Explain osmosis in English',history,true).lang,'English');
+ assert.equal(contextFor('به فارسی بگو',history,true).lang,'Persian');
+ assert.equal(contextFor('یه مثال بزن',[],true).clarify,true);
+ assert.match(contextFor('اسموز چیست',[],true).hints.join(' '),/اسمز/);
+ const large=Array.from({length:12},(_,i)=>[{role:'user',content:i?'یه مثال دیگه بزن':'اسمز چیست؟'},{role:'assistant',content:'توضیح '.repeat(400)}]).flat();
+ const ctx=contextFor('یه مثال دیگه بزن',large,true);assert.ok(ctx.messages.reduce((n,m)=>n+m.content.length,0)<=16000);assert.ok(ctx.messages.some(m=>m.content==='اسمز چیست؟'));
+});
+test('reviewed science anchors support chemistry and mathematics, with no fabricated external retrieval',()=>{
+ const {retrieve}=require('./server/knowledge.cjs');for(const [q,id] of [['تعادل شیمیایی چیست؟','equilibrium'],['قانون اهم را توضیح بده','ohm'],['فتوسنتز چیست؟','photosynthesis'],['لگاریتم چیست؟','logarithm'],['شیب خط چیه؟','linear-function'],['نمودار سرعت زمان چیست؟','motion-graphs']])assert.equal(retrieve(q)[0]?.id,id,q);
+});
+test('scientific affirmative contradictions do not reach text or voice; corrections remain allowed',()=>{
+ const {scientificIssue}=require('./server/science-guard.cjs');
+ for(const [q,wrong,correct] of [
+ ['اسمز چیست؟','اسمز یک انتقال فعال است.','اسمز انتقال غیرفعال است و ATP مصرف نمی‌کند.'],
+ ['آنزیم چیست؟','آنزیم انرژی فعال سازی را افزایش می دهد.','آنزیم انرژی فعال سازی را کاهش می دهد.'],
+ ['فتوسنتز چیست؟','اکسیژن فتوسنتز از دی اکسید کربن آزاد می شود.','اکسیژن فتوسنتز از آب آزاد می شود.'],
+ ['قانون اهم چیست؟','I = V * R','I = V / R'],
+ ['تعادل شیمیایی چیست؟','در تعادل شیمیایی واکنش کاملا متوقف می شود.','در تعادل شیمیایی واکنش ها ادامه دارند.']]){
+  assert.ok(scientificIssue(q,wrong),q);assert.equal(scientificIssue(q,correct),null,q);
+ }
+});
+test('new exact free price bounds and explicit language are carried in actual request; repeated rate limits cool down',async()=>{
+ let count=0;const app=createServer({env,upstreamFetch:async(url,opt)=>{count++;const b=JSON.parse(opt.body);assert.deepEqual(b.provider.max_price,{prompt:0,completion:0,request:0});assert.match(b.messages[0].content,/Preferred response language for this turn: English/);return new Response('limited',{status:429,headers:{'retry-after':'60'}})}});
+ app.listen(0,'127.0.0.1');await new Promise(r=>app.once('listening',r));const url='http://127.0.0.1:'+app.address().port;
+ try{const a=await post(url,'/api/unlock',{code:env.NOVA_DEMO_ACCESS_CODE});const c=a.headers.get('set-cookie').split(';')[0];for(let i=0;i<2;i++)assert.equal((await post(url,'/api/chat',{question:'Explain osmosis in English',topic:'general',voice:true},c)).status,429);assert.equal(count,1);assert.equal((await(await fetch(url+'/api/status')).json()).providerCoolingDown,true);}finally{app.closeAllConnections();await new Promise(r=>app.close(r));}
+});
+test('model finish_reason length and known incorrect scientific sentences cannot commit or authorize audio',async()=>{
+ let count=0,inputs=[];const app=createServer({env,upstreamFetch:async(_url,opt)=>{const b=JSON.parse(opt.body);inputs.push(b);count++;const content=count===1?'اسمز یک انتقال فعال است. ':count===2?'اسمز انتقال غیرفعال آب است. ':'اسمز انتقال غیرفعال آب از غشای نیمه‌تراوا است. ';return new Response('data: '+JSON.stringify({model:MODEL,choices:[{delta:{content},finish_reason:count===2?'length':'stop'}]})+'\n\ndata: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}})}});
+ app.listen(0,'127.0.0.1');await new Promise(r=>app.once('listening',r));const url='http://127.0.0.1:'+app.address().port;
+ try{const a=await post(url,'/api/unlock',{code:env.NOVA_DEMO_ACCESS_CODE});const c=a.headers.get('set-cookie').split(';')[0];for(let i=0;i<3;i++){const t=await(await post(url,'/api/chat',{question:'اسمز چیست؟',topic:'biology',voice:true},c)).text();if(i<2){assert.match(t,/event: error/);assert.doesNotMatch(t,/event: done/);if(i===0)assert.doesNotMatch(t,/انتقال فعال است/);}else assert.match(t,/event: done/);}assert.equal(inputs[2].messages.filter(x=>x.role==='assistant').length,0);assert.equal((await post(url,'/api/synthesize',{text:'اسمز یک انتقال فعال است.'},c)).status,403);}
+ finally{app.closeAllConnections();await new Promise(r=>app.close(r));}
+});
+test('new voice turn supersedes a still-open previous provider request without history contamination',async()=>{
+ let firstSignal,firstStarted,seen=[];const started=new Promise(r=>firstStarted=r);
+ const app=createServer({env,upstreamFetch:async(_url,opt)=>{seen.push(JSON.parse(opt.body));if(seen.length===1){firstSignal=opt.signal;firstStarted();return new Promise((resolve,reject)=>opt.signal.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')),{once:true}));}return new Response('data: '+JSON.stringify({model:MODEL,choices:[{delta:{content:'ولتاژ برابر حاصل ضرب جریان و مقاومت است.'},finish_reason:'stop'}]})+'\n\ndata: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}});}});
+ app.listen(0,'127.0.0.1');await new Promise(r=>app.once('listening',r));const url='http://127.0.0.1:'+app.address().port;
+ try{const a=await post(url,'/api/unlock',{code:env.NOVA_DEMO_ACCESS_CODE});const c=a.headers.get('set-cookie').split(';')[0];const first=post(url,'/api/chat',{question:'اسمز چیست؟',topic:'biology',voice:true},c);await started;const second=await post(url,'/api/chat',{question:'قانون اهم چیست؟',topic:'physics',voice:true},c);assert.equal(second.status,200);assert.match(await second.text(),/event: done/);assert.equal(firstSignal.aborted,true);assert.equal((await first).status,409);assert.equal(seen[1].messages.filter(x=>x.role==='assistant').length,0);const third=await post(url,'/api/chat',{question:'یه مثال بزن',topic:'physics',voice:true},c);assert.match(await third.text(),/event: done/);assert.ok(seen[2].messages.some(x=>x.role==='assistant'&&x.content.includes('ولتاژ')));}
+ finally{app.closeAllConnections();await new Promise(r=>app.close(r));}
+});
+test('spoken normalization reads science units and Persian decimal quantities without changing written answer',async()=>{
+ const{speechText}=await import('./server/voice-speech-text.mjs');const s='شتاب ۳٫۵ m/s² و نیرو ۶ N و مقاومت ۴ Ω است.';const out=speechText(s);assert.match(out,/سه ممیز پنج متر بر مجذور ثانیه/);assert.match(out,/شش نیوتن/);assert.match(out,/چهار اهم/);assert.ok(!out.includes('m/s'));assert.equal(s,'شتاب ۳٫۵ m/s² و نیرو ۶ N و مقاومت ۴ Ω است.');
+});
+test('explicit lasting language preference survives short follow-ups but can be overridden',()=>{const {language}=require('./server/conversation-context.cjs');const h=[{role:'user',content:'از این به بعد انگلیسی جواب بده'},{role:'assistant',content:'Sure.'}];assert.equal(language('یه مثال بزن',h),'English');assert.equal(language('الان به فارسی بگو',h),'Persian');});

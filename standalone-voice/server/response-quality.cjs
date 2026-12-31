@@ -14,11 +14,11 @@ function assertPersianSentence(text){
   throw Object.assign(Error('Mixed-script word'),{quality:true});
  }
 }
-function createQualityGate(enabled,emit){
+function createQualityGate(enabled,emit,validate){
  let buffer='';
- function checked(chunk){if(!chunk)return;if(enabled)assertPersianSentence(chunk);emit(chunk);}
+ function checked(chunk){if(!chunk)return;if(enabled)assertPersianSentence(chunk);const issue=validate?.(chunk);if(issue)throw Object.assign(Error('Scientific consistency check failed'),{quality:true,scientific:true});emit(chunk);}
  return {
-  push(text){if(!enabled){emit(text);return;}buffer+=text;let i;
+  push(text){if(!enabled&&!validate){emit(text);return;}buffer+=text;let i;
    // Check complete sentence/line units before display or speech.
    while((i=buffer.search(/[.!؟!?؛](?=\s)|\n/u))>=0){let end=i+1;while(end<buffer.length&&/\s/u.test(buffer[end]))end++;checked(buffer.slice(0,end));buffer=buffer.slice(end);}
    if(buffer.length>1400)throw Object.assign(Error('Unpunctuated speech response'),{quality:true});
