@@ -6,7 +6,7 @@ import ChatHistoryList,{type ChatThread} from '../../ChatHistoryList';
 import {useChatViewport} from '../../useChatViewport';
 import {Paperclip,X,BookOpen,ChevronDown} from 'lucide-react';
 import AiMessage from '../../AiMessage';
-import AiWorking from '../../AiWorking';
+import AiWorking,{aiWorkState} from '../../AiWorking';
 import AiEvidence from '../../AiEvidence';
 import {Copy,RotateCcw} from 'lucide-react';
 import './assistant-polish.css';
@@ -93,11 +93,11 @@ export default function AssistantPage() {
         else if(failed)sentJobs.current.delete(turn.jobId);
       }
       setMessages(next);const pending=r.turns.find((t:Row)=>t.status==='queued'||t.status==='running');setTyping(Boolean(pending)||posting.current);
-      if(pending){setWork({status:pending.status,createdAt:pending.createdAt});timer=setTimeout(()=>poll(pending.jobId),900)}else if(!posting.current)setWork(null);
+      if(pending){setWork({status:aiWorkState(pending.status,pending.result),createdAt:pending.createdAt});timer=setTimeout(()=>poll(pending.jobId),900)}else if(!posting.current)setWork(null);
     }catch(e){reconnect(e,()=>void read())}}
     async function poll(jobId:string){if(!live)return;try{
       const r=await api('/courses/'+courseId+'/ai/jobs?jobId='+encodeURIComponent(jobId));if(!live)return;if(readError.current)setNotice('');readError.current='';const j=r.jobs.find((row:Row)=>row.id===jobId);
-      if(j&&['queued','running'].includes(j.status)){setWork({status:j.status,createdAt:j.created_at});timer=setTimeout(()=>poll(jobId),1200)}else await read();
+      if(j&&['queued','running'].includes(j.status)){setWork({status:aiWorkState(j.status,j.result_json),createdAt:j.created_at});timer=setTimeout(()=>poll(jobId),1200)}else await read();
     }catch(e){reconnect(e,()=>void poll(jobId))}}
     void read();return()=>{live=false;clearTimeout(timer)}
   },[courseId,threadId,threadRefresh]);
@@ -264,7 +264,7 @@ export default function AssistantPage() {
                       {message.role === 'bot' ? 'دستیار نووا' : 'شما'}
                     </b>
                     {message.context&&<small className="student-ai-message-context">{message.context}</small>}
-                    {message.result&&(message.result.mode==='local'||message.result.mode==='local-excerpts')&&<span className="student-ai-local-label">استخراج مستقیم منابع · پاسخ تولیدشده با AI نیست</span>}{message.result?.mode==='source-quick'&&<span className="student-ai-local-label">پاسخ سریع از منبع تأییدشدهٔ دوره · بدون تولید AI</span>}{message.result?.mode==='web-excerpts'&&<span className="student-ai-local-label">گزیدهٔ مستقیم منابع وب · بدون تولید AI</span>}<AiMessage text={message.result?String(message.result.answer||''):message.text}/>{message.result&&<AiEvidence sources={message.result.sources} webStatus={message.result.webStatus} linkNotices={message.result.linkNotices} mode={message.result.mode}/>} {message.retry&&<div className="ai-retry-card"><p>{message.failedReason}</p><div className="student-ai-retry-actions"><button type="button" disabled={typing} onClick={()=>restoreRetry(message)}><RotateCcw size={15}/>ویرایش و ارسال دوباره</button>{message.fallback&&<button type="button" disabled={typing} onClick={()=>void localFallback(message)}><BookOpen size={15}/>استخراج از منابع دوره</button>}</div></div>}
+                    {message.result&&(message.result.mode==='local'||message.result.mode==='local-excerpts')&&<span className="student-ai-local-label">استخراج مستقیم منابع · پاسخ تولیدشده با AI نیست</span>}{message.result?.mode==='source-quick'&&<span className="student-ai-local-label">پاسخ سریع از منبع تأییدشدهٔ دوره · بدون تولید AI</span>}{message.result?.mode==='web-excerpts'&&<span className="student-ai-local-label">گزیدهٔ مستقیم منابع وب · بدون تولید AI</span>}<AiMessage text={message.result?String(message.result.answer||''):message.text}/>{message.result&&<AiEvidence sources={message.result.sources} webStatus={message.result.webStatus} linkNotices={message.result.linkNotices} mode={message.result.mode} verification={message.result.verification}/>} {message.retry&&<div className="ai-retry-card"><p>{message.failedReason}</p><div className="student-ai-retry-actions"><button type="button" disabled={typing} onClick={()=>restoreRetry(message)}><RotateCcw size={15}/>ویرایش و ارسال دوباره</button>{message.fallback&&<button type="button" disabled={typing} onClick={()=>void localFallback(message)}><BookOpen size={15}/>استخراج از منابع دوره</button>}</div></div>}
                     {message.role==='bot'&&<div className="student-ai-response-actions"><button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(message.text);setNotice('پاسخ کپی شد.')}catch{setNotice('کپی خودکار ممکن نیست؛ متن پاسخ را انتخاب کنید.')}}}><Copy size={14}/>کپی پاسخ</button>{message.error&&<button type="button" disabled={typing} onClick={()=>{setInput([...messages.slice(0,index)].reverse().find(m=>m.role==='user')?.text||'');inputRef.current?.focus()}}><RotateCcw size={14}/>ویرایش و ارسال دوباره</button>}</div>}
                   </div>
                 </div>
