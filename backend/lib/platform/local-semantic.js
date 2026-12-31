@@ -37,7 +37,7 @@ async function refineLocalAnswer({question,sources,history=[],base,env=process.e
   const ranked=candidates.map((c,i)=>({...c,score:cosine(q,vectors[i])})).sort((a,b)=>b.score-a.score);
   const chosen=ranked[0],other=ranked.find(x=>x.sourceId!==chosen?.sourceId);
   if(!chosen||chosen.score<.57||other&&chosen.score-other.score<.04)return base;
-  if(require('./scientific-consistency').scientificIssue(question,chosen.answer))return base;
+  if(require('./local-answer-check').localAnswerIssue(question,{basis:'sources',answer:chosen.answer,sources:[chosen.source],verification:'model-selected-extractive'},{history}))return base;
   return {...base,answer:chosen.answer,basis:'sources',sources:[chosen.source],needsTeacher:false,verification:'model-selected-extractive',reason:'local_semantic_evidence',routing:{servedModel:MODEL,providerCalls:0,localModelMs:Math.round(performance.now()-start)}};
  }catch{backoffUntil=Date.now()+15000;return base;}finally{busy=false;}
 }

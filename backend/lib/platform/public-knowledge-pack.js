@@ -31,15 +31,33 @@ const targeted = new Map([
  ['چه زمانی در نمودار سرعت زمان جسم تند شونده است','وقتی سرعت و شتاب هم‌علامت باشند، اندازهٔ سرعت افزایش می‌یابد. در نمودار سرعت-زمان، شتاب همان شیب نمودار است.'],
  ['آیا علامت مکان جهت سرعت را تعیین می کند','خیر؛ جهت سرعت از علامت شیب مماس نمودار مکان-زمان تعیین می‌شود، نه از علامت مکان.'],
 ]);
+// Exact, reviewed cross-topic contrasts and misconception questions. Both
+// references are kept for a comparison; no inference from unrelated titles.
+const extras=[
+ {id:'photosynthesis',q:['آیا فتوسنتز در تاریکی انجام می شود','آیا گیاهان در شب فتوسنتز می کنند'],answer:'تولید انرژی در واکنش‌های وابسته به نور به نور نیاز دارد. چرخهٔ کالوین مستقیماً نور مصرف نمی‌کند، اما معمولاً به محصولات واکنش‌های نوری وابسته است؛ فتوسنتز اکسیژن‌زا در تاریکی پایدار نمی‌ماند.'},
+ {id:'respiration',q:['آیا گیاهان در شب تنفس سلولی دارند','آیا گیاه در تاریکی تنفس می کند'],answer:'بله؛ گیاهان در شب و روز تنفس سلولی دارند. فتوسنتز به انرژی نور وابسته است، اما تنفس سلولی انرژی شیمیایی مواد غذایی را برای کارهای سلول در دسترس می‌گذارد.'},
+ {id:'enzyme',q:['آیا آنزیم انرژی فعال سازی را افزایش می دهد','آیا آنزیم تعادل واکنش را تغییر می دهد'],answer:'آنزیم انرژی فعال‌سازی را کاهش می‌دهد و رسیدن به تعادل را سریع‌تر می‌کند، نه اینکه تعادل ترمودینامیکی را تغییر دهد.'},
+ {id:'position-graph',q:['آیا دور شدن از مبدا در نمودار مکان زمان یعنی تند شونده است','آیا دور شدن از مبدا یعنی تندشونده است'],answer:'خیر. دور شدن جسم از مبدأ به جهت مکان و سرعت مربوط است. تندشوندگی یعنی افزایش اندازهٔ سرعت؛ آن را از افزایش قدر مطلق شیب مماس نمودار مکان-زمان تشخیص می‌دهیم.'},
+ {id:'velocity-graph',q:['آیا منفی بودن شتاب یعنی کند شونده بودن','آیا شتاب منفی همیشه یعنی کندشونده'],answer:'خیر؛ منفی بودن شتاب فقط جهت شتاب را مشخص می‌کند. وقتی سرعت منفی و شتاب منفی باشد، تندی افزایش می‌یابد. وقتی سرعت مثبت و شتاب منفی باشد، تندی کاهش می‌یابد.'},
+ {id:'energy',q:['آیا انرژی مکانیکی همیشه پایسته است','آیا انرژی مکانیکی در حضور اصطکاک ثابت است'],answer:'خیر؛ انرژی مکانیکی فقط در شرایط مناسب مانند نبود کار نیروهای غیرمحافظه‌کار پایسته است. اصطکاک می‌تواند انرژی مکانیکی را به انرژی درونی تبدیل کند، در حالی که انرژی کل دستگاه منزوی پایسته است.'},
+];
+const pairs=[
+ {topics:['فتوسنتز','تنفس سلولی'],refs:['photosynthesis','respiration'],rule:'فتوسنتز انرژی نور را در مواد آلی ذخیره می‌کند؛ تنفس سلولی بخشی از انرژی شیمیایی مواد را برای کارهای سلول به شکل ATP در دسترس قرار می‌دهد. گیاهان هر دو فرایند را دارند.',detail:'در فتوسنتز اکسیژن‌زا، دی‌اکسید کربن و آب برای ساخت مواد آلی به کار می‌روند. در تنفس هوازی، اکسیژن در مسیر انتقال الکترون مصرف می‌شود و دی‌اکسید کربن در مراحل اکسایش مواد آلی تولید می‌شود.',examples:['در روز روشن، برگ فتوسنتز و تنفس سلولی را هم‌زمان انجام می‌دهد؛ در تاریکی، تنفس سلولی ادامه می‌یابد.','قند ساخته‌شده با فتوسنتز می‌تواند در مسیر تنفس سلولی برای تولید ATP مصرف شود.']},
+ {topics:['نمودار مکان زمان','نمودار سرعت زمان'],refs:['position-graph','velocity-graph'],rule:'شیب نمودار مکان-زمان نشان‌دهندهٔ سرعت لحظه‌ای است؛ شیب نمودار سرعت-زمان نشان‌دهندهٔ شتاب لحظه‌ای است. مساحت علامت‌دار زیر نمودار سرعت-زمان جابه‌جایی را نشان می‌دهد.',detail:'نمودار مکان-زمان با شیب ثابت یعنی سرعت ثابت است. نمودار سرعت-زمان با شیب ثابت یعنی شتاب ثابت است.',examples:['حرکت با سرعت مثبت ثابت روی نمودار مکان-زمان یک خط صعودی و روی نمودار سرعت-زمان یک خط افقی بالای محور زمان است.','در حرکت با شتاب ثابت، نمودار سرعت-زمان یک خط راست است و نمودار مکان-زمان در حالت کلی سهمی است.']},
+ {topics:['سرعت','شتاب'],refs:['position-graph','velocity-graph'],rule:'سرعت نرخ تغییر مکان و شتاب نرخ تغییر سرعت است. واحد سرعت متر بر ثانیه و واحد شتاب متر بر مجذور ثانیه است. جهت و علامت این دو لزوماً یکسان نیست.',detail:'سرعت ثابت ممکن است غیرصفر باشد، در حالی که شتاب صفر است. هم‌علامتی سرعت و شتاب در حرکت یک‌بعدی باعث افزایش تندی می‌شود.',examples:['خودرویی که با سرعت ثابت حرکت می‌کند سرعت دارد اما شتاب آن صفر است.','جسمی که با سرعت مثبت حرکت می‌کند و شتاب منفی دارد تا پیش از تغییر جهت کند می‌شود.']},
+];
 let index;
 function makeIndex(norm){
- const aliases=new Map(),exact=new Map();
+ const aliases=new Map(),exact=new Map(),comparisons=new Map(),extra=new Map();
  for(const c of cards){for(const alias of c.topics){const key=norm(alias);if(aliases.has(key))throw Error('duplicate public topic: '+key);aliases.set(key,c);}for(const q of c.specific[0]){const key=norm(q);if(exact.has(key))throw Error('duplicate public question: '+key);exact.set(key,c);}}
- return {aliases,exact};
+ for(const x of extras){const card=cards.find(c=>c.id===x.id);for(const q of x.q)extra.set(norm(q),{card,kind:'specific',specificAnswer:x.answer});}
+ for(const pair of pairs){const [a,b]=pair.topics;const refs=pair.refs.map(id=>cards.find(c=>c.id===id));for(const [x,y] of [[a,b],[b,a]])for(const intro of ['فرق','تفاوت','مقایسه'])for(const tail of [' چیست',' چیه',''])comparisons.set(norm(intro+' '+x+' و '+y+tail),{card:{...pair,refs},kind:'comparison'});}
+ return {aliases,exact,comparisons,extra};
 }
 function pick(q,norm){
  index ||=makeIndex(norm);
  const clean=q.replace(/^(?:لطفا|لطفاً) /u,'').replace(/ (?:لطفا|لطفاً)$/u,'');
+ const match=index.extra.get(clean)||index.comparisons.get(clean);if(match)return match;
  const explicit=index.exact.get(clean);if(explicit)return {card:explicit,kind:'specific',specificAnswer:targeted.get(clean)||explicit.specific[1]};
  // Complete question grammar, not fuzzy claims about a similar topic.
  const patterns=[[/^(?:یک |یه )?مثال(?: ساده)? (?:از|برای) (.+?)(?: بزن| بده| بگو)?$/u,'example'],[/^(.+?) (?:چیست|چیه|یعنی چه|یعنی چی|را تعریف کن|رو توضیح بده|را توضیح بده|به زبان ساده توضیح بده|چطور کار می کند|چطور کار میکنه|چگونه عمل می کند)$/u,'definition'],[/^(?:تعریف|مفهوم|توضیح ساده) (.+)$/u,'definition']];
@@ -56,7 +74,7 @@ function answerPack({question,history,classify,norm,resolvePrior}){
  else if(kind==='specific')answer=match.specificAnswer;
  else answer=kind==='example'?card.examples[0]:card.rule;
  if(!answer)return null;
- return {answer,basis:'sources',mode:'local-grounded',verification:'reviewed-public-reference',reason:'local_public_reference',sources:[{id:'public-reference:'+card.id,title:card.title,url:card.url,excerpt:answer}],needsTeacher:false,routing:{servedModel:'local-reference-engine',providerCalls:0}};
+ return {answer,basis:'sources',mode:'local-grounded',verification:'reviewed-public-reference',reason:'local_public_reference',sources:card.refs?card.refs.map(c=>({id:'public-reference:'+c.id,title:c.title,url:c.url,excerpt:c.rule})):[{id:'public-reference:'+card.id,title:card.title,url:card.url,excerpt:answer}],needsTeacher:false,routing:{servedModel:'local-reference-engine',providerCalls:0}};
 }
 // Evaluate only strictly parsed, dimensionally identified equations. No eval,
 // no inferred missing units, no extrapolation to a nonlinear circuit.

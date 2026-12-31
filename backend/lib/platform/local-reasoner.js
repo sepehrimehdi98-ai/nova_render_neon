@@ -51,7 +51,7 @@ function parseCard(source,anchor){
 }
 function classify(question,prior){
  const q=norm(question);
- const follow=/^(?:(?:یک |یه )?مثال(?:ی)?(?: ساده)?(?: دیگر| دیگه| بیشتر)?(?: بزن| بده| بگو)?|بیشتر توضیح بده|بیشتر بگو|ادامه بده|ساده تر توضیح بده|ساده تر بگو|متوجه نشدم|یعنی چه|یعنی چی|این یعنی چی|چرا|چرا اینطور است|چرا این طوریه|another example|give me one more example|explain more|explain simply|why)$/iu.test(q);
+ const follow=/^(?:(?:یک |یه )?مثال(?:ی)?(?: ساده)?(?: دیگر(?:ی)?| دیگه| بیشتر)?(?: بزن| بده| بگو)?(?: لطفا)?|بیشتر توضیح بده|بیشتر بگو|ادامه بده|ساده تر توضیح بده|ساده تر بگو|متوجه نشدم|یعنی چه|یعنی چی|این یعنی چی|چرا|چرا اینطور است|چرا این طوریه|another example|give me one more example|explain more|explain simply|why)$/iu.test(q);
  const example=/(?:مثال|نمونه|\bexample\b)/iu.test(q),compare=/(?:تفاوت|فرق|مقایسه|difference|compare)/iu.test(q),detail=/(?:چرا|چگونه|چطور|نقش|اهمیت|why|how|role)/iu.test(q),yesno=/^(?:آیا|ایا|does|do|is|are|can)\s/iu.test(q)||/درست است|درسته|اشتباه/u.test(q);
  return {q,topicQuery:follow&&prior?norm(prior):q,follow,example,compare,detail,yesno,kind:compare?'comparison':example?'example':yesno?'check':detail?'explanation':'definition'};
 }
@@ -177,11 +177,14 @@ function courseReason({question,purpose='auto',sources=[],history=[],documents=[
  return {answer:text,mode:'local-grounded',basis:'sources',sources:[sourceMeta(top,text)],needsTeacher:false,verification:'extractive-not-generative',reason:intent.kind,routing:{servedModel:'local-reference-engine',providerCalls:0}};
 }
 function localReason(options={}){
- const result=courseReason(options);
- if(!options.allowPublic||options.documents?.length||options.lesson||!['no_topic_anchor','insufficient_question_coverage','legacy_source_insufficient','unsupported_calculation'].includes(result.reason))return result;
- const calculation=require('./public-knowledge-pack').calculatePublic(options.question);if(calculation)return calculation;
+ const fa=require('./chat-input').responseLanguage(options.question)==='Persian';
+ const validate=r=>require('./local-answer-check').localAnswerIssue(options.question,r,{history:options.history||[],classify,resolvePrior});
+ let result=courseReason(options);const issue=validate(result);if(issue)result=abstain(fa,issue);
+ if(!options.allowPublic||options.documents?.length||options.lesson||!['no_topic_anchor','insufficient_question_coverage','legacy_source_insufficient','unsupported_calculation','scientific_source_conflict','unsafe_source_excerpt','incomplete_definition','invalid_evidence'].includes(result.reason))return result;
+ const calculation=require('./public-knowledge-pack').calculatePublic(options.question);if(calculation&&!validate(calculation))return calculation;
  if(result.reason==='unsupported_calculation')return result;
- return require('./public-education').answerPublic({question:options.question,history:options.history||[],classify,norm,resolvePrior})||result;
+ const publicResult=require('./public-education').answerPublic({question:options.question,history:options.history||[],classify,norm,resolvePrior});
+ return publicResult&&!validate(publicResult)?publicResult:result;
 }
 // A semantic model may rank these candidate passages but cannot create facts or
 // override the deterministic restrictions. Coverage is measured on the original
@@ -215,7 +218,7 @@ function fastEligible(question,purpose='auto'){
  return Boolean(require('./fast-course-answer').request(question,purpose))||Object.entries(aliases).some(([title,values])=>[title,...values].some(x=>x.length>=4&&containsPhrase(q,x)));
 }
 function fastGroundedAnswer({question,purpose,sources}){
- const direct=quickAnswer({question,purpose,sources});if(direct)return direct;
+ const direct=quickAnswer({question,purpose,sources});if(direct&&!require('./local-answer-check').localAnswerIssue(question,direct,{classify,resolvePrior}))return direct;
  if(!fastEligible(question,purpose))return null;
  const r=localReason({question,purpose,sources});
  if(r.basis!=='sources'||!['definition','explanation','example','comparison','two_source_comparison','checked_formula','checked_graph_formula','checked_proportionality'].includes(r.reason))return null;
