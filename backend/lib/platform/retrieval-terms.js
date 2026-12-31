@@ -11,9 +11,15 @@ const groups=[
  ['condition','conditional','شرط','شرطی'],
  ['output','print','display','خروجی','چاپ'],
  ['input','ورودی'],['error','errors','exception','خطا','اشکال'],
+ ['stomata','stoma','روزنه','روزنه‌ها'],['osmosis','اسمز'],['diffusion','پخش','انتشار'],['membrane','membranes','غشا','غشاء'],
+ ['enzyme','enzymes','آنزیم'],['neuron','neurons','نورون'],['synapse','synapses','سیناپس'],['mitochondria','mitochondrion','میتوکندری'],
+ ['photosynthesis','فتوسنتز'],['respiration','تنفس'],['meiosis','میوز'],['mitosis','میتوز'],
+ ['acceleration','شتاب'],['velocity','speed','سرعت'],['force','forces','نیرو'],['net','خالص','برآیند'],['mass','جرم'],
+ ['displacement','جابه‌جایی','جابجایی'],['friction','اصطکاک'],['momentum','تکانه'],['gravity','گرانش'],
+ ['tense','زمان دستوری'],['past','گذشته','ماضی'],['present','حال'],['future','آینده'],['verb','verbs','فعل'],['noun','nouns','اسم'],['pronoun','pronouns','ضمیر'],['plural','جمع'],
  ['mascot','نماد'],['count','total','تعداد','مجموع'],
 ];
-const stop=new Set('the and this that file document selected uploaded according from what please only summarize summarise summary important points about review says say does content details explain how is are a an to in of for my your it do did me you we with answer این آن فایل سند اساس براساس لطفا لطفاً خلاصه نکات مهم جمع بندی بررسی متن بگو چیست چطور چگونه را از به در و که یک من شما برای'.split(' '));
+const stop=new Set('the and this that file document selected uploaded according from what please only summarize summarise summary important points about review says say does content details explain how is are a an to in of for my your it do did me you we with answer این آن فایل سند اساس براساس لطفا لطفاً خلاصه نکات مهم جمع بندی بررسی متن بگو چیست چطور چگونه را از به در و که یک من شما برای است هست باشد بود شده شود می کند کنند دارد دارند چه چرا کدام'.split(' '));
 function normalize(value){return String(value||'').normalize('NFKC').toLowerCase().replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[\u064b-\u065f\u0670]/g,'').replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-0x06f0)).replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-0x0660)).replace(/\u200c/g,' ');}
 function tokens(value){const raw=normalize(value).match(/[\p{L}\p{N}_]+/gu)||[];return [...new Set(raw.flatMap(t=>t.includes('_')?[t,...t.split('_')]:[t]).filter(t=>t.length>1&&!stop.has(t)))];}
 const vocabulary=groups.map(g=>new Set(g.flatMap(tokens)));

@@ -81,7 +81,7 @@ test('hybrid source retrieval rescues a bilingual match without new embedding AP
   const client={embeddingModel:'local-keyword-v1',embed:async texts=>{embeddings++;return texts.map(t=>t.includes('حلقه')?[1,0]:[0,1])}};
   const source=await store.tx(q=>q.one('SELECT * FROM nova_ai_sources WHERE id=?',[sid]));
   let result=await retrieve(store,{courseId:cid,sources:[source],lesson:{id:'lesson',version:1,title:'Variables',blocks:[]},question:'حلقه چیست؟',client});
-  assert.match(result[0].id,/^lesson:/);assert.equal(result[1].sourceId,sid);assert.equal(result[1].title,'Iteration guide');assert.equal(embeddings,2);
+  assert.match(result[0].id,/^lesson:/);assert.equal(result[1].sourceId,sid);assert.equal(result[1].title,'Iteration guide');assert.equal(embeddings,0);
   await store.tx(q=>q.run("UPDATE nova_ai_sources SET status='revoked' WHERE id=?",[sid]));
   result=await retrieve(store,{courseId:cid,sources:[source],lesson:{id:'lesson',version:1,title:'Variables',blocks:[]},question:'حلقه چیست؟',client});assert.equal(result.length,1);
  }finally{await store.close()}
@@ -152,4 +152,46 @@ test('malformed review is repaired against the same authorized draft; rejection 
  assert.equal((await reviewReply({json:async()=>({accepted:false,feedback:'Incorrect.'})},'Independently check',input)).accepted,false);
  let calls=0;await assert.rejects(reviewReply({json:async()=>{calls++;return {answer:'wrong schema'}}},'Independently check',input),/INVALID_REVIEW/);assert.equal(calls,2);
  calls=0;await assert.rejects(reviewReply({json:async()=>{calls++;throw Error('AI_DAILY_LIMIT')},repairJson:async()=>{throw Error('must not repair quota')}},'Independently check',input),/AI_DAILY_LIMIT/);assert.equal(calls,1);
+});
+
+test('general chat retrieves relevant approved multidisciplinary sources, preserves follow-up and withholds revised or invented provenance',async()=>{
+ const {openStore}=require('../lib/platform/store'),{start}=require('../product-server'),{processAi}=require('../lib/platform/rag-engine');
+ const oldProvider=process.env.AI_PROVIDER,oldKey=process.env.OPENROUTER_API_KEY;process.env.AI_PROVIDER='openrouter';process.env.OPENROUTER_API_KEY='mock-only';
+ const store=await openStore({filename:':memory:',url:''}),app=await start({port:0,demo:true,store}),base='http://127.0.0.1:'+app.server.address().port,cookies={};
+ async function call(role,path,body,status=200){const r=await fetch(base+'/api/platform'+path,{method:body===undefined?'GET':'POST',headers:{origin:'http://127.0.0.1:3003',cookie:cookies[role]||'','content-type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)}),d=await r.json();assert.equal(r.status,status,path+' '+JSON.stringify(d));if(r.headers.get('set-cookie'))cookies[role]=r.headers.get('set-cookie').split(';')[0];return d}
+ try{
+  for(const role of ['admin','teacher','student'])await call(role,'/login',{demoRole:role});
+  const users=(await call('admin','/users')).users,student=users.find(u=>u.role==='student'),teacher=users.find(u=>u.role==='teacher'),subj=[
+   ['Biology','Osmosis','Osmosis is the movement of water through a selectively permeable membrane.','اسمز چیست؟','اسمز حرکت آب از میان غشای نیمه‌تراوا است.'],
+   ['Physics','Acceleration','Acceleration equals change in velocity divided by elapsed time.','شتاب چیست؟','شتاب برابر تغییر سرعت تقسیم بر مدت زمان است.'],
+   ['English','Simple past','The simple past describes completed events in the past.','Explain the simple past in English.','The simple past describes completed events.']
+  ];
+  let count=0;
+  for(const [course,title,body,question,answer] of subj){
+   const cid=(await call('admin','/courses',{title:course},201)).id;
+   for(const u of [student,teacher])await call('admin','/courses/'+cid+'/members',{userId:u.id,active:true});
+   const lid=(await call('teacher','/courses/'+cid+'/lessons',{title,blocks:[{id:'v',kind:'video',mediaId:'immcuy8dntih',body:''},{id:'t',kind:'text',body}],exercise:{prompt:'Practice'},quiz:[{prompt:'Hidden?',options:['Yes','No'],correct:0}]},201)).id;
+   await call('teacher','/lessons/'+lid+'/publish',{draftRev:1});await call('admin','/courses/'+cid+'/status',{status:'published'});
+   const id=randomUUID(),hidden=randomUUID(),revoked=randomUUID(),stamp=new Date().toISOString();
+   await store.tx(async q=>{for(const [sid,status,visible,txt] of [[id,'approved',1,body],[hidden,'approved',0,title+' SECRET-HIDDEN-KEY'],[revoked,'revoked',1,title+' SECRET-REVOKED-KEY']]){
+    await q.run('INSERT INTO nova_ai_sources VALUES(?,?,?,?,?,?,?,?)',[sid,cid,teacher.id,title,txt,status,'{}',stamp]);await q.run('INSERT INTO nova_ai_visibility VALUES(?,?)',[sid,visible]);}});
+   const tid=(await call('student','/courses/'+cid+'/student-chats',{},201)).id,endpoint='/courses/'+cid+'/ai/jobs';
+   const client={embeddingModel:'local-keyword-v1',embed:async()=>{throw Error('Embedding must not be called')},json:async(instruction,data)=>{
+    assert.ok(!JSON.stringify(data).includes('SECRET-HIDDEN-KEY'));assert.ok(!JSON.stringify(data).includes('SECRET-REVOKED-KEY'));assert.ok(data.evidence.sources.every(s=>s.sourceId===id));
+    if(instruction.startsWith('Independently'))return {accepted:true,feedback:'Matches scoped source.'};
+    assert.ok(data.evidence.sources.length>0);assert.ok(data.evidence.sources[0].text.includes(body));assert.equal(data.responseLanguage,course==='English'?'English':'Persian');count++;
+    return {answer,basis:'sources',citations:[data.evidence.sources[0].id],needsTeacher:false,examples:[]};
+   }};
+   const send=async(question,c=client)=>{const job=(await call('student',endpoint,{question,threadId:tid,contextMode:'general'},202)).id;await processAi(store,{client:c});const row=(await call('student',endpoint+'?jobId='+job)).jobs[0];return {jobId:job,status:row.status,...JSON.parse(row.result_json)}};
+   let r=await send(question);assert.equal(r.status,'completed');assert.equal(r.sources[0].sourceId,id);assert.equal(r.sources[0].contentHash,undefined);assert.equal(r.accessSourceRefs,undefined);assert.ok(r.sources[0].excerpt.includes(body));const persisted=await store.tx(q=>q.one('SELECT result_json FROM nova_ai_jobs WHERE id=?',[r.jobId]));assert.ok(JSON.parse(persisted.result_json).accessSourceRefs[0].contentHash);
+   if(course==='Biology'){
+    await send('یک مثال بگو.',{...client,json:async(instruction,data)=>{if(instruction.startsWith('Independently'))return {accepted:true,feedback:'Matches conversation.'};assert.equal(data.evidence.history[0].answer,answer);return {answer:'مثال ساده: حرکت آب از غشای نیمه‌تراوا.',basis:'general',citations:[],needsTeacher:false};}});
+    await store.tx(q=>q.run('UPDATE nova_ai_sources SET body=? WHERE id=?',[body+' Revised.',id]));const old=(await call('student',endpoint+'?jobId='+r.jobId)).jobs[0];assert.equal(old.status,'blocked');assert.deepEqual(JSON.parse(old.result_json),{error:'ACCESS_REVOKED'});const oldThread=await call('student','/courses/'+cid+'/student-chats/'+tid);assert.equal(oldThread.turns[0].status,'blocked');
+    await send(question,{...client,json:async(instruction,data)=>{assert.ok(!data.evidence.history.some(x=>x.question===question));if(instruction.startsWith('Independently'))return {accepted:true,feedback:'Matches.'};return {answer,basis:'sources',citations:[data.evidence.sources[0].id],needsTeacher:false}}});
+    r=await send(question,{...client,json:async(instruction,data)=>{if(instruction.startsWith('Independently'))return {accepted:true,feedback:'Matches.'};await store.tx(q=>q.run('UPDATE nova_ai_visibility SET student_visible=0 WHERE source_id=?',[id]));return {answer,basis:'sources',citations:[data.evidence.sources[0].id],needsTeacher:false}}});assert.equal(r.status,'blocked');assert.equal(r.error,'ACCESS_REVOKED');
+    r=await send(question,{...client,json:async()=>({answer,basis:'sources',citations:['invented-source'],needsTeacher:false})});assert.equal(r.verification,'withheld');
+   }
+  }
+  assert.equal(count,3);
+ }finally{await app.close();for(const [k,v] of [['AI_PROVIDER',oldProvider],['OPENROUTER_API_KEY',oldKey]]){if(v===undefined)delete process.env[k];else process.env[k]=v}}
 });

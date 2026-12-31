@@ -23,13 +23,42 @@ async function syncSource(store,source,client){
   for(let i=0;i<parts.length;i++){const row={id:hash(source.id+model+digest+i),course_id:source.course_id,source_id:source.id,content_hash:digest,model,body:parts[i],vector_json:JSON.stringify(vectors[i]),updated_at:new Date().toISOString()};await q.run('INSERT INTO nova_ai_chunks VALUES(?,?,?,?,?,?,?,?)',Object.values(row));rows.push(row);}return rows;
  });
 }
-async function retrieve(store,{courseId,sources,lesson,question,client}){
- const text=JSON.stringify(lesson),vectors=await client.embed([question,text]);validate(vectors,2);
+// A lesson is explicitly chosen; preserve its most relevant text, not an unbounded JSON dump.
+function lessonEvidence(lesson,question){
+ if(!lesson)return null;
+ const text=JSON.stringify(lesson),excerpt=require('./retrieval-terms').bestExcerpt(text,question,6200);
+ return {id:'lesson:'+lesson.id+':'+lesson.version,title:lesson.title,text:excerpt,coverage:text===excerpt?'complete':'selected excerpts'};
+}
+function lexicalCandidates({courseId,sources,question,model='local-keyword-v1'}){
+ const terms=queryTerms(question);
+ const candidates=[];
+ for(const source of sources){
+  if(source.course_id!==courseId||source.status!=='approved')continue;
+  const digest=hash(source.title+'\n'+source.body);
+  chunks(source.title+'\n'+source.body).forEach((body,i)=>{
+   const score=lexicalScore(body,terms);
+   if(score>0)candidates.push({id:'source:'+source.id+':'+hash(source.id+model+digest+i),sourceId:source.id,contentHash:digest,title:source.title,text:body,score:score+0.35*lexicalScore(source.title,terms)});
+  });
+ }
+ // At most two chunks per document; avoid redundant overlapping passages crowding out other sources.
+ const counts=new Map(),best=candidates.reduce((n,c)=>Math.max(n,c.score),0);
+ return candidates.filter(c=>c.score>=best*0.45).sort((a,b)=>b.score-a.score||a.id.localeCompare(b.id)).filter(c=>{const n=counts.get(c.sourceId)||0;if(n>=2)return false;counts.set(c.sourceId,n+1);return true;}).slice(0,5);
+}
+async function retrieve(store,{courseId,sources,lesson,question,client,studentVisible=false}){
+ const main=lessonEvidence(lesson,question);
+ // Local-keyword mode already has the authoritative approved source body in this request's
+ // scoped database snapshot. Hash embeddings are noisy and index writes on the read path
+ // unnecessarily multiply database round trips. Final worker authorization recheck covers revocation.
+ if(client.embeddingModel==='local-keyword-v1'||!lesson){
+  const ids=sources.filter(s=>s.course_id===courseId&&s.status==='approved').map(s=>s.id);
+  const current=ids.length?await store.tx(q=>q.all("SELECT s.* FROM nova_ai_sources s "+(studentVisible?"JOIN nova_ai_visibility v ON v.source_id=s.id AND v.student_visible=1 ":"")+"WHERE s.course_id=? AND s.status='approved' AND s.id IN("+ids.map(()=>'?').join(',')+")",[courseId,...ids])):[];
+  return [...(main?[main]:[]),...lexicalCandidates({courseId,sources:current,question,model:client.embeddingModel})];
+ }
+ const vectors=await client.embed([question]);validate(vectors,1);
  const terms=queryTerms(question),rank=text=>lexicalScore(text,terms)/(1+Math.max(1,[...terms.values()].reduce((a,b)=>a+b,0)));
  const hybrid=(body,vector)=>0.65*cosine(vectors[0],vector)+0.35*rank(body);
- const candidates=[{id:'lesson:'+lesson.id+':'+lesson.version,title:lesson.title,text,score:hybrid(text,vectors[1])}];
- for(const source of sources){for(const row of await syncSource(store,{...source,course_id:courseId},client)){candidates.push({id:'source:'+source.id+':'+row.id,sourceId:source.id,title:source.title,text:row.body,score:hybrid(row.body,JSON.parse(row.vector_json))});}}
- // Keep the lesson as grounding even when documents rank higher.
- return [candidates[0],...candidates.slice(1).filter(c=>c.score>0).sort((a,b)=>b.score-a.score).slice(0,5)];
+ const candidates=[];
+ for(const source of sources){for(const row of await syncSource(store,{...source,course_id:courseId},client)){candidates.push({id:'source:'+source.id+':'+row.id,sourceId:source.id,contentHash:row.content_hash,title:source.title,text:row.body,score:hybrid(row.body,JSON.parse(row.vector_json))});}}
+ return [...(main?[main]:[]),...candidates.filter(c=>c.score>0).sort((a,b)=>b.score-a.score).slice(0,5)];
 }
-module.exports={extract,chunks,syncSource,retrieve,validate};
+module.exports={extract,chunks,syncSource,retrieve,validate,lexicalCandidates,lessonEvidence};
