@@ -211,3 +211,10 @@ test('live scientific language regressions reject dubious calcium terms and corr
  assert.ok(scientificIssue('اسمز چیست؟','حرکت آب از غشای نیمه‌تراوا از محلول رقیق به غلیظ در فشار برابر است.'));
  assert.equal(scientificIssue('اسمز چیست؟','در فشار برابر و وقتی ماده حل‌شده از غشا عبور نمی‌کند، حرکت خالص آب از محلول رقیق به غلیظ است.'),null);
 });
+
+test('observed conduction and vertical projectile misconceptions remain rejected',()=>{
+ const {scientificIssue}=require('../lib/platform/scientific-consistency');
+ assert.ok(scientificIssue('در بالاترین نقطه پرتاب عمودی بدون مقاومت هوا شتاب چیست؟','شتاب جسم صفر است.'));
+ assert.equal(scientificIssue('در بالاترین نقطه پرتاب عمودی بدون مقاومت هوا شتاب چیست؟','سرعت صفر است ولی شتاب به سمت پایین و برابر g است.'),null);
+ assert.ok(scientificIssue('چرا فلزها گرما را بهتر از چوب منتقل می‌کنند؟','molekul‌های فلز متفاوت‌اند.'));
+});

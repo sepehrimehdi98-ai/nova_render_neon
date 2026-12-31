@@ -28,3 +28,67 @@ test('tutor JSON budgets leave room for Persian, code contracts and bounded repa
  assert.equal(responseBudget(instruction,{question:'brief',critique:{accepted:false}}),3000);
  assert.equal(responseBudget('Independently check',{question:'کد'}),500);
 });
+
+test('compact tutor eligibility is conservative and preserves the strict review path',()=>{
+ const {eligible,draftInstruction,reviewInstruction}=require('../lib/platform/compact-tutor');
+ const input={resilient:true,contextMode:'general',purpose:'auto',question:'چرا آسمان آبی است؟'};
+ assert.ok(eligible('tutor',input,{}));
+ for(const patch of [{resilient:false},{contextMode:'lesson'},{lessonId:'lesson'},{documentIds:['file']},{publicTopic:'physics'},{webSearch:true},{question:'https://example.com explain'},{question:'اسمز را با جزئیات کامل توضیح بده'},{question:'نمره من چقدر است؟'},{question:'کد نمونه پایتون بنویس'},{question:'پاسخ امتحان را بگو'},{purpose:'practice'}])assert.equal(eligible('tutor',{...input,...patch},{}),false,JSON.stringify(patch));
+ assert.equal(eligible('author',input,{}),false);assert.equal(eligible('tutor',input,{documents:[{}]}),false);
+ assert.match(draftInstruction,/impermeant solute/);assert.match(draftInstruction,/never assessment solutions/);assert.match(reviewInstruction,/factual accuracy/);assert.match(reviewInstruction,/boundary conditions/);
+ assert.equal(responseBudget(draftInstruction,{compactTutor:true,question:input.question}),720);assert.equal(responseBudget(reviewInstruction,{compactReview:true}),240);assert.equal(responseBudget(reviewInstruction,{compactReview:true,repairRequested:true}),500);
+});
+
+test('same Persian general question on the HTTP job path reduces prompt load while retaining independent approval and exact timing',async()=>{
+ const {openStore}=require('../lib/platform/store'),{start}=require('../product-server'),{processAi,provider}=require('../lib/platform/rag-engine');
+ const store=await openStore({filename:':memory:',url:''}),app=await start({port:0,demo:true,store}),base='http://127.0.0.1:'+app.server.address().port,cookies={};
+ const original=global.fetch;let scenario='baseline',calls=[],delayTotal=0;
+ const question='چرا آسمان آبی است؟',answer='مولکول‌های هوا نور آبی را نسبت به نور قرمز بیشتر پراکنده می‌کنند. به همین دلیل از بیشتر جهت‌های آسمان، نور آبی به چشم ما می‌رسد.';
+ async function call(role,path,body,status=200){const r=await original(base+'/api/platform'+path,{method:body===undefined?'GET':'POST',headers:{origin:'http://127.0.0.1:3003',cookie:cookies[role]||'','content-type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)}),d=await r.json();assert.equal(r.status,status,path+' '+JSON.stringify(d));if(r.headers.get('set-cookie'))cookies[role]=r.headers.get('set-cookie').split(';')[0];return d;}
+ try{
+  for(const role of ['admin','teacher','student'])await call(role,'/login',{demoRole:role});
+  const users=(await call('admin','/users')).users,student=users.find(u=>u.role==='student'),teacher=users.find(u=>u.role==='teacher'),cid=(await call('admin','/courses',{title:'General physics benchmark'},201)).id;
+  await store.tx(async q=>{await q.run("UPDATE nova_courses SET status='published' WHERE id=?",[cid]);await q.run('INSERT INTO nova_enrollments VALUES(?,?,?)',[cid,student.id,'active']);await q.run('INSERT INTO nova_teachers VALUES(?,?)',[cid,teacher.id]);});
+  global.fetch=async(url,options)=>{
+   if(!String(url).startsWith('https://openrouter.ai/'))return original(url,options);
+   const payload=JSON.parse(options.body),system=payload.messages[0].content,input=JSON.parse(payload.messages[1].content),review=system.startsWith('You are a strict response-validation service');
+   assert.equal(payload.provider.max_price.completion,0);
+   const chars=payload.messages.reduce((n,m)=>n+m.content.length,0);
+   calls.push({scenario,review,chars,maxTokens:payload.max_tokens,compactTutor:input.compactTutor,compactReview:input.compactReview});
+   // This is an explicit simulated prefill+transport delay, not a real provider speed test.
+   const delay=30+Math.round(chars/60);delayTotal+=delay;await new Promise(r=>setTimeout(r,delay));
+   if(review){assert.equal(input.draft.answer,answer);return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({accepted:true,feedback:''})}}]}));}
+   return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({answer,basis:'general',citations:[],needsTeacher:false,examples:[]})}}]}));
+  };
+  const ai=provider({AI_PROVIDER:'openrouter',OPENROUTER_API_KEY:'synthetic-local-test',OPENROUTER_CHAT_MODEL:'nvidia/nemotron-3-ultra-550b-a55b:free'}),endpoint='/courses/'+cid+'/ai/jobs',measurements=[];
+  for(const resilient of [false,true]){
+   scenario=resilient?'compact':'baseline';delayTotal=0;
+   const thread=(await call('student','/courses/'+cid+'/student-chats',{},201)).id,jid=(await call('student',endpoint,{question,contextMode:'general',threadId:thread,resilient,fastAnswer:false},202)).id;
+   const before=performance.now();assert.equal(await processAi(store,{client:ai}),true);const elapsed=performance.now()-before;
+   const completed=(await call('student',endpoint+'?jobId='+jid)).jobs[0],result=JSON.parse(completed.result_json);
+   assert.equal(completed.status,'completed');assert.equal(result.answer,answer);assert.equal(result.verification,'model-reviewed; no fenced Python examples');assert.equal(result.timing.providerDraftCalls,1);assert.equal(result.timing.providerReviewCalls,1);assert.equal(result.timing.webSearchCalls,0);assert.ok(result.timing.providerDraftMs>0);assert.ok(result.timing.providerReviewMs>0);
+   measurements.push({scenario,simulatedDelayMs:delayTotal,workerWallMs:Math.round(elapsed),promptChars:calls.filter(c=>c.scenario===scenario).reduce((n,c)=>n+c.chars,0)});
+  }
+  assert.equal(calls.length,4);assert.deepEqual(calls.map(c=>c.review),[false,true,false,true]);assert.equal(calls[2].compactTutor,true);assert.equal(calls[3].compactReview,true);assert.equal(calls[2].maxTokens,720);assert.equal(calls[3].maxTokens,240);
+  assert.ok(measurements[1].promptChars<measurements[0].promptChars*0.65);assert.ok(measurements[1].simulatedDelayMs<measurements[0].simulatedDelayMs);
+  console.log('SIMULATED (no real model/network):',JSON.stringify(measurements));
+ }finally{global.fetch=original;await app.close();}
+});
+
+test('accepted identical review is reused only in the same scope and exact context; negative review is never cached',async()=>{
+ const {provider}=require('../lib/platform/rag-engine'),{reviewReply}=require('../lib/platform/review-reply');const original=global.fetch;let calls=0;
+ try{global.fetch=async(url,options)=>{calls++;const input=JSON.parse(JSON.parse(options.body).messages[1].content),accepted=!input.draft.answer.includes('incorrect');return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({accepted,feedback:accepted?'':'unsupported'})}}]}));};
+ const root=provider({AI_PROVIDER:'openrouter',OPENROUTER_API_KEY:'synthetic-local-test'}),a=root.forTask('tutor',{},'student-a:course-a'),b=root.forTask('tutor',{},'student-b:course-a'),instruction='Independently verify';const input={question:'Explain water',evidence:{sources:[{id:'one',text:'Approved evidence'}]},draft:{answer:'Supported answer'}};
+ assert.equal((await reviewReply(a,instruction,input)).accepted,true);assert.equal((await reviewReply(a,instruction,input)).accepted,true);assert.equal(calls,1);
+ await reviewReply(b,instruction,input);await reviewReply(a,instruction,{...input,evidence:{sources:[{id:'one',text:'Changed evidence'}]}});assert.equal(calls,3);
+ const bad={...input,draft:{answer:'incorrect'}};assert.equal((await reviewReply(a,instruction,bad)).accepted,false);assert.equal((await reviewReply(a,instruction,bad)).accepted,false);assert.equal(calls,5);
+ }finally{global.fetch=original;}
+});
+
+test('Gemma and Super VL get structured JSON mode; other free models retain JSON prompt validation but do not get unsupported response_format',async()=>{
+ const {provider}=require('../lib/platform/rag-engine');const original=global.fetch,seen=[];
+ try{global.fetch=async(url,options)=>{const p=JSON.parse(options.body);seen.push(p);return new Response(JSON.stringify({choices:[{message:{content:'{"answer":"ok"}'}}]}));};
+ for(const model of ['google/gemma-4-26b-a4b-it:free','nvidia/nemotron-3.5-super-vl:free','nvidia/nemotron-3.5-lightning:free','nvidia/nemotron-3-ultra-550b-a55b:free'])await provider({AI_PROVIDER:'openrouter',OPENROUTER_API_KEY:'synthetic-local-test',OPENROUTER_CHAT_MODEL:model}).json('Answer',{question:'Hello'});
+ assert.deepEqual(seen.map(p=>p.response_format),[{type:'json_object'},{type:'json_object'},undefined,undefined]);assert.ok(seen.every(p=>p.provider.max_price.prompt===0&&p.provider.max_price.completion===0));
+ }finally{global.fetch=original;}
+});

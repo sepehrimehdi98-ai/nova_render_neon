@@ -35,9 +35,9 @@ async function ragRoutes({q,u,route,req,data,scope,lessonScope,send,res,fail,id,
    return send(res,200,{jobs});}
   if(req.method==='POST'){
    const general=!teacher&&data.contextMode==='general';if(general&&data.lessonId)fail(400,'در حالت عمومی، درس انتخاب نمی‌شود.');const question=text(data.question,4000,1),lessonId=general?null:id(data.lessonId);const {purpose}=require('./chat-input').parseChatInput(question,data.purpose||'auto');const lesson=general?null:await lessonScope(q,u,lessonId);if(lesson&&lesson.course_id!==cid)fail(403,'درس متعلق به این دوره نیست.');
-   if(q.postgres&&!teacher&&data.fastAnswer===true){const fast=await require('./fast-persist').persistFastGeneral({q,u,cid,data,question,purpose,fail,id,lesson});if(fast)return send(res,202,fast);}
-   const documents=await require('./teacher-conversation').selectedDocuments(q,u,cid,data.documentIds||[],fail,id);
    const publicTopic=data.publicTopic?text(data.publicTopic,200,3):'';
+   if(q.postgres&&!teacher&&(general||data.fastAnswer===true)){const fast=await require('./fast-persist').persistFastGeneral({q,u,cid,data,question,purpose,publicTopic,fail,id,lesson});if(fast)return send(res,202,fast);}
+   const documents=await require('./teacher-conversation').selectedDocuments(q,u,cid,data.documentIds||[],fail,id);
    const focusBlockId=teacher&&data.focusBlockId?text(data.focusBlockId,80,1):'';if(focusBlockId&&!JSON.parse(lesson.draft_json).blocks.some(b=>b.id===focusBlockId))fail(400,'بلوک انتخاب‌شده در پیش‌نویس نیست.');
    let threadId=!teacher&&data.threadId?id(data.threadId):'';let thread;const chats=require('./student-chats');
    if(!teacher&&!threadId&&data.createThread===true){await lockUser();const count=await q.one('SELECT COUNT(*) AS n FROM nova_student_threads WHERE user_id=? AND course_id=?',[u.id,cid]);if(Number(count.n)>=100)fail(409,'حداکثر صد گفت‌وگو در هر دوره.');threadId=randomUUID();const at=new Date().toISOString();await q.run('INSERT INTO nova_student_threads VALUES(?,?,?,?,?,?)',[threadId,u.id,cid,'گفت‌وگوی جدید',at,at]);thread={id:threadId};}

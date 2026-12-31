@@ -34,6 +34,9 @@ const startupDeadline = setTimeout(() => {
     worker.on('exit',()=>{console.error('AI worker exited; restarting service.');app.close().finally(()=>process.exit(1));});
     app.server.on('request',(req,res)=>{if(req.method!=='POST')return;res.once('finish',()=>{if((res.statusCode===202||res.statusCode===201&&req.url.includes('/ai/sources'))&&worker?.connected)worker.send({type:'nova:ai-work'},()=>{});});});
   }
+  // A fixed, zero-price test runs once only on the synthetic showcase database.
+  // Never block startup or invoke the benchmark during ordinary production traffic.
+  if(process.env.NOVA_AI_BENCHMARK_ONCE)void require('../backend/lib/platform/ai-benchmark').runOnce({store:app.store}).catch(()=>console.warn(JSON.stringify({event:'nova_ai_benchmark_summary',status:'failed'})));
   for (const signal of ['SIGTERM','SIGINT']) process.on(signal, () => {
     if(worker){worker.removeAllListeners('exit');worker.kill(signal);}
     app.close().then(() => process.exit(0)).catch(() => process.exit(1));
