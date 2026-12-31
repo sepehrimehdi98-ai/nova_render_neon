@@ -10,6 +10,7 @@ const cards=[
  {id:'meiosis',title:'OpenStax · Biology 2e, 11 Chapter Summary',url:'https://openstax.org/books/biology-2e/pages/11-chapter-summary',topics:['میوز','میتوز','تقسیم میوز','تقسیم میتوز'],rule:'میتوز یک تقسیم هسته‌ای است که معمولاً تعداد مجموعه‌های کروموزومی را حفظ می‌کند. میوز پس از یک بار همانندسازی DNA شامل دو تقسیم هسته‌ای است که تعداد مجموعه‌های کروموزومی را نصف می‌کند.',detail:'در میوز علاوه بر کاهش تعداد مجموعه‌های کروموزومی، نوترکیبی و جدایی مستقل کروموزوم‌ها به تنوع ژنتیکی کمک می‌کنند.',example:'در انسان، سلول‌های دارای ۴۶ کروموزوم در مسیر تولید گامت با میوز، سلول‌های هاپلوئید با ۲۳ کروموزوم ایجاد می‌کنند.'},
 ];
 function answerPublic({question,history,classify,norm,resolvePrior}){
+ const packed=require('./public-knowledge-pack').answerPack({question,history,classify,norm,resolvePrior});if(packed)return packed;
  const {prior,priorAnswer}=resolvePrior(history),intent=classify(question,prior),query=intent.topicQuery;
  // Explicitly avoid claiming a general card answers a novel scenario. Only
  // recognized topic + ordinary request words, or these checked exact questions.

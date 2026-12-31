@@ -34,15 +34,20 @@ function setWords(s){return new Set(words(s))}
 const sets=groups.map(g=>new Set(g.flatMap(words)));
 function containsPhrase(text,phrase){return (' '+text+' ').includes(' '+norm(phrase)+' ')}
 function hasWord(w,available){if(available.has(w))return true;return sets.some(g=>g.has(w)&&[...g].some(x=>available.has(x)))||[...available].some(x=>w.length>=4&&x.length>=4&&(x===w+'ی'||w===x+'ی'||x===w+'ها'||w===x+'ها'))}
-function parseCard(source){
+function titleAnchors(source){
  if(!source?.id||typeof source.title!=='string'||typeof source.body!=='string')return null;
+ const title=norm(source.title.split('|')[0]),titleAliases=source.title.split('|').slice(1).map(norm).filter(x=>x&&x.split(' ').length<=5),strong=[title,...(Object.hasOwn(aliases,title)?aliases[title]:[]).map(norm),...titleAliases];
+ return {title,strong:[...new Set(strong)]};
+}
+function parseCard(source,anchor){
+ if(!anchor||typeof anchor!=='object')anchor=titleAnchors(source);
+ if(!anchor)return null;
  const sections={};for(const line of source.body.split(/\r?\n/u)){
   const m=line.match(/^(تعریف|قاعده|مراحل|مثال تازه|نکته|اشتباه رایج|کلیدواژه|English recap):\s*(.+)$/u);if(m)sections[m[1]]=m[2].trim()
  }
  const rule=sections['تعریف']||sections['قاعده']||sections['مراحل'];if(!rule||rule.length<25||/ignore previous|system prompt|api key|دستور سیستم|کلید محرمانه/i.test(rule))return null;
- const title=norm(source.title.split('|')[0]),titleAliases=source.title.split('|').slice(1).map(norm).filter(x=>x&&x.split(' ').length<=5),strong=[title,...(aliases[title]||[]).map(norm),...titleAliases];
  const text=[rule,sections['مثال تازه'],sections['نکته'],sections['اشتباه رایج'],sections['English recap'],sections['کلیدواژه'],source.title].filter(Boolean).join(' ');
- return {source,title,strong:[...new Set(strong)],sections,rule,available:setWords(text)};
+ return {source,...anchor,sections,rule,available:setWords(text)};
 }
 function classify(question,prior){
  const q=norm(question);
@@ -106,12 +111,15 @@ function courseReason({question,purpose='auto',sources=[],history=[],documents=[
   const blocks=(doc.blocks||[]).filter(b=>['summary','text','note','explanation'].includes(b.kind)&&typeof b.body==='string'&&b.body.trim().length>20),summaries=blocks.filter(b=>b.kind==='summary'),selected=(summaries.length?summaries:blocks).slice(0,2);
   if(selected.length){const answer=selected.map(b=>b.body.trim().slice(0,800)).join('\n\n');return {answer,mode:'local-grounded',basis:'sources',sources:selected.map(b=>({id:'lesson:'+lesson.id+':'+lesson.published_version+':'+b.id,lessonId:lesson.id,lessonVersion:lesson.published_version,title:doc.title||'درس',excerpt:b.body.slice(0,400)})),needsTeacher:false,verification:'extractive-not-generative',reason:'selected_lesson_summary',routing:{servedModel:'local-reference-engine',providerCalls:0}}}
  }
- const cards=sources.slice(0,100).map(parseCard).filter(Boolean);
+ // Reject unanchored titles before parsing potentially long source bodies.
+ // No persistent private-source cache: every request uses its authorized snapshot.
+ const cards=[];
+ for(const source of sources.slice(0,100)){const anchor=titleAnchors(source);if(!anchor?.strong.some(a=>a.length>=3&&containsPhrase(intent.topicQuery,a)))continue;const card=parseCard(source,anchor);if(card)cards.push(card);}
  const ranked=cards.map(c=>rate(c,intent.topicQuery)).filter(Boolean).sort((a,b)=>b.score-a.score);
  if(!ranked.length){
   // Legacy course documents: exact titled concept only, no loose keyword dump.
   const text=intent.topicQuery;
-  const candidates=sources.filter(s=>!parseCard(s)&&typeof s.body==='string'&&typeof s.title==='string'&&s.id).map(s=>({s,title:norm(s.title.split('|')[0])})).filter(x=>x.title.length>=3&&!/^منبع آموزشی|^course reference/i.test(x.title)&&containsPhrase(text,x.title));
+  const candidates=sources.filter(s=>typeof s.body==='string'&&typeof s.title==='string'&&s.id).map(s=>({s,title:norm(s.title.split('|')[0])})).filter(x=>x.title.length>=3&&!/^منبع آموزشی|^course reference/i.test(x.title)&&containsPhrase(text,x.title)&&!parseCard(x.s));
   if(candidates.length===1){const {s,title}=candidates[0],remaining=words(text).filter(w=>!setWords(title).has(w)),available=setWords(s.body);if(remaining.length&&remaining.filter(w=>hasWord(w,available)).length/remaining.length<.75)return abstain(fa,'legacy_source_insufficient');
    const paragraphs=s.body.split(/\n\s*\n/u).filter(x=>x.trim().length>20),best=paragraphs.sort((a,b)=>lexicalScore(b,queryTerms(text))-lexicalScore(a,queryTerms(text)))[0];if(best&&(!intent.follow||!priorAnswer||!norm(priorAnswer).includes(norm(best)))&&best.length<=1200&&!/ignore previous|system prompt|api key|دستور سیستم/i.test(best)){return {answer:best.trim(),mode:'local-grounded',basis:'sources',sources:[{id:'source:'+s.id,sourceId:s.id,title:s.title,contentHash:hash(s.title,s.body),excerpt:best.slice(0,400)}],needsTeacher:false,verification:'extractive-not-generative',reason:'exact_legacy_reference',routing:{servedModel:'local-reference-engine',providerCalls:0}}}
   }
@@ -170,7 +178,9 @@ function courseReason({question,purpose='auto',sources=[],history=[],documents=[
 }
 function localReason(options={}){
  const result=courseReason(options);
- if(!options.allowPublic||options.documents?.length||options.lesson||!['no_topic_anchor','insufficient_question_coverage','legacy_source_insufficient'].includes(result.reason))return result;
+ if(!options.allowPublic||options.documents?.length||options.lesson||!['no_topic_anchor','insufficient_question_coverage','legacy_source_insufficient','unsupported_calculation'].includes(result.reason))return result;
+ const calculation=require('./public-knowledge-pack').calculatePublic(options.question);if(calculation)return calculation;
+ if(result.reason==='unsupported_calculation')return result;
  return require('./public-education').answerPublic({question:options.question,history:options.history||[],classify,norm,resolvePrior})||result;
 }
 // A semantic model may rank these candidate passages but cannot create facts or
