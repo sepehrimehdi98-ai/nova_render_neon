@@ -83,7 +83,7 @@ function validateLesson(input, publishing = false) {
              if(url.protocol!=='https:'||url.username||url.password||url.port)fail(400,'تصویر باید نشانی HTTPS بدون اطلاعات ورود یا پورت سفارشی داشته باشد.');result.imageUrl=url.href;}
             if (!result.title) fail(400,'متن جایگزین تصویر لازم است.');
         }
-        if(b.kind==='exercise'){result.starter=text(b.starter||'',4000,0);result.sampleAnswer=text(b.sampleAnswer||'',4000,0);result.feedback=text(b.feedback||'',2000,0);}
+        if(b.kind==='exercise'){if(b.answerMode!==undefined&&!['text','code'].includes(b.answerMode))fail(400,'نوع پاسخ تمرین معتبر نیست.');if(b.answerMode==='text')result.answerMode='text';result.starter=text(b.starter||'',4000,0);result.sampleAnswer=text(b.sampleAnswer||'',4000,0);result.feedback=text(b.feedback||'',2000,0);}
         if(b.kind==='mcq'){if(!Array.isArray(b.options)||b.options.length<2||b.options.length>6)fail(400,'گزینه‌های بلوک سؤال معتبر نیست.');result.options=b.options.map(o=>text(o,500));result.correct=integer(b.correct,0,result.options.length-1);result.explanation=text(b.explanation||'',2000,0);}
         return result;
     });
