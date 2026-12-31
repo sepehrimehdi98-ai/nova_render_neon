@@ -1,6 +1,7 @@
 'use strict';
+const {isFree,paidPolicy}=require('./paid-ai-policy');
 const ULTRA='nvidia/nemotron-3-ultra-550b-a55b:free';
-function configured(env=process.env){return env.AI_PROVIDER==='openrouter'?Boolean(env.OPENROUTER_CHAT_API_KEY||env.OPENROUTER_CONTENT_API_KEY||env.OPENROUTER_API_KEY):Boolean(env.LIARA_AI_API_KEY&&env.LIARA_AI_CHAT_MODEL);}
+function configured(env=process.env){return env.AI_PROVIDER==='openrouter'?Boolean(env.OPENROUTER_CHAT_API_KEY||env.OPENROUTER_CONTENT_API_KEY||env.OPENROUTER_API_KEY||env.OPENROUTER_FREE_ONLY==='false'&&env.OPENROUTER_PAID_API_KEY):Boolean(env.LIARA_AI_API_KEY&&env.LIARA_AI_CHAT_MODEL);}
 function contentTask(kind,input={}){return ['document','author','review','index'].includes(kind)||Boolean(input.documentIds?.length)||kind==='block'&&Boolean(input.intent==='proposal'||input.intent==='summary'||input.blockTypes?.length||input.target);}
 function contentRequest(instruction,data={}){return require('./response-style').responseStyle(data.question,data.purpose).language==='Persian'||/^(Independently|Check source|Refine|Act as a teacher author)/.test(instruction)||data.intent==='proposal'||data.intent==='summary'||Boolean(data.blockTypes?.length||data.selectedDocuments?.length||data.document)||Boolean(Array.isArray(data.evidence)&&data.evidence.some(e=>e.documentId));}
 function taskDeadline(kind,input={},policy={}){
@@ -36,15 +37,18 @@ function singleView(client,signal){
 }
 function routedProvider(env,signal,create){
  if(env.AI_PROVIDER!=='openrouter'||!env.OPENROUTER_CHAT_API_KEY&&!env.OPENROUTER_CONTENT_API_KEY)return singleView(create(env,signal),signal);
+ if(env.OPENROUTER_FALLBACK_MODEL&&!isFree(env.OPENROUTER_FALLBACK_MODEL))throw Error('FREE_MODEL_REQUIRED');
  const clients=new Map(),quotas=new Map(),pending=new Map(),outages=new Map(),cache=require('./ai-efficiency').validatedCache();
  function route(name){
   if(clients.has(name))return clients.get(name);
   // Student drafting and review share the existing chat account quota; teacher content stays separate.
   const specific=name==='alternate'?(env.OPENROUTER_API_KEY||env.OPENROUTER_CHAT_API_KEY||env.OPENROUTER_CONTENT_API_KEY):name==='reserve-chat'?env.OPENROUTER_CHAT_API_KEY:name==='reserve-content'?env.OPENROUTER_CONTENT_API_KEY:name==='tutor'?(env.OPENROUTER_TUTOR_API_KEY||env.OPENROUTER_CHAT_API_KEY):name==='content'?env.OPENROUTER_CONTENT_API_KEY:env.OPENROUTER_CHAT_API_KEY;
-  const key=name==='ultra'?env.OPENROUTER_API_KEY:specific||env.OPENROUTER_API_KEY||env.OPENROUTER_CHAT_API_KEY||env.OPENROUTER_CONTENT_API_KEY;
+  let key=name==='ultra'?env.OPENROUTER_API_KEY:specific||env.OPENROUTER_API_KEY||env.OPENROUTER_CHAT_API_KEY||env.OPENROUTER_CONTENT_API_KEY;
   const model=name==='alternate'?env.OPENROUTER_ALTERNATE_MODEL:['reserve-chat','reserve-content'].includes(name)?(env.OPENROUTER_FALLBACK_MODEL||ULTRA):name==='tutor'?(env.OPENROUTER_TUTOR_MODEL||env.OPENROUTER_FALLBACK_MODEL||ULTRA):name==='ultra'?(env.OPENROUTER_FALLBACK_MODEL||ULTRA):name==='content'?(env.OPENROUTER_CONTENT_MODEL||'nvidia/nemotron-3.5-super-vl:free'):(env.OPENROUTER_CHAT_MODEL||'nvidia/nemotron-3.5-lightning:free');
-  const fingerprint=require('node:crypto').createHash('sha256').update(key).digest('hex');if(!quotas.has(fingerprint))quotas.set(fingerprint,{dailyUntil:0,minuteUntil:0});
-  const client=create({...env,__novaQuotaState:quotas.get(fingerprint),OPENROUTER_API_KEY:key,OPENROUTER_CHAT_MODEL:model,OPENROUTER_FREE_FALLBACK:'off',__novaRouted:true},signal);
+  const policy=paidPolicy({...env,__novaLegacyKey:env.OPENROUTER_API_KEY},model);if(policy)key=policy.key;
+  if(!key)throw Error('AI_NOT_CONFIGURED');
+  const fingerprint=require('node:crypto').createHash('sha256').update(key).update(isFree(model)?':free':':paid').digest('hex');if(!quotas.has(fingerprint))quotas.set(fingerprint,{dailyUntil:0,minuteUntil:0});
+  const client=create({...env,__novaQuotaState:quotas.get(fingerprint),__novaLegacyKey:env.OPENROUTER_API_KEY||'',OPENROUTER_API_KEY:key,OPENROUTER_CHAT_MODEL:model,OPENROUTER_FREE_FALLBACK:'off',__novaRouted:true},signal);
   const value={client,model,key};clients.set(name,value);return value;
  }
  // Validate configured routes at startup, including the free-only guard.
@@ -59,8 +63,9 @@ function routedProvider(env,signal,create){
   invalidateResponse:(instruction,data)=>cache.delete(cache.key(scope,instruction,data)),
   async repairJson(instruction,data,online=false){
    if(env.OPENROUTER_FREE_FALLBACK==='off')return view(task,scope,deadline,localReady).json(instruction,data,online);
-   const original=requestRoute(task,instruction,data),preferred=deadline&&env.OPENROUTER_ALTERNATE_MODEL?'alternate':task?.startsWith('tutor')?'tutor-documents':env.OPENROUTER_API_KEY?'ultra':requestRoute(task,instruction,data);
-   const result=await view(preferred,scope,deadline,localReady).json(instruction,{...data,repairRequested:true},online),copy={...result};Object.defineProperty(copy,'__routing',{value:{...result.__routing,requestedModel:route(original).model,route:original,usedFreeFallback:true,fallbackReason:'response_validation'},enumerable:false});return copy;
+   const original=requestRoute(task,instruction,data);let preferred=deadline&&env.OPENROUTER_ALTERNATE_MODEL?'alternate':task?.startsWith('tutor')?'tutor-documents':env.OPENROUTER_API_KEY?'ultra':requestRoute(task,instruction,data);
+   if(!isFree(route(preferred).model)&&preferred!==original)preferred=original;
+   const result=await view(preferred,scope,deadline,localReady).json(instruction,{...data,repairRequested:true},online),copy={...result};Object.defineProperty(copy,'__routing',{value:{...result.__routing,requestedModel:route(original).model,route:original,usedFreeFallback:isFree(route(preferred).model)&&preferred!==original,fallbackReason:'response_validation'},enumerable:false});return copy;
   },
   async json(instruction,data,online=false){
    if(online)throw Error('WEB_NOT_CONFIGURED');const cacheKey=cache.key(scope,instruction,data),cached=cache.get(cacheKey);if(cached)return cached;
@@ -69,8 +74,9 @@ function routedProvider(env,signal,create){
    const name=requestRoute(task,instruction,data),primary=route(name);
    let lastError;const tried=new Set(),exhausted=new Set();let circuitSkipped=0;
    const candidates=[name,...(env.OPENROUTER_FREE_FALLBACK==='off'?[]:[...(deadline&&env.OPENROUTER_ALTERNATE_MODEL?['alternate']:[]),'ultra','reserve-chat','reserve-content'])].filter(candidate=>!(candidate==='ultra'&&!env.OPENROUTER_API_KEY||candidate==='reserve-chat'&&!env.OPENROUTER_CHAT_API_KEY||candidate==='reserve-content'&&!env.OPENROUTER_CONTENT_API_KEY));
-   const identities=new Set(candidates.map(candidate=>{const c=route(candidate);return c.key+'\0'+c.model}));
-   for(const candidate of candidates){
+   const eligible=candidates.filter(candidate=>candidate===name||isFree(route(candidate).model));
+   const identities=new Set(eligible.map(candidate=>{const c=route(candidate);return c.key+'\0'+c.model}));
+   for(const candidate of eligible){
     const current=route(candidate),identity=current.key+'\0'+current.model;
     if(tried.has(identity)||exhausted.has(current.key))continue;
     tried.add(identity);
