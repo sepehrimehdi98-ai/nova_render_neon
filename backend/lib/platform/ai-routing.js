@@ -19,17 +19,17 @@ function routedProvider(env,signal,create){
  // Validate configured routes at startup, including the free-only guard.
  route('chat');route('content');route('tutor');
  function requestRoute(task,instruction,data){const content=contentRequest(instruction,data);return ['ultra','reserve-chat','reserve-content'].includes(task)?task:task==='tutor-documents'?'tutor':task==='tutor'?(content?'tutor':'chat'):content?'content':task||'chat';}
- function view(task,scope){return {
+ function view(task,scope,deadline=0){return {
   embeddingModel:route('chat').client.embeddingModel,
   embed:texts=>route('chat').client.embed(texts),
   search:topic=>route('chat').client.search(topic),
-  forTask:(kind,input,scope)=>view(kind==='tutor'?(input.documentIds?.length?'tutor-documents':'tutor'):contentTask(kind,input)?'content':'chat',scope),
+  forTask:(kind,input,scope)=>view(kind==='tutor'?(input.documentIds?.length?'tutor-documents':'tutor'):contentTask(kind,input)?'content':'chat',scope,input.resilient&&['tutor','conversation'].includes(kind)?Date.now()+12000:0),
   rememberValidated:(instruction,data,value)=>cache.put(cache.key(scope,instruction,data),value),
   invalidateResponse:(instruction,data)=>cache.delete(cache.key(scope,instruction,data)),
   async repairJson(instruction,data,online=false){
-   if(env.OPENROUTER_FREE_FALLBACK==='off')return view(task,scope).json(instruction,data,online);
+   if(env.OPENROUTER_FREE_FALLBACK==='off')return view(task,scope,deadline).json(instruction,data,online);
    const original=requestRoute(task,instruction,data),preferred=task?.startsWith('tutor')?'tutor-documents':env.OPENROUTER_API_KEY?'ultra':requestRoute(task,instruction,data);
-   const result=await view(preferred,scope).json(instruction,{...data,repairRequested:true},online),copy={...result};Object.defineProperty(copy,'__routing',{value:{...result.__routing,requestedModel:route(original).model,route:original,usedFreeFallback:true,fallbackReason:'response_validation'},enumerable:false});return copy;
+   const result=await view(preferred,scope,deadline).json(instruction,{...data,repairRequested:true},online),copy={...result};Object.defineProperty(copy,'__routing',{value:{...result.__routing,requestedModel:route(original).model,route:original,usedFreeFallback:true,fallbackReason:'response_validation'},enumerable:false});return copy;
   },
   async json(instruction,data,online=false){
    if(online)throw Error('WEB_NOT_CONFIGURED');const cacheKey=cache.key(scope,instruction,data),cached=cache.get(cacheKey);if(cached)return cached;
@@ -43,12 +43,13 @@ function routedProvider(env,signal,create){
     if(tried.has(identity)||exhausted.has(current.key))continue;
     tried.add(identity);
     try{
-     const result=await current.client.json(instruction,data,online);
+     if(deadline&&Date.now()>=deadline)throw Object.assign(Error('AI_TIMEOUT'),{name:'TimeoutError'});
+     const result=await current.client.json(instruction,data,online,deadline);
      if(candidate===name)return result;
      const copy={...result};Object.defineProperty(copy,'__routing',{value:{...result.__routing,requestedModel:primary.model,route:name,usedFreeFallback:true,fallbackReason:lastError.message},enumerable:false});return copy;
     }catch(error){
      const retryable=['TimeoutError','AbortError'].includes(error.name)||['AI_DAILY_LIMIT','AI_CREDITS_REQUIRED','AI_RATE_LIMITED','AI_PROVIDER_UNAVAILABLE','AI_MODEL_UNAVAILABLE','INVALID_AI_RESPONSE'].includes(error.message);
-     if(!retryable||signal?.aborted)throw error;
+     if(!retryable||signal?.aborted||deadline&&Date.now()>=deadline)throw error;
      if(['AI_DAILY_LIMIT','AI_CREDITS_REQUIRED'].includes(error.message))exhausted.add(current.key);lastError=error;
     }
    }

@@ -5,7 +5,7 @@ function localGreeting(kind,input={}){
  const style=require('./response-style').responseStyle(input.question,input.purpose);
  if(!style.greeting)return null;
  const thanks=/thanks|thank you|ممنون|مرسی/i.test(input.question);
- const answer=style.language==='Persian'?(thanks?'خواهش می‌کنم. هر وقت پرسش دیگری داشتید، همین‌جا بنویسید.':kind==='block'?'سلام! درباره تدریس مشورت کنیم یا برای درس محتوا بسازیم؟ خواسته‌تان را بنویسید.':'سلام! پرسش خود را بنویسید؛ می‌توانید درباره برنامه‌نویسی بپرسید یا فایل و لینک بفرستید.'):(thanks?'You’re welcome. Send another question whenever you’re ready.':kind==='block'?'Hello! What would you like to discuss or create for this lesson?':'Hello! What would you like to learn? You can ask a programming question or attach a file or link.');
+ const answer=style.language==='Persian'?(thanks?'خواهش می‌کنم. هر وقت پرسش دیگری داشتید، همین‌جا بنویسید.':kind==='block'?'سلام! درباره تدریس مشورت کنیم یا برای درس محتوا بسازیم؟ خواسته‌تان را بنویسید.':'سلام! پرسش خود را بنویسید؛ می‌توانید درباره درس‌ها و موضوعات مختلف بپرسید یا فایل و لینک بفرستید.'):(thanks?'You’re welcome. Send another question whenever you’re ready.':kind==='block'?'Hello! What would you like to discuss or create for this lesson?':'Hello! What would you like to learn? You can ask about any subject or attach a file or link.');
  return {answer,operations:[],citations:[],basis:'general',needsTeacher:false,sources:[],linkNotices:[],webStatus:'not_requested',verification:'deterministic-greeting; no generated facts',routing:{requestedModel:null,servedModel:'local-greeting',providerCalls:0}};
 }
 function validatedCache({clock=Date.now,ttlMs=120000,maxEntries=64}={}){

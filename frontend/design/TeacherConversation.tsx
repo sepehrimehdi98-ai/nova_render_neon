@@ -21,7 +21,7 @@ export default function TeacherConversation({course,lessonId='',onContextChange}
  useEffect(()=>{for(const job of jobs)if(job.status==='blocked'&&sentJobs.current.delete(job.id))setError(aiFailureMessage(JSON.parse(job.result_json||'{}')));else if(job.status==='completed')sentJobs.current.delete(job.id)},[jobs]);
  async function send(payload:ComposerMessage){if(busy||pending||syncing)return;setBusy(true);setWorkStart(new Date().toISOString());setError('');let accepted=false;try{
   let tid=thread;if(!tid){const r=await api('/courses/'+course+'/conversations',{title:'گفت‌وگوی جدید'});tid=r.id;remember(tid)}
-  const submitted=await api('/courses/'+course+'/conversations/'+tid+'/messages',{...payload,lessonId:lessonId||null});accepted=true;setSyncing(true);
+  const submitted=await api('/courses/'+course+'/conversations/'+tid+'/messages',{...payload,resilient:true,lessonId:lessonId||null});accepted=true;setSyncing(true);
   if(submitted.id){sentJobs.current.add(submitted.id);setJobs(previous=>[...previous.filter(j=>j.id!==submitted.id),{id:submitted.id,status:'queued',created_at:new Date().toISOString(),input_json:JSON.stringify(payload)}])}
   setQuestion(current=>current.trim()===payload.question.trim()?'':current);
   const [r,list]=await Promise.all([api('/courses/'+course+'/conversations/'+tid),api('/courses/'+course+'/conversations')]);setMessages(r.messages);setJobs(r.jobs);setThreads(list.threads);setSyncing(false);

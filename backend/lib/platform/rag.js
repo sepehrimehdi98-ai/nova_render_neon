@@ -2,7 +2,7 @@
 const {randomUUID}=require('node:crypto');
 async function ragRoutes({q,u,route,req,data,scope,lessonScope,send,res,fail,id,text}){
  const m=route.match(/^\/courses\/([^/]+)\/ai\/(sources|jobs|approve|revoke|extract)$/);if(!m)return null;
- const cid=id(m[1]);await scope(q,u,cid);const teacher=u.role!=='student';
+ const cid=id(m[1]);await scope(q,u,cid);const teacher=u.role!=='student';let userLocked=false;async function lockUser(){if(q.postgres&&!userLocked){await q.one('SELECT id FROM nova_users WHERE id=? FOR UPDATE',[u.id]);userLocked=true;}}
  if(m[2]==='extract'){
  if(req.method!=='POST')fail(405,'روش مجاز نیست.');const question=text(data.question,4000,1),lesson=await lessonScope(q,u,id(data.lessonId));if(lesson.course_id!==cid)fail(403,'درس مربوط به این دوره نیست.');const docs=await require('./teacher-conversation').selectedDocuments(q,u,cid,data.documentIds||[],fail,id);if(!docs.length)fail(400,'فایل خود را انتخاب کنید.');const sources=require('./builder-ai').documentEvidence(docs,question).slice(0,6);return send(res,200,{answer:sources.map(s=>s.text).join('\n\n'),sources:sources.map(({text,...s})=>({...s,excerpt:text})),verification:'extractive-not-generative',mode:'local'});
  }
@@ -36,17 +36,23 @@ async function ragRoutes({q,u,route,req,data,scope,lessonScope,send,res,fail,id,
    const documents=await require('./teacher-conversation').selectedDocuments(q,u,cid,data.documentIds||[],fail,id);
    const publicTopic=data.publicTopic?text(data.publicTopic,200,3):'';
    const focusBlockId=teacher&&data.focusBlockId?text(data.focusBlockId,80,1):'';if(focusBlockId&&!JSON.parse(lesson.draft_json).blocks.some(b=>b.id===focusBlockId))fail(400,'بلوک انتخاب‌شده در پیش‌نویس نیست.');
-   const threadId=!teacher&&data.threadId?id(data.threadId):'';let thread;if(threadId){const chats=require('./student-chats');thread=await chats.ownThread(q,u,cid,threadId,fail);await chats.room(q,threadId,u.id,fail);}
-   const jid=await enqueue(teacher?'author':'tutor',{question,lessonId,contextMode:general?'general':'lesson',threadId,publicTopic,focusBlockId,purpose,documentIds:documents.map(d=>d.id),...(teacher?{draft:JSON.parse(lesson.draft_json),draftRev:lesson.draft_rev}:{})});if(thread){const version=general?null:await q.one('SELECT content_json FROM nova_versions WHERE lesson_id=? AND version=?',[lessonId,lesson.published_version]);await q.run('INSERT INTO nova_student_turns VALUES(?,?,?,?,?,?,?,?)',[randomUUID(),threadId,jid,question,'',JSON.stringify({lessonId,contextMode:general?'general':'lesson',lessonTitle:version?JSON.parse(version.content_json).title:'پرسش عمومی',documents:documents.map(d=>({id:d.id,name:d.name,mime:d.mime,bytes:d.bytes}))}),'queued',new Date().toISOString()]);await require('./student-chats').touch(q,thread,question);}return send(res,202,{id:jid});
+   let threadId=!teacher&&data.threadId?id(data.threadId):'';let thread;const chats=require('./student-chats');
+   if(!teacher&&!threadId&&data.createThread===true){await lockUser();const count=await q.one('SELECT COUNT(*) AS n FROM nova_student_threads WHERE user_id=? AND course_id=?',[u.id,cid]);if(Number(count.n)>=100)fail(409,'حداکثر صد گفت‌وگو در هر دوره.');threadId=randomUUID();const at=new Date().toISOString();await q.run('INSERT INTO nova_student_threads VALUES(?,?,?,?,?,?)',[threadId,u.id,cid,'گفت‌وگوی جدید',at,at]);thread={id:threadId};}
+   if(threadId){if(!thread)thread=await chats.ownThread(q,u,cid,threadId,fail);await lockUser();await chats.room(q,threadId,u.id,fail,{locked:userLocked});}
+   let immediate=!teacher&&data.fastAnswer===true?require('./ai-efficiency').localGreeting('tutor',{question,purpose,documentIds:documents.map(d=>d.id),publicTopic}):null;
+   if(!immediate&&!teacher&&data.fastAnswer===true&&!publicTopic&&!documents.length&&!require('./chat-input').wantsWebSearch(question)&&require('./fast-course-answer').request(question,purpose)){
+    const sources=await q.all("SELECT s.id,s.title,s.body FROM nova_ai_sources s JOIN nova_ai_visibility v ON v.source_id=s.id WHERE s.course_id=? AND s.status='approved' AND v.student_visible=1 ORDER BY s.created_at DESC LIMIT 100",[cid]);immediate=require('./fast-course-answer').quickAnswer({question,purpose,sources});
+   }
+   const jid=await enqueue(teacher?'author':'tutor',{question,lessonId,contextMode:general?'general':'lesson',threadId,publicTopic,focusBlockId,purpose,resilient:!teacher&&data.resilient===true,documentIds:documents.map(d=>d.id),...(teacher?{draft:JSON.parse(lesson.draft_json),draftRev:lesson.draft_rev}:{})},immediate);if(thread){const version=general?null:await q.one('SELECT content_json FROM nova_versions WHERE lesson_id=? AND version=?',[lessonId,lesson.published_version]);await q.run('INSERT INTO nova_student_turns VALUES(?,?,?,?,?,?,?,?)',[randomUUID(),threadId,jid,question,'',JSON.stringify({lessonId,contextMode:general?'general':'lesson',lessonTitle:version?JSON.parse(version.content_json).title:'پرسش عمومی',documents:documents.map(d=>({id:d.id,name:d.name,mime:d.mime,bytes:d.bytes}))}),immediate?'completed':'queued',new Date().toISOString()]);await chats.touch(q,thread,question);}return send(res,202,{id:jid,...(data.createThread===true&&threadId?{threadId}:{}),...(immediate?{status:'completed',result:require('./student-result-access').safeResult(immediate)}:{})});
   }
  }
  fail(405,'روش مجاز نیست.');
- async function enqueue(kind,input){
-  if(q.postgres)await q.one('SELECT id FROM nova_users WHERE id=? FOR UPDATE',[u.id]);
-  const pending=await q.one("SELECT COUNT(*) AS n FROM nova_ai_jobs WHERE user_id=? AND (status='queued' OR status='running')",[u.id]);
-  if(Number(pending.n)>=3)fail(429,'لطفاً منتظر پردازش درخواست‌های قبلی بمانید.');
-  const recent=await q.one('SELECT COUNT(*) AS n FROM nova_ai_jobs WHERE user_id=? AND created_at>?',[u.id,new Date(Date.now()-3600000).toISOString()]);if(Number(recent.n)>=30)fail(429,'سقف درخواست ساعتی');
-  const jid=randomUUID();await q.run('INSERT INTO nova_ai_jobs VALUES(?,?,?,?,?,?,?,?,?,?,?)',[jid,u.id,cid,input.lessonId||null,kind,JSON.stringify(input),'queued','{}',null,null,new Date().toISOString()]);return jid;
+ async function enqueue(kind,input,immediate=null){
+  await lockUser();
+  const counts=await q.one("SELECT (SELECT COUNT(*) FROM nova_ai_jobs WHERE user_id=? AND status IN('queued','running')) AS pending,(SELECT COUNT(*) FROM nova_ai_jobs WHERE user_id=? AND created_at>?) AS recent",[u.id,u.id,new Date(Date.now()-3600000).toISOString()]);
+  if(Number(counts.pending)>=3)fail(429,'لطفاً منتظر پردازش درخواست‌های قبلی بمانید.');
+  if(Number(counts.recent)>=30)fail(429,'سقف درخواست ساعتی');
+  const jid=randomUUID();await q.run('INSERT INTO nova_ai_jobs VALUES(?,?,?,?,?,?,?,?,?,?,?)',[jid,u.id,cid,input.lessonId||null,kind,JSON.stringify(input),immediate?'completed':'queued',JSON.stringify(immediate||{}),null,null,new Date().toISOString()]);return jid;
  }
 }
 module.exports={ragRoutes};
