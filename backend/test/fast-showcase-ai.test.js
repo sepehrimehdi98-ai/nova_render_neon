@@ -9,6 +9,7 @@ test('fast answers use exact topic only, preserve source revisions, and refuse a
  for(const q of ['اسمز و انتقال فعال چیست؟','نورون چیست؟','آزمون اسمز چیست؟','اسمز در 2 شرایط چیست؟','این چیست؟','اسمز چیست؟ جواب را انگلیسی بده','اسمز را به فارسی توضیح بده'])assert.equal(quickAnswer({question:q,sources:[source]}),null,q);
  assert.equal(quickAnswer({question:'اسمز چیست؟',sources:[source,{...source,id:'duplicate'}]}),null);
  assert.equal(quickAnswer({question:'اسمز چیست؟',sources:[]}),null);
+ const transport={id:'transport',title:'انتقال فعال و غیرفعال | Active and Passive Transport',body:'تعریف: انتقال غیرفعال انرژی مستقیم ATP لازم ندارد. انتقال فعال اولیه ممکن است ATP مصرف کند و انتقال فعال ثانویه از شیب ماده دیگر انرژی می‌گیرد.\nمثال تازه: اسمز غیرفعال است و پمپ سدیم پتاسیم انتقال اولیه است.'};const cmp=quickAnswer({question:'تفاوت انتقال فعال و غیرفعال چیست؟ یک مثال کوتاه بزن.',sources:[transport]});assert.match(cmp.answer,/ثانویه/);assert.match(cmp.answer,/مثال تازه/);
  const law={id:'phys',title:'قانون دوم نیوتن | نیروی خالص، جرم، شتاب',body:'قاعده: برای جسم با جرم ثابت، جمع برداری نیروها برابر جرم ضربدر شتاب است: ΣF = ma.'};
  const calc=quickAnswer({question:'بر اساس منابع دوره، اگر نیرو ۶ نیوتن و جرم ۲ کیلوگرم باشد، شتاب چقدر است؟',sources:[law]});assert.equal(calc.verification,'deterministic-calculation');assert.match(calc.answer,/۳ m\/s²/);assert.match(calc.answer,/نیروی خالص/);
  assert.equal(quickAnswer({question:'اگر نیرو ۶ نیوتن و جرم صفر کیلوگرم باشد، شتاب چقدر است؟',sources:[law]}),null);

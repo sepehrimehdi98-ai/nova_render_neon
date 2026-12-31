@@ -13,6 +13,8 @@ function request(question,purpose='auto'){
  if(/^(?:اسمز|اسموز) (?:چیست|چیه) و آیا (?:مستقیما |مستقیماً )?atp (?:مستقیما |مستقیماً )?مصرف می (?:کند|شود) ?$/u.test(raw))return {topic:'اسمز',kind:'definition',fa:true};
  const q=clean(question).replace(/^(?:لطفا |بر اساس (?:درس|منابع دوره|منبع) )/u,'').replace(/^(?:please |according to (?:the )?lesson )/u,'');
  let m;
+ if((m=q.match(/^تفاوت (?:انتقال فعال و غیرفعال|انتقال غیرفعال و فعال) (?:چیست|چیه)(?: (?:یک|یه) مثال(?: کوتاه| ساده)? (?:بزن|بده|بگو))?$/u)))return {topic:'انتقال فعال و غیرفعال',kind:'comparison',fa:true,includeExample:/مثال/u.test(q)};
+ if(/^what is the difference between active and passive transport$/u.test(q))return {topic:'active and passive transport',kind:'definition',fa:false};
  if((m=q.match(/^(.+?) (?:چیست|چیه|یعنی چه|را تعریف کن|را توضیح بده)$/u)))return {topic:m[1],kind:'definition',fa:true};
  if((m=q.match(/^(?:تعریف|مفهوم) (.+)$/u)))return {topic:m[1],kind:'definition',fa:true};
  if((m=q.match(/^(?:(?:یک|یه) )?مثال(?: ساده)? (?:از|برای) (.+?)(?: بزن| بده| بگو)?$/u)))return {topic:m[1],kind:'example',fa:true};
@@ -47,8 +49,10 @@ function quickAnswer({question,purpose,sources=[]}){
  const row=prefix?lines.find(l=>l.startsWith(prefix+':')):lines.find(l=>/^(?:تعریف|قاعده|مراحل):/u.test(l));
  // The English recap does not necessarily contain an example. Let the real model handle it.
  if(!row||!asked.fa&&asked.kind==='example')return null;
- const answer=row.replace(/^(?:تعریف|قاعده|مراحل|مثال تازه|English recap):\s*/u,'').trim();
- if(answer.length<25||answer.length>850)return null;
+ let answer=row.replace(/^(?:تعریف|قاعده|مراحل|مثال تازه|English recap):\s*/u,'').trim();
+ if(asked.kind==='comparison'&&asked.includeExample){const example=lines.find(l=>l.startsWith('مثال تازه:'));if(!example)return null;answer+='\n\n'+example;}
+ 
+ if(answer.length<25||answer.length>(asked.kind==='comparison'?1500:850))return null;
  return {answer,mode:'source-quick',basis:'sources',needsTeacher:false,verification:'approved-source-excerpt',webStatus:'not_requested',routing:{servedModel:'approved-course-source',providerCalls:0},sources:[{id:'source:'+s.id,sourceId:s.id,title:s.title,contentHash:hash(s.title,s.body),excerpt:answer.slice(0,400)}]};
 }
 module.exports={request,quickAnswer};

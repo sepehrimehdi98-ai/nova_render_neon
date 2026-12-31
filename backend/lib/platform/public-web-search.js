@@ -11,6 +11,7 @@ const catalog=[
 ];
 // Fixed public educational URLs only; no user-controlled hosts or paid search APIs.
 const educationCatalog=[
+ ['https://openstax.org/books/biology-2e/pages/5-3-active-transport','OpenStax · Active Transport','active transport',['active transport','انتقال فعال','انتقال فعال ثانویه','پمپ سدیم پتاسیم']],
  ['https://openstax.org/books/biology-2e/pages/5-2-passive-transport','OpenStax · Passive Transport','osmosis',['osmosis','اسمز','اسموز','انتقال غیرفعال','غشای نیمه تراوا']],
  ['https://openstax.org/books/biology-2e/pages/6-5-enzymes','OpenStax · Enzymes','enzyme',['enzyme','enzymes','آنزیم','انرژی فعال سازی']],
  ['https://openstax.org/books/biology-2e/pages/35-2-how-neurons-communicate','OpenStax · Neuronal Communication','synapse',['synapse','neurotransmitter','پیام عصبی','سیناپس','ناقل عصبی']],
