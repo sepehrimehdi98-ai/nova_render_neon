@@ -201,3 +201,13 @@ test('Persian scientific output rejects the mixed-script corruption observed in 
  for(const a of ['سیناپتوtaگمین آزاد می‌شود.','ظرفیت нём‌سازی تغییر می‌کند.','اتلاس وזیکول‌ها','ماده در سلول دچار � می‌شود.']){assert.throws(()=>validateReplyLanguage({answer:a},{question:'چرا کلسیم وارد سلول می‌شود؟'}),/INVALID_AI_RESPONSE/)}
  assert.doesNotThrow(()=>validateReplyLanguage({answer:'پمپ Na⁺/K⁺ مستقیماً ATP مصرف می‌کند. ATP‌سازی نیز فرایندی جداگانه است.'},{question:'انتقال فعال چیست؟'}));
 });
+
+test('live scientific language regressions reject dubious calcium terms and correct a precise term in general chat',()=>{
+ const {scientificIssue}=require('../lib/platform/scientific-consistency'),{polishPersianAnswer}=require('../lib/platform/persian-format');
+ assert.ok(scientificIssue('چرا کلسیم موجب آزادسازی ناقل می‌شود؟','ورود کلسیم باعث فعالیت سیم‌پرونده و Sinnaptotagmin می‌شود.'));
+ assert.ok(scientificIssue('چرا آسمان آبی است؟','آسمان آبی است به دلیل وجود رطوبت و مایعات در هوا.'));
+ assert.equal(scientificIssue('چرا آسمان آبی است؟','پراکندگی رایلی نور در جو.'),null);
+ assert.match(polishPersianAnswer('این پدیده پراکندگی ریل است.','چرا آسمان آبی است؟'),/پراکندگی رایلی/);
+ assert.ok(scientificIssue('اسمز چیست؟','حرکت آب از غشای نیمه‌تراوا از محلول رقیق به غلیظ در فشار برابر است.'));
+ assert.equal(scientificIssue('اسمز چیست؟','در فشار برابر و وقتی ماده حل‌شده از غشا عبور نمی‌کند، حرکت خالص آب از محلول رقیق به غلیظ است.'),null);
+});
