@@ -10,7 +10,7 @@ function fallbackAnswer({input,context,web,reason}){
  const prefix=fa?'پاسخ مستقیم از منابع؛ تولید هوشمند فعلاً کامل نشد.':'Direct source excerpts; AI generation did not complete.';
  if(web?.status==='retrieved'&&web.sources?.length){
   const sources=web.sources.filter(s=>s.id?.startsWith('web:')&&typeof s.text==='string'&&s.text.length>50&&/^https:\/\//.test(s.url||'')).slice(0,2);
-  if(sources.length){const cards=sources.map(s=>({id:s.id,title:s.title,url:s.url,excerpt:bestExcerpt(s.text,input.question,650)}));return {answer:prefix+'\n\n'+cards.map(s=>s.title+'\n'+s.excerpt).join('\n\n'),sources:cards,basis:'sources',mode:'web-excerpts',webStatus:'retrieved',verification:'extractive-not-generative',fallbackReason:reason,needsTeacher:false};}
+  if(sources.length){const cards=sources.map(s=>({id:s.id,title:s.title,url:s.url,excerpt:bestExcerpt(s.text,input.publicTopic||input.question,650)}));const own=chooseEvidence({question:input.question,sources:context.sources||context.courseSources||[],documents:[]});const ownText=own.basis==='sources'&&own.sources.some(s=>lexicalScore(s.excerpt,termsFor(input.question))>=1.9)?own.answer.replace(/^.*?\n\n/s,''):'';return {answer:prefix+(ownText?'\n\n'+(fa?'از منابع تأییدشدهٔ دوره:':'From approved course material:')+'\n'+ownText:'')+'\n\n'+(fa?'گزیده‌های بازیابی‌شده از وب:':'Retrieved web excerpts:')+'\n'+cards.map(s=>s.title+'\n'+s.excerpt).join('\n\n'),sources:cards.concat(ownText?own.sources:[]),basis:'sources',mode:'web-excerpts',webStatus:'retrieved',verification:'extractive-not-generative',fallbackReason:reason,needsTeacher:false};}
  }
  const sourceList=context.sources||context.courseSources||[];
  const prior=(context.history||[]).at(-1)?.question||'';

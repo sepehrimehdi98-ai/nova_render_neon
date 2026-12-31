@@ -22,6 +22,7 @@ import { Icon } from '../nova-ui'
 
 type Message = {
   role: 'user' | 'bot'
+  jobId?: string
   text: string
   code?: string
   lesson?: boolean
@@ -87,8 +88,8 @@ export default function AssistantPage() {
         const failed=['blocked','failed'].includes(turn.status)||turn.result?.verification==='withheld';
         if(failed&&r.turns.slice(turnIndex+1).some((later:Row)=>later.question===turn.question&&later.status==='completed'&&later.result?.verification!=='withheld'))continue;
         const reason=failed?(turn.status==='blocked'||turn.status==='failed'?aiFailureMessage(turn.result||{}):'پاسخ قابل تأیید نبود؛ پرسش را دقیق‌تر کنید یا از دبیر کمک بگیرید.'):undefined;
-        next.push({role:'user',text:turn.question,retry:failed,retryContext:turn.context,failedReason:reason,fallback:failed&&(fallbackCodes.has(turn.result?.error)||turn.result?.verification==='withheld'),context:[turn.context.lessonTitle,...(turn.context.documents||[]).map((d:Row)=>d.name)].filter(Boolean).join(' · ')});
-        if(turn.status==='completed'&&turn.result?.verification!=='withheld'){sentJobs.current.delete(turn.jobId);next.push({role:'bot',text:formatConsultResult(turn.result||{},turn.question),result:turn.result||{}})}
+        next.push({role:'user',jobId:turn.jobId,text:turn.question,retry:failed,retryContext:turn.context,failedReason:reason,fallback:failed&&(fallbackCodes.has(turn.result?.error)||turn.result?.verification==='withheld'),context:[turn.context.lessonTitle,...(turn.context.documents||[]).map((d:Row)=>d.name)].filter(Boolean).join(' · ')});
+        if(turn.status==='completed'&&turn.result?.verification!=='withheld'){sentJobs.current.delete(turn.jobId);next.push({role:'bot',jobId:turn.jobId,text:formatConsultResult(turn.result||{},turn.question),result:turn.result||{}})}
         else if(failed)sentJobs.current.delete(turn.jobId);
       }
       setMessages(next);const pending=r.turns.find((t:Row)=>t.status==='queued'||t.status==='running');setTyping(Boolean(pending)||posting.current);
@@ -118,7 +119,7 @@ export default function AssistantPage() {
     try{let tid=threadId;const cap=['online','local'].includes(service)?{ai:service==='online'}:await api('/capabilities');setService(cap.ai?'online':'local');if('webSearch' in cap)setWebAvailable(Boolean(cap.webSearch));
       if(!cap.ai){setWork(previous=>({status:'local',createdAt:previous?.createdAt}));if(!tid){const t=await api('/courses/'+courseId+'/student-chats',{title:'گفت‌وگوی جدید'});tid=t.id;setThreadId(tid)}}const submitted=await api(cap.ai?'/courses/'+courseId+'/ai/jobs':'/courses/'+courseId+'/student-chats/'+tid+'/local',{threadId:tid||undefined,createThread:cap.ai&&!tid,fastAnswer:cap.ai&&fastAnswer&&!webSearch,resilient:cap.ai,lessonId:lessonId||null,contextMode:lessonId?'lesson':'general',question:text.trim(),purpose,documentIds,publicTopic:webSearch?text.trim().slice(0,200):''});
       if(submitted.threadId){tid=submitted.threadId;setThreadId(tid)}
-      if(submitted.status==='completed'&&submitted.result){setMessages(previous=>[...previous,{role:'user',text:text.trim()},{role:'bot',text:formatConsultResult(submitted.result,text),result:submitted.result}]);setTyping(false);setWork(null)}
+      if(submitted.status==='completed'&&submitted.result){setMessages(previous=>previous.some(m=>m.jobId===submitted.id)?previous:[...previous,{role:'user',jobId:submitted.id,text:text.trim()},{role:'bot',jobId:submitted.id,text:formatConsultResult(submitted.result,text),result:submitted.result}]);setTyping(false);setWork(null)}
       else if(cap.ai&&submitted.id){sentJobs.current.add(submitted.id);setWork(previous=>({status:'queued',createdAt:previous?.createdAt}))}setInput(current=>current.trim()===text.trim()?'':current);void refreshThreads().catch(()=>{});setThreadRefresh(n=>n+1);
     }catch(e){setNotice(e instanceof Error?e.message:'ارسال انجام نشد؛ متن درخواست حفظ شده است.');setInput(current=>current.trim()?current:text);setTyping(false);setWork(null)}finally{posting.current=false;setThreadRefresh(n=>n+1)}
   }

@@ -2,7 +2,9 @@
 const {randomUUID}=require('node:crypto');
 async function ragRoutes({q,u,route,req,data,scope,lessonScope,send,res,fail,id,text}){
  const m=route.match(/^\/courses\/([^/]+)\/ai\/(sources|jobs|approve|revoke|extract)$/);if(!m)return null;
- const cid=id(m[1]);await scope(q,u,cid);const teacher=u.role!=='student';let userLocked=false;async function lockUser(){if(q.postgres&&!userLocked){await q.one('SELECT id FROM nova_users WHERE id=? FOR UPDATE',[u.id]);userLocked=true;}}
+ const cid=id(m[1]);const teacher=u.role!=='student';const fastGeneral=q.postgres&&!teacher&&m[2]==='jobs'&&req.method==='POST'&&data.fastAnswer===true&&data.contextMode==='general'&&!data.lessonId;
+ // The join authorizes enrollment in the same statement that locks the course.
+ if(fastGeneral){if(!await q.one("SELECT c.id FROM nova_courses c JOIN nova_enrollments e ON e.course_id=c.id AND e.user_id=? AND e.status='active' WHERE c.id=? AND c.status='published' FOR UPDATE OF c",[u.id,cid]))fail(403,'ثبت‌نام فعال در این دوره ندارید.');}else await scope(q,u,cid);let userLocked=false;async function lockUser(){if(q.postgres&&!userLocked){await q.one('SELECT id FROM nova_users WHERE id=? FOR UPDATE',[u.id]);userLocked=true;}}
  if(m[2]==='extract'){
  if(req.method!=='POST')fail(405,'روش مجاز نیست.');const question=text(data.question,4000,1),lesson=await lessonScope(q,u,id(data.lessonId));if(lesson.course_id!==cid)fail(403,'درس مربوط به این دوره نیست.');const docs=await require('./teacher-conversation').selectedDocuments(q,u,cid,data.documentIds||[],fail,id);if(!docs.length)fail(400,'فایل خود را انتخاب کنید.');const sources=require('./builder-ai').documentEvidence(docs,question).slice(0,6);return send(res,200,{answer:sources.map(s=>s.text).join('\n\n'),sources:sources.map(({text,...s})=>({...s,excerpt:text})),verification:'extractive-not-generative',mode:'local'});
  }
@@ -33,6 +35,7 @@ async function ragRoutes({q,u,route,req,data,scope,lessonScope,send,res,fail,id,
    return send(res,200,{jobs});}
   if(req.method==='POST'){
    const general=!teacher&&data.contextMode==='general';if(general&&data.lessonId)fail(400,'در حالت عمومی، درس انتخاب نمی‌شود.');const question=text(data.question,4000,1),lessonId=general?null:id(data.lessonId);const {purpose}=require('./chat-input').parseChatInput(question,data.purpose||'auto');const lesson=general?null:await lessonScope(q,u,lessonId);if(lesson&&lesson.course_id!==cid)fail(403,'درس متعلق به این دوره نیست.');
+   if(q.postgres&&!teacher&&data.fastAnswer===true){const fast=await require('./fast-persist').persistFastGeneral({q,u,cid,data,question,purpose,fail,id,lesson});if(fast)return send(res,202,fast);}
    const documents=await require('./teacher-conversation').selectedDocuments(q,u,cid,data.documentIds||[],fail,id);
    const publicTopic=data.publicTopic?text(data.publicTopic,200,3):'';
    const focusBlockId=teacher&&data.focusBlockId?text(data.focusBlockId,80,1):'';if(focusBlockId&&!JSON.parse(lesson.draft_json).blocks.some(b=>b.id===focusBlockId))fail(400,'بلوک انتخاب‌شده در پیش‌نویس نیست.');
