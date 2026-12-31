@@ -195,3 +195,9 @@ test('general chat retrieves relevant approved multidisciplinary sources, preser
   assert.equal(count,3);
  }finally{await app.close();for(const [k,v] of [['AI_PROVIDER',oldProvider],['OPENROUTER_API_KEY',oldKey]]){if(v===undefined)delete process.env[k];else process.env[k]=v}}
 });
+
+test('Persian scientific output rejects the mixed-script corruption observed in live calcium response',()=>{
+ const {validateReplyLanguage}=require('../lib/platform/reply-language');
+ for(const a of ['سیناپتوtaگمین آزاد می‌شود.','ظرفیت нём‌سازی تغییر می‌کند.','اتلاس وזیکول‌ها','ماده در سلول دچار � می‌شود.']){assert.throws(()=>validateReplyLanguage({answer:a},{question:'چرا کلسیم وارد سلول می‌شود؟'}),/INVALID_AI_RESPONSE/)}
+ assert.doesNotThrow(()=>validateReplyLanguage({answer:'پمپ Na⁺/K⁺ مستقیماً ATP مصرف می‌کند. ATP‌سازی نیز فرایندی جداگانه است.'},{question:'انتقال فعال چیست؟'}));
+});

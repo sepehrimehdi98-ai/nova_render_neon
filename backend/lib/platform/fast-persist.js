@@ -6,7 +6,7 @@ async function persistFastGeneral({q,u,cid,data,question,purpose,fail,id,lesson=
  const general=data.contextMode==='general'&&!data.lessonId,scopedLesson=data.contextMode==='lesson'&&lesson?.id===data.lessonId&&lesson.course_id===cid&&lesson.status==='published'&&lesson.published_version;
  if(!q.postgres||u.role!=='student'||!general&&!scopedLesson||data.fastAnswer!==true||data.publicTopic||!Array.isArray(data.documentIds??[])||(data.documentIds||[]).length||require('./chat-input').wantsWebSearch(question))return null;
  const greeting=require('./ai-efficiency').localGreeting('tutor',{question,purpose});
- if(!greeting&&!require('./fast-course-answer').request(question,purpose))return null;
+ if(!greeting&&!require('./local-reasoner').fastEligible(question,purpose))return null;
  const threadId=data.threadId?id(data.threadId):data.createThread===true?randomUUID():null;if(!threadId)return null;
  const lessonId=scopedLesson?lesson.id:null,lessonVersion=scopedLesson?lesson.published_version:null,isNew=!data.threadId,at=new Date().toISOString(),now=Date.now(),key=createHash('sha256').update('student-chat:'+u.id).digest('hex');
  if(!await q.one('SELECT id FROM nova_users WHERE id=? AND active=1 FOR UPDATE',[u.id]))fail(403,'دسترسی نامعتبر است.');
@@ -22,7 +22,7 @@ async function persistFastGeneral({q,u,cid,data,question,purpose,fail,id,lesson=
   (SELECT COALESCE(json_agg(s),'[]'::json) FROM (SELECT a.id,a.title,a.body FROM nova_ai_sources a JOIN nova_ai_visibility v ON v.source_id=a.id WHERE a.course_id=? AND a.status='approved' AND v.student_visible=1 ORDER BY a.created_at DESC LIMIT 100) s) AS sources`,
   [u.id,cid,threadId,u.id,cid,threadId,u.id,u.id,new Date(now-3600000).toISOString(),key,key,lessonId,lessonVersion,cid]);
  if(scopedLesson&&!row.lesson_title)return null;
- const result=greeting||require('./fast-course-answer').quickAnswer({question,purpose,sources:row.sources||[]});if(!result)return null;
+ const result=greeting||require('./local-reasoner').fastGroundedAnswer({question,purpose,sources:row.sources||[]});if(!result)return null;
  if(!isNew&&!Number(row.allowed))fail(404,'گفت‌وگو پیدا نشد.');
  if(isNew&&Number(row.threads)>=100)fail(409,'حداکثر صد گفت‌وگو در هر دوره.');
  if(Number(row.turns)>=200)fail(409,'این گفت‌وگو به سقف ۲۰۰ پیام رسیده؛ گفت‌وگوی جدید بسازید.');

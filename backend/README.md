@@ -39,3 +39,24 @@ The backend does not implement every proposed feature from the uploaded UI proto
 
 ### Temporary isolated showcase
 The default runtime is unchanged. Before enabling the showcase, prepare and seed a **different, dedicated** database in a separate operator process. Keep the original Render `DATABASE_URL` untouched. In the runtime set `NOVA_SHOWCASE_DATABASE_URL` privately to that isolated database and set `NOVA_SHOWCASE_ACTIVE=true` (with local demo authentication off). Every connection checks the synthetic dataset seed marker before any migration or operation; invalid configuration, same-database URLs and absent markers fail closed. No URL or record details are returned by the health endpoint, only `showcaseActive`. Apply the same flags to separate workers if any are deployed, and stop them before switching. Revert by setting `NOVA_SHOWCASE_ACTIVE=false` and restarting/redeploying all database-connected processes; the original address was never replaced. Do not copy showcase records into the original database. The showcase's account sessions will not carry over to the original database.
+
+### Optional offline semantic rescue (Qwen3)
+The deterministic reference engine is always available, requires no model and
+does not invent facts. When it lacks a topic anchor, an optional **local**
+Qwen3-Embedding-0.6B server can match a paraphrased question against a small set
+of approved paragraphs. The same role/course visibility and source revision
+checks apply. It returns whole verified excerpts, never generated claims.
+Set NOVA_LOCAL_QWEN_ENABLED=true only when a resident server is available on
+127.0.0.1 (default port 17891); optional NOVA_LOCAL_QWEN_KEY authenticates that
+server. A model call has a strict 1.8 s default budget (max 2.5 s), no retry,
+15 s failure cooldown and single concurrent request. No selected documents,
+web searches, learner analytics, assessments or unsupported calculations are
+sent to it. Its cache contains only source vectors and is content-addressed.
+Use the official Apache-2.0 Qwen/Qwen3-Embedding-0.6B-GGUF Q8_0 distribution,
+pinned revision 370f27d7550e0def9b39c1f16d3fbaa13aa67728. Example:
+```sh
+llama-server -m Qwen3-Embedding-0.6B-Q8_0.gguf --host 127.0.0.1 --port 17891 -t 4 -c 2048 -np 1 --embedding --pooling last
+```
+Keep this disabled on small/shared hosts without the resident model: its
+610 MiB weights alone exceed a 512 MiB service limit. Do not expose the model
+server publicly. A future host should be sized and benchmarked before enabling.

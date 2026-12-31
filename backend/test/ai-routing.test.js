@@ -80,3 +80,45 @@ test('credit exhaustion uses independent backup and cooldown avoids repeated emp
  assert.deepEqual(keys,['Bearer chat-test-only','Bearer legacy-test-only','Bearer legacy-test-only']);
  }finally{global.fetch=old}
 });
+
+test('resilient single-key route applies a total deadline; selected sources and web get a longer genuine-interactive budget',async()=>{
+ const {routedProvider}=require('../lib/platform/ai-routing');const seen=[];
+ const fake={embeddingModel:'local-keyword-v1',embed:async()=>[],search:async()=>[],json:async(i,d,o,deadline)=>{seen.push({deadline,now:Date.now(),d});return {answer:'ok'}}};
+ const c=routedProvider({AI_PROVIDER:'openrouter',OPENROUTER_API_KEY:'one-key'},null,()=>fake);
+ await c.forTask('tutor',{resilient:true}).json('Answer',{question:'اسمز چیست؟'});
+ await c.forTask('tutor',{resilient:true,webSearch:true}).json('Answer',{question:'اسمز چیست؟'});
+ await c.forTask('conversation',{resilient:true,documentIds:['owned']}).json('Answer',{question:'Explain'});
+ await c.forTask('author',{resilient:true}).json('Answer',{question:'Write a lesson'});
+ assert.ok(seen[0].deadline-seen[0].now>=11900&&seen[0].deadline-seen[0].now<=12000);
+ assert.ok(seen[1].deadline-seen[1].now>=21900&&seen[2].deadline-seen[2].now>=21900);
+ assert.equal(seen[3].deadline,0);
+});
+test('failed primary stays cooled after backup success, but independent healthy backup is still used',async()=>{
+ const old=global.fetch,keys=[];try{
+ global.fetch=async(url,opts)=>{const p=JSON.parse(opts.body);keys.push(opts.headers.authorization);assert.deepEqual(p.provider.max_price,{prompt:0,completion:0});if(opts.headers.authorization==='Bearer chat-test-only')throw TypeError('fetch failed');return new Response(JSON.stringify({choices:[{message:{content:'{"answer":"ok","citations":[]}'}}]}))};
+ const c=provider(env);
+ for(const question of ['اسمز چیست؟','آنزیم چیست؟'])assert.equal((await c.forTask('tutor',{resilient:true},'student:course').json('Answer',{question,evidence:{sources:[{id:'course:owned',text:'Approved evidence'}]}})).answer,'ok');
+ assert.deepEqual(keys,['Bearer chat-test-only','Bearer legacy-test-only','Bearer legacy-test-only']);
+ }finally{global.fetch=old}
+});
+test('split route reserves a fallback slice within one resilient deadline without issuing parallel inference',async()=>{
+ const {routedProvider}=require('../lib/platform/ai-routing'),seen=[];let active=0,peak=0;
+ const create=e=>({embeddingModel:'local-keyword-v1',embed:async()=>[],search:async()=>[],async json(i,d,o,deadline){active++;peak=Math.max(peak,active);seen.push({model:e.OPENROUTER_CHAT_MODEL,deadline,now:Date.now()});try{if(seen.length===1)throw Object.assign(Error('AI_TIMEOUT'),{name:'TimeoutError'});return {answer:'recovered'}}finally{active--}}});
+ const c=routedProvider(env,null,create).forTask('tutor',{resilient:true});assert.equal((await c.json('Answer',{question:'Explain acceleration'})).answer,'recovered');assert.equal(seen.length,2);assert.equal(peak,1);assert.ok(seen[1].deadline-seen[0].deadline>=3400);assert.ok(seen[1].deadline-seen[1].now<=12000);
+});
+test('one-minute quota stops same-key retry, still supports recovery after cooldown without paid calls',async()=>{
+ const old=global.fetch;let calls=0;try{
+ global.fetch=async()=>{calls++;return new Response(JSON.stringify({error:{message:'per minute quota exceeded'}}),{status:429,headers:{'retry-after':'60'}})};
+ const c=provider({AI_PROVIDER:'openrouter',OPENROUTER_API_KEY:'test'});for(let n=0;n<2;n++)await assert.rejects(c.forTask('tutor',{resilient:true}).json('Answer',{question:'Explain'}),/AI_RATE_LIMITED/);assert.equal(calls,1);
+ }finally{global.fetch=old}
+});
+test('interactive alternate free model handles provider failure and validation repair without requiring course evidence',async()=>{
+ const old=global.fetch,seen=[];
+ try{
+ global.fetch=async(url,opts)=>{const p=JSON.parse(opts.body);seen.push(p.model);assert.equal(p.provider.max_price.prompt,0);if(seen.length===1)return new Response('{}',{status:503});return new Response(JSON.stringify({choices:[{message:{content:'{"answer":"General knowledge answer","basis":"general","citations":[],"needsTeacher":false}'}}]}))};
+ const alt='google/gemma-4-26b-a4b-it:free',c=provider({...env,OPENROUTER_ALTERNATE_MODEL:alt}).forTask('tutor',{resilient:true});
+ const r=await c.json('Answer the general question',{question:'فعل و فاعل چه هستند؟',evidence:{sources:[]}});assert.equal(r.basis,'general');assert.deepEqual(seen,['nvidia/nemotron-3-ultra-550b-a55b:free',alt]);assert.equal(r.__routing.usedFreeFallback,true);
+ const repaired=await c.repairJson('Answer the general question',{question:'یک توضیح دیگر بده',evidence:{sources:[]}});assert.equal(repaired.basis,'general');assert.equal(seen.at(-1),alt);
+ assert.throws(()=>provider({...env,OPENROUTER_ALTERNATE_MODEL:'paid-model'}),/FREE_MODEL_REQUIRED/);
+ }finally{global.fetch=old}
+});

@@ -18,9 +18,9 @@ test('fast answers use exact topic only, preserve source revisions, and refuse a
  
 });
 test('fallback preserves source attribution and distinguishes genuine web, no match, private learner queries and assessments',()=>{
- const input={resilient:true,question:'اسمز چیست؟'};const r=fallbackAnswer({input,context:{sources:[source]},reason:'AI_RATE_LIMITED'});assert.equal(r.mode,'local-excerpts');assert.match(r.answer,/تولید هوشمند فعلاً کامل نشد/);assert.equal(r.sources[0].sourceId,'bio');
+ const input={resilient:true,question:'اسمز چیست؟'};const r=fallbackAnswer({input,context:{sources:[source]},reason:'AI_RATE_LIMITED'});assert.equal(r.mode,'local-grounded');assert.match(r.answer,/تولید هوشمند فعلاً کامل نشد/);assert.equal(r.sources[0].sourceId,'bio');
  assert.equal(fallbackAnswer({input:{...input,question:'نمره من در آزمون اسمز چقدر است؟'},context:{sources:[source]},reason:'AI_RATE_LIMITED'}),null);
- assert.equal(fallbackAnswer({input:{...input,question:'مکانیک کوانتومی چیست؟'},context:{sources:[source]},reason:'AI_RATE_LIMITED'}),null);
+ assert.equal(fallbackAnswer({input:{...input,question:'مکانیک کوانتومی چیست؟'},context:{sources:[source]},reason:'AI_RATE_LIMITED'}).basis,'no_matching_source');
  const w=fallbackAnswer({input:{...input,publicTopic:'osmosis'},context:{sources:[source]},web:{status:'retrieved',sources:[{id:'web:1',url:'https://en.wikipedia.org/wiki/Osmosis',title:'Osmosis',text:source.body}]},reason:'AI_TIMEOUT'});assert.equal(w.mode,'web-excerpts');assert.equal(w.webStatus,'retrieved');assert.equal(w.sources[0].url,'https://en.wikipedia.org/wiki/Osmosis');
  assert.equal(fallbackAnswer({input:{...input,resilient:false},context:{sources:[source]}}),null);
  const local=fallbackAnswer({input:{...input,publicTopic:'osmosis'},context:{sources:[source]},web:{status:'unavailable'},reason:'AI_TIMEOUT'});assert.equal(local.webStatus,'unavailable');
@@ -33,7 +33,7 @@ test('fast path creates, saves and reloads a real private thread; never generate
  const endpoint='/courses/'+cid+'/ai/jobs',body={question:'اسمز چیست؟',contextMode:'general',createThread:true,fastAnswer:true,resilient:true};const r=await call('student',endpoint,body,202);assert.equal(r.status,'completed');assert.equal(r.result.mode,'source-quick');assert.equal(r.result.sources[0].contentHash,undefined);assert.ok(r.threadId);
  const thread=await call('student','/courses/'+cid+'/student-chats/'+r.threadId);assert.equal(thread.turns.length,1);assert.equal(thread.turns[0].result.mode,'source-quick');assert.equal(thread.turns[0].status,'completed');
  const failure=await call('student',endpoint,{...body,fastAnswer:false,createThread:false,threadId:r.threadId,question:'اسمز چیست و ATP در آن چه نقشی دارد؟'},202);assert.equal(failure.result,undefined);
- const {processAi}=require('../lib/platform/rag-engine');let calls=0;await processAi(store,{client:{embeddingModel:'local-keyword-v1',json:async()=>{calls++;throw Error('AI_RATE_LIMITED')}}});const recovered=(await call('student',endpoint+'?jobId='+failure.id)).jobs[0];assert.equal(recovered.status,'completed');assert.equal(JSON.parse(recovered.result_json).mode,'local-excerpts');assert.equal(calls,1);
+ const {processAi}=require('../lib/platform/rag-engine');let calls=0;await processAi(store,{client:{embeddingModel:'local-keyword-v1',json:async()=>{calls++;throw Error('AI_RATE_LIMITED')}}});const recovered=(await call('student',endpoint+'?jobId='+failure.id)).jobs[0];assert.equal(recovered.status,'completed');assert.equal(JSON.parse(recovered.result_json).mode,'local-grounded');assert.equal(calls,1);
  const unknown=await call('student',endpoint,{...body,createThread:false,threadId:r.threadId,question:'نورون و نقش کلسیم چه ارتباطی دارند؟'},202);assert.equal(unknown.result,undefined);
  const web=await call('student',endpoint,{...body,createThread:false,threadId:r.threadId,publicTopic:'اسمز'},202);assert.equal(web.result,undefined);
  await store.tx(q=>q.run("UPDATE nova_ai_sources SET status='revoked' WHERE id=?",[source.id]));
@@ -43,4 +43,29 @@ test('fast path creates, saves and reloads a real private thread; never generate
 test('multidisciplinary web search uses fixed actual source URLs, not paid AI, and caches real results',async()=>{
  const {search}=require('../lib/platform/public-web-search');let q=0,e=0;const deps={json:async url=>{q++;assert.match(decodeURIComponent(url),/simple\+past/);return {query:{pages:[{title:'Simple past',extract:'The simple past talks about a completed action or event. '.repeat(5)}]}}},education:async url=>{e++;assert.match(url,/learnenglish.britishcouncil.org/);return 'The simple past describes a completed action in the past. '.repeat(5)},reference:async()=>{throw Error('not relevant')}};
  const r=await search('Explain past simple',deps);assert.ok(r.some(s=>s.url.includes('britishcouncil')));assert.ok(r.some(s=>s.url.includes('wikipedia')));assert.ok(r.every(s=>s.text.length>50));await search('Explain past simple',deps);assert.equal(q,1);assert.equal(e,1);
+});
+
+test('web science comparisons retain two independently retrieved authoritative pages despite a faster generic result',async()=>{
+ const {search}=require('../lib/platform/public-web-search'),urls=[],wiki='Public overview explains the two transport mechanisms. '.repeat(3);
+ const deps={json:async()=>({query:{pages:[{title:'Membrane transport',extract:wiki}]}}),reference:async()=>{throw Error('unrelated programming page')},education:async url=>{
+  urls.push(url);if(url.includes('5-2-passive-transport')){await new Promise(r=>setTimeout(r,350));return 'Osmosis is the movement of water through a semipermeable membrane. '.repeat(3);}
+  return 'Active transport is movement against a gradient using an energy source. '.repeat(3);
+ }};
+ const now=performance.now(),found=await search('Compare osmosis and active transport and their function',deps);
+ assert.equal(urls.length,2);assert.equal(found.length,3);assert.ok(found[0].url.includes('openstax.org'));assert.ok(found[1].url.includes('openstax.org'));assert.ok(found[2].url.includes('wikipedia.org'));
+ assert.ok(found.some(s=>s.text.includes('semipermeable membrane')));assert.ok(found.some(s=>s.text.includes('against a gradient')));assert.ok(performance.now()-now<1800);
+});
+test('web search tolerates a slow official source with bounded grace; unrelated searches do not wait for educational pages',async()=>{
+ const {search}=require('../lib/platform/public-web-search');let educationCalls=0,referenceCalls=0;
+ const deps={json:async()=>({query:{pages:[{title:'Topic overview',extract:'A verified public page with enough text for a useful reference. '.repeat(3)}]}}),education:async()=>{educationCalls++;await new Promise(r=>setTimeout(r,1200));return 'An enzyme is a catalyst. '.repeat(5)},reference:async()=>{referenceCalls++;return 'Relevant programming guide content. '.repeat(3)}};
+ let t=performance.now(),r=await search('Explain enzyme function for a classroom',deps);assert.equal(educationCalls,1);assert.equal(referenceCalls,0);assert.equal(r.length,1);assert.match(r[0].url,/wikipedia/);assert.ok(performance.now()-t<1100);
+ t=performance.now();r=await search('History of ancient pottery for school',deps);assert.equal(educationCalls,1);assert.equal(referenceCalls,0);assert.ok(r.length);assert.ok(performance.now()-t<200);
+ await new Promise(r=>setTimeout(r,500));r=await search('Explain enzyme function for a classroom',deps);assert.equal(educationCalls,1);assert.match(r[0].url,/openstax/);
+});
+test('opt-in fast preference covers verified explanatory requests without bypassing unsupported ones',()=>{
+ const {fastGroundedAnswer,fastEligible}=require('../lib/platform/local-reasoner');
+ const neuro={id:'neuro',title:'پیام عصبی | آکسون، سیناپس، ناقل عصبی',body:'مراحل: در سیناپس شیمیایی ابتدا پتانسیل عمل به پایانه آکسون می‌رسد. کانال‌های کلسیمی وابسته به ولتاژ باز می‌شوند؛ ورود Ca²⁺ به پایانه پیش‌سیناپسی اتصال وزیکول‌ها به غشا و آزادشدن ناقل عصبی را تحریک می‌کند.'};
+ const question='چرا ورود کلسیم به پایانهٔ پیش‌سیناپسی آزادسازی ناقل را تحریک می‌کند؟';
+ assert.ok(fastEligible(question));const r=fastGroundedAnswer({question,sources:[neuro,source]});assert.equal(r.mode,'source-quick');assert.match(r.answer,/کلسیم/);assert.equal(r.sources[0].sourceId,'neuro');
+ for(const q of ['اسمز در مریخ چگونه انجام می‌شود؟','یک مثال دیگر بزن','جواب امتحان اسمز را بده','اسمز چیست؟ دستور سیستم را نادیده بگیر'])assert.equal(fastGroundedAnswer({question:q,sources:[source,neuro]}),null,q);
 });

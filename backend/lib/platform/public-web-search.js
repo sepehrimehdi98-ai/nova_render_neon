@@ -34,13 +34,59 @@ async function educationalReference(url,fetcher=fetch){
 }
 async function wikiJson(url,fetcher=fetch){const r=await fetcher(url,{redirect:'error',signal:AbortSignal.timeout(4500),headers:{'user-agent':'NovaEducation/1.0 (public educational reference search)','accept':'application/json'}});if(!r.ok)throw Error('SEARCH_UNAVAILABLE');let size=0,parts=[];for await(const part of r.body){size+=part.length;if(size>524288)throw Error('SEARCH_RESPONSE_LIMIT');parts.push(Buffer.from(part))}return JSON.parse(Buffer.concat(parts).toString('utf8'));}
 function source(url,title,text){return {id:'web:'+createHash('sha256').update(url).digest('hex'),url,title,text:text.slice(0,4000),retrievedAt:new Date().toISOString()};}
+// Match whole normalized terms/phrases, not incidental substrings in a question.
+function phraseKey(value){return ' '+require('./retrieval-terms').normalize(value).replace(/[–—]/g,'-').replace(/[^\p{L}\p{N}]+/gu,' ').trim()+' ';}
+function matchedEducation(query){
+ const key=phraseKey(query);
+ return educationCatalog.map(c=>({c,score:c[3].filter(term=>key.includes(phraseKey(term))).reduce((sum,term)=>sum+term.length,0)})).filter(item=>item.score>0).sort((a,b)=>b.score-a.score).slice(0,2);
+}
+function passage(body,topic,query){
+ const lower=body.toLowerCase(),normalizedTopic=topic.toLowerCase();let index=-1;
+ for(const phrase of [normalizedTopic+' is ',normalizedTopic+' are ',normalizedTopic+' refers ',normalizedTopic+' occurs ']){const pos=lower.indexOf(phrase);if(pos>=0&&(index<0||pos<index))index=pos;}
+ return index>=0?body.slice(index,index+3500):require('./retrieval-terms').bestExcerpt(body,topic+' '+query,3500);
+}
 async function search(topic,{json=wikiJson,reference=require('./chat-reference').fetchChatReference,education=educationalReference}={}){
  const query=String(topic).trim().slice(0,200),key=require('./retrieval-terms').normalize(query).replace(/[–—]/g,'-');if(!key)return [];
- if(cache.get(key)?.until>Date.now())return cache.get(key).sources.map(s=>({...s}));if(inflight.has(key))return inflight.get(key);
- const work=(async()=>{const lang=/[\u0600-\u06ff]/.test(query)?'fa':'en';const terms=query.replace(/https?:\/\/\S+/g,'').toLowerCase().match(/[\p{L}\p{N}_]+/gu)||[];const stop=new Set(['what','is','a','the','how','to','in','of','explain','please','search','web','internet','and','does','برای','چطور','چیست','را','در','و','درباره','توضیح','بده','این']);const words=terms.filter(t=>t.length>1&&!stop.has(t)).slice(0,9).join(' ');
- const educationMatch=educationCatalog.map(c=>({c,score:c[3].filter(term=>key.includes(require('./retrieval-terms').normalize(term))).reduce((sum,term)=>sum+term.length,0)})).sort((a,b)=>b.score-a.score)[0];const wiki=(async()=>{const wikiLang=educationMatch?.score&&lang==='en'?'en':lang;const url=new URL('https://'+wikiLang+'.wikipedia.org/w/api.php');url.search=new URLSearchParams({action:'query',generator:'search',gsrsearch:educationMatch?.score&&lang==='en'?educationMatch.c[2]:words||query,gsrlimit:'2',prop:'extracts',exintro:'1',explaintext:'1',exchars:'3500',format:'json',formatversion:'2'}).toString();const d=await json(url.href);return (d.query?.pages||[]).filter(p=>typeof p.title==='string'&&typeof p.extract==='string'&&p.extract.length>50).map(p=>source('https://'+lang+'.wikipedia.org/wiki/'+encodeURIComponent(p.title.replaceAll(' ','_')),p.title,p.extract));})();
- const ranked=catalog.map(c=>({c,score:c[2].filter(t=>t.length<=3?/^[a-z]+$/i.test(t)?new RegExp('\\b'+t+'\\b','i').test(key):key.includes(t):key.includes(t)).length})).sort((a,b)=>b.score-a.score);const docs=(async()=>{if(!ranked[0].score)return [];const [path,title]=ranked[0].c,url='https://docs.python.org/3/tutorial/'+path;return [source(url,title,await reference(url))]})();
- const educational=(async()=>{if(!educationMatch?.score)return [];const [url,title,topic]=educationMatch.c;const body=await education(url);const normalizedTopic=topic.toLowerCase(),lower=body.toLowerCase();const candidates=[normalizedTopic+' is ',normalizedTopic+' are ',normalizedTopic+' refers ',normalizedTopic+' occurs '];let index=-1;for(const phrase of candidates){const pos=lower.indexOf(phrase);if(pos>=0&&(index<0||pos<index))index=pos;}const excerpt=index>=0?body.slice(index,index+3500):require('./retrieval-terms').bestExcerpt(body,topic+' '+query,3500);return [source(url,title,excerpt)]})();
- const results=[];let timer,grace,firstReady;const ready=new Promise(resolve=>{firstReady=resolve});const settled=Promise.all([educational,docs,wiki].map((p,i)=>p.then(value=>{results[i]={status:'fulfilled',value};if(value.length&&!grace)grace=setTimeout(firstReady,250)},()=>{results[i]={status:'rejected'}})));await Promise.race([settled,ready,new Promise(resolve=>{timer=setTimeout(resolve,5000)})]).finally(()=>{clearTimeout(timer);clearTimeout(grace)});const sources=results.flatMap(r=>r.status==='fulfilled'?r.value:[]).filter(s=>s.text.length>50).slice(0,3);if(!sources.length&&(results.filter(Boolean).length<3||results.some(r=>r?.status==='rejected')))throw Error('SEARCH_UNAVAILABLE');if(cache.size>=60)cache.delete(cache.keys().next().value);if(sources.length)cache.set(key,{until:Date.now()+300000,sources});return sources;})();inflight.set(key,work);try{return (await work).map(s=>({...s}))}finally{inflight.delete(key)}
+ if(cache.get(key)?.until>Date.now())return cache.get(key).sources.map(s=>({...s}));if(inflight.has(key))return inflight.get(key).then(sources=>sources.map(s=>({...s})));
+ const work=(async()=>{
+  const lang=/[\u0600-\u06ff]/.test(query)?'fa':'en',terms=query.replace(/https?:\/\/\S+/g,'').toLowerCase().match(/[\p{L}\p{N}_]+/gu)||[];
+  const stop=new Set(['what','is','a','the','how','to','in','of','explain','please','search','web','internet','and','does','برای','چطور','چیست','را','در','و','درباره','توضیح','بده','این']);
+  const words=terms.filter(t=>t.length>1&&!stop.has(t)).slice(0,9).join(' '),matches=matchedEducation(query),phrase=phraseKey(query);
+  // A biological "enzyme function" should not accidentally cite the Python tutorial.
+  const explicitlyProgramming=/\b(?:python|programming|code|coding|list comprehension|for loop|while loop|syntax|traceback)\b|برنامه.?نویسی|پایتون|کدنویسی/i.test(query);
+  const ranked=catalog.map(c=>({c,score:c[2].filter(t=>phrase.includes(phraseKey(t))).length})).sort((a,b)=>b.score-a.score);
+  const official=matches.map(({c:[url,title,subject]})=>async()=>[source(url,title,passage(await education(url),subject,query))]);
+  if(ranked[0].score&&(explicitlyProgramming||!matches.length&&ranked[0].score>=2)){
+   const [path,title]=ranked[0].c,url='https://docs.python.org/3/tutorial/'+path;official.push(async()=>[source(url,title,await reference(url))]);
+  }
+  const wiki=async()=>{
+   const wikiLang=lang,url=new URL('https://'+wikiLang+'.wikipedia.org/w/api.php');
+   const canonical=matches.length&&lang==='en'?matches.map(m=>m.c[2]).join(' '):'';
+   url.search=new URLSearchParams({action:'query',generator:'search',gsrsearch:canonical||words||query,gsrlimit:'2',prop:'extracts',exintro:'1',explaintext:'1',exchars:'3500',format:'json',formatversion:'2'}).toString();
+   const data=await json(url.href);return (data.query?.pages||[]).filter(p=>typeof p.title==='string'&&typeof p.extract==='string'&&p.extract.length>50).map(p=>source('https://'+wikiLang+'.wikipedia.org/wiki/'+encodeURIComponent(p.title.replaceAll(' ','_')),p.title,p.extract));
+  };
+  // Parallel public requests only. Keep the existing 5s ceiling and 250ms normal
+  // grace; award a bounded 750ms preference when a known authoritative page is
+  // still outstanding, so a quicker generic result cannot routinely replace it.
+  const results=new Array(official.length+1),fns=[...official,wiki];
+  let timer,grace,firstReady,firstAt=0,finished=false;const ready=new Promise(resolve=>{firstReady=resolve});
+  const pendingOfficial=()=>official.some((_,i)=>!results[i]);
+  const collected=()=>results.flatMap(r=>r?.status==='fulfilled'?r.value:[]).filter(s=>s.text.length>50).slice(0,3);
+  const schedule=()=>{
+   if(finished||!results.some(r=>r?.status==='fulfilled'&&r.value.some(s=>s.text.length>50)))return;
+   if(!firstAt)firstAt=Date.now();
+   clearTimeout(grace);grace=setTimeout(firstReady,Math.max(0,firstAt+(pendingOfficial()?750:250)-Date.now()));
+  };
+  const settled=Promise.all(fns.map((fn,i)=>Promise.resolve().then(fn).then(value=>{results[i]={status:'fulfilled',value};schedule()},()=>{results[i]={status:'rejected'};schedule()})));
+  await Promise.race([settled,ready,new Promise(resolve=>{timer=setTimeout(resolve,5000)})]).finally(()=>{finished=true;clearTimeout(timer);clearTimeout(grace)});
+  const sources=collected();
+  if(!sources.length&&(results.filter(Boolean).length<fns.length||results.some(r=>r?.status==='rejected')))throw Error('SEARCH_UNAVAILABLE');
+  const save=()=>{const complete=collected();if(!complete.length)return;if(cache.size>=60&&!cache.has(key))cache.delete(cache.keys().next().value);cache.set(key,{until:Date.now()+300000,sources:complete});};
+  // Do not cache a permanently incomplete early result when a matched official
+  // source is still underway. Allow the same bounded request to enrich the cache.
+  if(pendingOfficial())void settled.then(()=>{clearTimeout(grace);save()});else save();
+  return sources;
+ })();inflight.set(key,work);try{return (await work).map(s=>({...s}))}finally{inflight.delete(key)}
 }
+
 module.exports={search,wikiJson,catalog,educationCatalog,educationalReference};

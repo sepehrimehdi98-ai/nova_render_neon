@@ -8,6 +8,7 @@ import {Paperclip,X,BookOpen,ChevronDown} from 'lucide-react';
 import AiMessage from '../../AiMessage';
 import AiWorking,{aiWorkState} from '../../AiWorking';
 import AiEvidence from '../../AiEvidence';
+import AiResponseStatus from '../../AiResponseStatus';
 import {Copy,RotateCcw} from 'lucide-react';
 import './assistant-polish.css';
 import ChatPurpose from '../../ChatPurpose';
@@ -264,7 +265,7 @@ export default function AssistantPage() {
                       {message.role === 'bot' ? 'دستیار نووا' : 'شما'}
                     </b>
                     {message.context&&<small className="student-ai-message-context">{message.context}</small>}
-                    {message.result&&(message.result.mode==='local'||message.result.mode==='local-excerpts')&&<span className="student-ai-local-label">استخراج مستقیم منابع · پاسخ تولیدشده با AI نیست</span>}{message.result?.mode==='source-quick'&&<span className="student-ai-local-label">پاسخ سریع از منبع تأییدشدهٔ دوره · بدون تولید AI</span>}{message.result?.mode==='web-excerpts'&&<span className="student-ai-local-label">گزیدهٔ مستقیم منابع وب · بدون تولید AI</span>}<AiMessage text={message.result?String(message.result.answer||''):message.text}/>{message.result&&<AiEvidence sources={message.result.sources} webStatus={message.result.webStatus} linkNotices={message.result.linkNotices} mode={message.result.mode} verification={message.result.verification}/>} {message.retry&&<div className="ai-retry-card"><p>{message.failedReason}</p><div className="student-ai-retry-actions"><button type="button" disabled={typing} onClick={()=>restoreRetry(message)}><RotateCcw size={15}/>ویرایش و ارسال دوباره</button>{message.fallback&&<button type="button" disabled={typing} onClick={()=>void localFallback(message)}><BookOpen size={15}/>استخراج از منابع دوره</button>}</div></div>}
+                    {message.result&&<AiResponseStatus result={message.result}/>}<AiMessage text={message.result?String(message.result.answer||''):message.text}/>{message.result&&<AiEvidence sources={message.result.sources} webStatus={message.result.webStatus} linkNotices={message.result.linkNotices} mode={message.result.mode} verification={message.result.verification}/>} {message.retry&&<div className="ai-retry-card"><p>{message.failedReason}</p><div className="student-ai-retry-actions"><button type="button" disabled={typing} onClick={()=>restoreRetry(message)}><RotateCcw size={15}/>ویرایش و ارسال دوباره</button>{message.fallback&&<button type="button" disabled={typing} onClick={()=>void localFallback(message)}><BookOpen size={15}/>استخراج از منابع دوره</button>}</div></div>}
                     {message.role==='bot'&&<div className="student-ai-response-actions"><button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(message.text);setNotice('پاسخ کپی شد.')}catch{setNotice('کپی خودکار ممکن نیست؛ متن پاسخ را انتخاب کنید.')}}}><Copy size={14}/>کپی پاسخ</button>{message.error&&<button type="button" disabled={typing} onClick={()=>{setInput([...messages.slice(0,index)].reverse().find(m=>m.role==='user')?.text||'');inputRef.current?.focus()}}><RotateCcw size={14}/>ویرایش و ارسال دوباره</button>}</div>}
                   </div>
                 </div>
