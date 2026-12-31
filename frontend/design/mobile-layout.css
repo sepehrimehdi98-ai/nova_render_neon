@@ -68,3 +68,10 @@
  .platform-shell :is(.btn,.studio-button,.studio-icon-button,.teacher-icon-button,.admin-live-nav nav button){min-height:44px}
  .platform-shell :is(.studio-icon-button,.teacher-icon-button){min-width:44px}
 }
+
+/* Seven 44px targets cannot fit in a 320px dock in one row. Reflow instead of clipping. */
+@media(max-width:360px){
+ .platform-shell .nova-student-shell>nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;box-sizing:border-box;width:auto;min-width:0}
+ .platform-shell .nova-student-shell>nav>a{min-width:0;padding-inline:0;width:100%;min-height:44px}
+ .platform-shell .nova-student-shell>div>main{padding-bottom:132px}
+}

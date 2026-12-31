@@ -212,7 +212,7 @@ export function Logo() {
       </span>
       <span>
         <b className="block text-[18px] leading-5 text-[#1d1633]">نووا</b>
-        <small className="text-[10px] text-[#8c869a]">آکادمی برنامه‌نویسی</small>
+        <small className="text-[10px] text-[#8c869a]">پلتفرم آموزشی</small>
       </span>
     </Link>
   )
@@ -284,7 +284,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
               </span>
               <span className="hidden text-right sm:block">
                 <b className="block text-[11px]">{userName||'دانش‌آموز'}</b>
-                <small className="text-[9px] text-[#9a94a4]">دانش‌آموز پایتون</small>
+                <small className="text-[9px] text-[#9a94a4]">دانش‌آموز نووا</small>
               </span>
             </Link>
           </div>

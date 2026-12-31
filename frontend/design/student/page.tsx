@@ -13,6 +13,17 @@ import { Icon, SectionHead } from './nova-ui'
 export default function HomePage() {
   const [learning,setLearning]=useState<any>(null);useEffect(()=>{api('/profile/account').then(r=>setLearning(r.learning)).catch(()=>{})},[]);
   const [userName,setUserName]=useState(''),[previewAvailable,setPreviewAvailable]=useState<boolean|null>(null);useEffect(()=>{api('/me').then(r=>{setUserName(r.user.name.split(' ')[0]);setPreviewAvailable(r.reportPreviewAvailable===true)}).catch(()=>setPreviewAvailable(false))},[]);
+  const [programming,setProgramming]=useState(false);
+  useEffect(()=>{
+    let live=true;
+    api('/courses').then(({courses})=>{
+      const selected=new URLSearchParams(location.search).get('course');
+      const codeCourse=(c:any)=>/پایتون|برنامه.?نویسی|python|programming|coding/i.test(String(c.title||'')+' '+String(c.metadata?.subject||''));
+      const current=courses.find((c:any)=>c.id===selected);
+      if(live)setProgramming(current?codeCourse(current):courses.length>0&&courses.every(codeCourse));
+    }).catch(()=>{});
+    return()=>{live=false};
+  },[]);
   const [pointer, setPointer] = useState({ x: 70, y: 35 })
   const move = (e: PointerEvent<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect()
@@ -34,7 +45,7 @@ export default function HomePage() {
             مسیر امروزت آماده‌ست
           </span>
           <h1 className="text-[29px] font-black leading-[1.5] md:text-[39px]">
-            سلام {userName}، آماده‌ای کد بزنی؟
+            سلام {userName}، {programming?'آماده‌ای کد بزنی؟':'آماده‌ای یادگیری رو ادامه بدی؟'}
           </h1>
           <p className="mt-2 max-w-[460px] text-xs leading-7 text-[#c9bbe8]">
             درس‌های دوره‌ات را ادامه بده، برنامه‌ات را تنظیم کن و قدم بعدی یادگیری را انتخاب کن.
@@ -45,7 +56,8 @@ export default function HomePage() {
             <Link href="/exams" className="sh-exams">آزمون‌های من <Icon name="arrow" className="size-4 rotate-180"/></Link>
           </div>
         </div>
-        <div className="student-hero-animation relative z-10 mx-auto h-[220px] w-full max-w-[330px]" aria-label="نمونه کد پایتون">
+        <div className="student-hero-animation relative z-10 mx-auto h-[220px] w-full max-w-[330px]" aria-label={programming?"نمونه کد پایتون":"مسیر یادگیری امروز"}>
+          {programming?<>
           <div
             className="code-window float-slow absolute left-0 top-8 w-[260px] rounded-2xl border border-white/10 bg-[#1d123a]/90 p-4 font-mono text-[11px] leading-6 shadow-2xl"
             dir="ltr"
@@ -71,15 +83,18 @@ export default function HomePage() {
           </div>
           <span className="absolute right-4 top-0 rounded-xl bg-[#ff7657] px-3 py-2 font-mono text-xs shadow-lg">
             print()
-          </span>
+          </span></>:<div className="student-hero-learning" dir="rtl">
+            <div className="student-hero-learning-title"><Icon name="book" className="size-5"/>مسیر یادگیری</div>
+            {['مطالعه و یادگیری','تمرین و تثبیت','سنجش و پیشرفت'].map((step,i)=><div className="student-hero-learning-step" key={step}><span>{(i+1).toLocaleString('fa-IR')}</span><strong>{step}</strong></div>)}
+          </div>}
         </div>
       </section>
 
-      <div className="mt-7 grid gap-7 xl:grid-cols-[1fr_340px]">
-        <div>
+      <div className="student-home-report-grid mt-7 grid grid-cols-1 gap-7 xl:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="min-w-0">
           <StudentActivitySummary/><StudentDashboardChange previewAvailable={previewAvailable}/>
         </div>
-        <aside className="space-y-5">
+        <aside className="min-w-0 space-y-5">
           <div className="student-home-achievement rounded-[26px] bg-[#e9f7c9] p-5">
             <div className="flex items-start justify-between">
               <div>

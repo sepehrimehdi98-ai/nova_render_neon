@@ -112,3 +112,20 @@
  .platform-shell.platform-student .student-coding-hero h1,.platform-shell.platform-teacher .hero h2{font-size:27px}
  .platform-shell.platform-student .student-hero-animation{height:230px}
 }
+
+/* Mobile teacher dashboard: preserve both actions while avoiding a decorative first-screen takeover. */
+@media(max-width:760px){
+ .platform-shell.platform-teacher .hero{min-height:0;padding:20px;gap:14px}
+ .platform-shell.platform-teacher .hero h2{font-size:27px;line-height:1.55;margin:9px 0 12px}
+ .platform-shell.platform-teacher .hero .light-btn{margin-top:16px}
+ .platform-shell.platform-teacher .hero-art{min-height:126px;height:126px;margin-top:0}
+ .platform-shell.platform-teacher .hero-art .sun{width:84px;height:84px;top:8px;right:auto;left:36%}
+ .platform-shell.platform-teacher .hero-art .book-art{width:108px;height:70px;right:auto;left:33%;bottom:8px;box-shadow:8px 5px 0 #c7baf0}
+ .platform-shell.platform-teacher .hero-art .book-art span{margin:14px 18px}
+ .platform-shell.platform-teacher .hero-art .float-card{font-size:11px;padding:8px;max-width:175px}
+ .platform-shell.platform-teacher .hero-art .fc1{left:auto;right:8px;top:8px;min-height:44px}
+ .platform-shell.platform-teacher .hero-art .fc2{left:8px;right:auto;top:auto;bottom:8px}
+ .platform-shell.platform-student .student-coding-hero:has(.student-hero-learning){min-height:0;padding:20px;gap:16px}
+ .platform-shell.platform-student .student-coding-hero:has(.student-hero-learning) .student-home-actions{margin-top:16px}
+ .platform-shell.platform-student .student-hero-animation:has(.student-hero-learning){height:auto;max-width:100%;margin:0 auto}
+}
