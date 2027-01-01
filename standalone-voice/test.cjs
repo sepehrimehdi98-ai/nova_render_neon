@@ -231,3 +231,23 @@ test('a trailing comma or colon becomes a sentence boundary for TTS without chan
  for(const p of ['،',',','؛',':'])assert.equal(await v.normalize({text:'تبخیر یعنی تبدیل آب به بخار'+p}),'تبخیر یعنی تبدیل آب به بخار.');
  assert.equal(await v.normalize({text:'تبخیر چیست؟'}),'تبخیر چیست؟');
 });
+
+test('negative quantities and compound units are spoken without mangling science',async()=>{
+ const {speechText}=await import('./server/voice-speech-text.mjs');
+ for(const [input,expected] of [['شتاب −۹٫۸ m/s² است.','شتاب منفی نه ممیز هشت متر بر مجذور ثانیه است.'],['سرعت ۵ km/h است.','سرعت پنج کیلومتر بر ساعت است.'],['غلظت ۰٫۵ mol/L است.','غلظت صفر ممیز پنج مول بر لیتر است.'],['دمای −۵°C است.','دمای منفی پنج درجه سلسیوس است.'],['غلظت ۱۰۰۰ mg/L است.','غلظت یک هزار میلی گرم بر لیتر است.']])assert.equal(speechText(input),expected);
+});
+
+test('new spoken turn waits for canceled voice lease, does not overlap or retry GPU',async()=>{
+ let active=0,peak=0,calls=0,started;const began=new Promise(r=>started=r);
+ const provider=async(url,opt)=>{
+  if(url.includes('openrouter'))return fake(url,opt);
+  calls++;active++;peak=Math.max(peak,active);
+  if(calls===1){started();try{await new Promise((resolve,reject)=>opt.signal.addEventListener('abort',()=>setTimeout(()=>reject(Error('aborted')),100),{once:true}));}finally{active--;}}
+  active--;return new Response(wav(),{headers:{'content-type':'audio/wav'}});
+ };
+ const app=createServer({env,upstreamFetch:provider});app.listen(0,'127.0.0.1');await new Promise(r=>app.once('listening',r));const url='http://127.0.0.1:'+app.address().port;
+ try{const u=await post(url,'/api/unlock',{code:env.NOVA_DEMO_ACCESS_CODE});const c=u.headers.get('set-cookie').split(';')[0];const question={question:'تبخیر چیست؟',topic:'physics',voice:true};
+  await(await post(url,'/api/chat',question,c)).text();const first=post(url,'/api/synthesize',{text:'تبخیر یعنی تبدیل آب به بخار.'},c);await began;
+  await(await post(url,'/api/chat',question,c)).text();const second=await post(url,'/api/synthesize',{text:'تبخیر یعنی تبدیل آب به بخار.'},c);assert.equal(second.status,200);assert.equal((await first).status,409);assert.equal(calls,2);assert.equal(peak,1);
+ }finally{app.closeAllConnections();await new Promise(r=>app.close(r));}
+});
