@@ -1,7 +1,29 @@
 'use strict';
 const {createHash}=require('node:crypto');
 const MAX=2880044;
-const err=(status,message)=>Object.assign(new Error(message),{status});
+const err=(status,message,voiceCode='voice_unavailable')=>Object.assign(new Error(message),{status,voiceCode});
+const KNOWN={
+ pronunciation_unverified:'تلفظ این بخش تأیید نشد؛ متن پاسخ حفظ شده است.',
+ voice_timeout:'آماده‌سازی صدا بیش از حد طول کشید؛ متن پاسخ حفظ شده است.',
+ stage_expired:'زمان آزمایش صوت به پایان رسیده است.',
+ voice_unconfigured:'سرویس صوتی هنوز متصل نیست.',
+ voice_busy:'سرویس صوتی مشغول است؛ متن پاسخ حفظ شده است.',
+ invalid_text:'این بخش برای خواندن صوتی مناسب نیست.',
+ voice_unavailable:'خواندن صوتی موقتاً در دسترس نیست.',
+ invalid_audio:'پاسخ صوتی معتبر نیست.'
+};
+// Read only a small, known structured error, never pass provider text or credentials through.
+async function upstreamError(response){
+ if(response.status===401||response.status===403)return err(503,'اتصال امن سرویس صوتی برقرار نیست.','voice_auth');
+ if(response.status===429)return err(429,KNOWN.voice_busy,'voice_busy');
+ let code='voice_unavailable';
+ if(response.headers.get('content-type')?.split(';')[0]==='application/json'&&response.body){
+  try{const chunks=[];let total=0;for await(const chunk of response.body){total+=chunk.byteLength;if(total>2048)break;chunks.push(Buffer.from(chunk));}
+   if(total<=2048){const v=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(typeof v.error==='string'&&Object.hasOwn(KNOWN,v.error))code=v.error;}
+  }catch{}
+ }
+ return err(code==='voice_busy'?429:503,KNOWN[code],code);
+}
 function config(env=process.env){
  if(env.NOVA_VOICE_ENABLED!=='true')return null;
  const base=env.NOVA_VOICE_ORIGIN||'',key=env.NOVA_VOICE_SHARED_SECRET||'';
@@ -18,19 +40,19 @@ function config(env=process.env){
  return {url:u.origin+'/synthesize',key,modalHeaders,timeout};
 }
 function verifyWav(buf){
- if(!Buffer.isBuffer(buf)||buf.length<4844||buf.length>MAX||buf.toString('ascii',0,4)!=='RIFF'||buf.readUInt32LE(4)!==buf.length-8||buf.toString('ascii',8,12)!=='WAVE')throw err(503,'پاسخ صوتی معتبر نیست.');
- let off=12,fmt=false,data=false;while(off+8<=buf.length){let name=buf.toString('ascii',off,off+4),size=buf.readUInt32LE(off+4),start=off+8,end=start+size;if(end>buf.length)throw err(503,'پاسخ صوتی معتبر نیست.');if(name==='fmt '){if(fmt||size<16||buf.readUInt16LE(start)!==1||buf.readUInt16LE(start+2)!==1||buf.readUInt32LE(start+4)!==24000||buf.readUInt16LE(start+14)!==16)throw err(503,'پاسخ صوتی معتبر نیست.');fmt=true;}else if(name==='data'){if(data||size<4800||size%2)throw err(503,'پاسخ صوتی معتبر نیست.');data=true;}off=end+(size%2);}
- if(!fmt||!data||off!==buf.length)throw err(503,'پاسخ صوتی معتبر نیست.');return buf;
+ if(!Buffer.isBuffer(buf)||buf.length<4844||buf.length>MAX||buf.toString('ascii',0,4)!=='RIFF'||buf.readUInt32LE(4)!==buf.length-8||buf.toString('ascii',8,12)!=='WAVE')throw err(503,'پاسخ صوتی معتبر نیست.','invalid_audio');
+ let off=12,fmt=false,data=false;while(off+8<=buf.length){let name=buf.toString('ascii',off,off+4),size=buf.readUInt32LE(off+4),start=off+8,end=start+size;if(end>buf.length)throw err(503,'پاسخ صوتی معتبر نیست.','invalid_audio');if(name==='fmt '){if(fmt||size<16||buf.readUInt16LE(start)!==1||buf.readUInt16LE(start+2)!==1||buf.readUInt32LE(start+4)!==24000||buf.readUInt16LE(start+12)!==2||buf.readUInt32LE(start+8)!==48000||buf.readUInt16LE(start+14)!==16)throw err(503,'پاسخ صوتی معتبر نیست.','invalid_audio');fmt=true;}else if(name==='data'){if(data||size<4800||size%2)throw err(503,'پاسخ صوتی معتبر نیست.','invalid_audio');if(!buf.subarray(start,end).some(x=>x!==0))throw err(503,'پاسخ صوتی معتبر نیست.','invalid_audio');data=true;}off=end+(size%2);}
+ if(!fmt||!data||off!==buf.length)throw err(503,'پاسخ صوتی معتبر نیست.','invalid_audio');return buf;
 }
 async function synthesize(cfg,text,{fetcher=fetch,signal}={}){
  if(!cfg)throw err(503,'خواندن صوتی در دسترس نیست.');
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),cfg.timeout||12000),abort=()=>controller.abort();signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();
  try{
  const response=await fetcher(cfg.url,{method:'POST',redirect:'error',headers:{authorization:'Bearer '+cfg.key,'content-type':'application/json',accept:'audio/wav',...(cfg.modalHeaders||{})},body:JSON.stringify({text}),signal:controller.signal});
- if(response.status===429)throw err(429,'سرویس صوتی مشغول است.');if(!response.ok||response.headers.get('content-type')?.split(';')[0]!=='audio/wav'||!response.body)throw err(503,'خواندن صوتی موقتاً در دسترس نیست.');
- const length=response.headers.get('content-length');if(length!==null&&(!/^\d+$/.test(length)||Number(length)>MAX))throw err(503,'پاسخ صوتی معتبر نیست.');
+ if(!response.ok)throw await upstreamError(response);if(response.headers.get('content-type')?.split(';')[0]!=='audio/wav'||!response.body)throw err(503,KNOWN.invalid_audio,'invalid_audio');
+ const length=response.headers.get('content-length');if(length!==null&&(!/^\d+$/.test(length)||Number(length)>MAX))throw err(503,'پاسخ صوتی معتبر نیست.','invalid_audio');
  const chunks=[];let total=0;for await(const chunk of response.body){total+=chunk.byteLength;if(total>MAX){controller.abort();throw err(503,'پاسخ صوتی بیش از حد بزرگ است.');}chunks.push(Buffer.from(chunk));}return verifyWav(Buffer.concat(chunks,total));
- }catch(e){if(e.status===429||e.status===503)throw e;throw err(503,'خواندن صوتی موقتاً در دسترس نیست.');}finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
+ }catch(e){if(signal?.aborted)throw err(409,'پخش صوتی متوقف شد.','voice_cancelled');if(controller.signal.aborted&&e.voiceCode!=='invalid_audio')throw err(503,KNOWN.voice_timeout,'voice_timeout');if(e.status===429||e.status===503)throw e;throw err(503,KNOWN.voice_unavailable,'voice_unavailable');}finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
 }
 async function normalize(data){
  if(!data||Object.keys(data).length!==1||typeof data.text!=='string'||data.text.length>160||!/[آ-ی]/.test(data.text)||/https?:\/\/|sk-or-|hf_[a-z0-9]{10,}|[\u0000-\u001f]/i.test(data.text))throw err(400,'متن صوتی معتبر نیست.');
