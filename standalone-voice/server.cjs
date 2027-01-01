@@ -9,7 +9,18 @@ const fail=(status,msg)=>Object.assign(new Error(msg),{status});
 function digest(s){return crypto.createHash('sha256').update(s).digest();}
 function eq(a,b){return typeof a==='string'&&typeof b==='string'&&crypto.timingSafeEqual(digest(a),digest(b));}
 function clean(s){return typeof s==='string'&&s.trim().length>0&&s.length<=1200&&!/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(s)&&!/(?:sk-or-|hf_[a-z0-9]{10,})/i.test(s);}
-const canonical=s=>s.normalize('NFKC').replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[^\p{L}\p{N}\s]/gu,' ').replace(/\s+/g,' ').trim();
+const speechSpan=s=>s.replace(/\s+/gu,' ').trim();
+function approvedSpan(text,answer){
+ const needle=speechSpan(text),haystack=speechSpan(answer);
+ if(!needle)return false;
+ const word=/[\p{L}\p{N}\p{M}\u200c]/u;
+ for(let at=haystack.indexOf(needle);at>=0;at=haystack.indexOf(needle,at+1)){
+  const end=at+needle.length;
+  if((at===0||!word.test(haystack[at-1]))&&(end===haystack.length||!word.test(haystack[end])))return true;
+ }
+ return false;
+}
+
 function createServer({env=process.env,upstreamFetch=fetch,rootDir=root,firstTokenMs=12000}={}){
  const sessions=new Map(),ttl=3600000,unlockLimit={count:0,since:Date.now()},chatLimit={count:0,since:Date.now()},voiceLimit={count:0,since:Date.now()};let providerCooldownUntil=0;
  const key=env.OPENROUTER_API_KEY||(/^sk-or-v1-[a-f0-9]{64}$/i.test(env.OPEN_API_KEY||'')?env.OPEN_API_KEY:'')||'',code=env.NOVA_DEMO_ACCESS_CODE||'';const chatConfigured=key.length>20&&code.length>=12&&(!env.OPENROUTER_MODEL||env.OPENROUTER_MODEL===MODEL);
@@ -45,7 +56,7 @@ function createServer({env=process.env,upstreamFetch=fetch,rootDir=root,firstTok
   }catch(e){if(!current()&&!timedOut&&s.currentChat!==ctrl){if(!res.writableEnded&&!res.destroyed){if(res.headersSent){event(res,'error',{error:'پاسخ قبلی متوقف شد.'});res.end();}else json(res,409,{error:'پاسخ قبلی متوقف شد.'});}return;}const delay='مدل هنوز پاسخ نداده است؛ دوباره سؤال بپرسید.';if(res.headersSent){event(res,'error',{error:timedOut?delay:e.scientific?'پاسخ با بررسی علمی سازگار نبود؛ لطفاً دوباره بپرسید.':e.quality?'بخشی از پاسخ از نظر نگارشی نامعتبر بود. لطفاً دوباره بپرسید.':'پاسخ کامل نشد؛ متن دریافت‌شده حفظ شده است.'});if(!res.writableEnded)res.end();}else if(!res.destroyed)json(res,timedOut?504:e.status||503,{error:timedOut?delay:e.status?e.message:'سرویس پاسخ‌دهی موقتاً در دسترس نیست.'});}
   finally{clearTimeout(timer);clearTimeout(firstTimer);res.removeListener('close',cancel);if(s.currentChat===ctrl){s.activeAnswer='';s.busy=false;s.currentChat=null;}}
  }
- async function say(req,res,d,s){if(!cfg())throw fail(503,'سرویس صوتی هنوز متصل نیست.');if(s.voicing)throw fail(429,'سرویس صوتی مشغول است.');if(Object.keys(d).join(',')!=='text'||!clean(d.text)||d.text.length>160)throw fail(400,'متن صوتی نامعتبر است.');const text=canonical(d.text),allowed=canonical(s.activeAnswer||s.lastAnswer);if(!text||!allowed.includes(text))throw fail(403,'فقط پاسخ همین گفتگو قابل خواندن است.');if(s.audioCount>=24)throw fail(429,'سقف صوت جلسه پر شده است.');s.voicing=true;const c=new AbortController();s.voiceAbort=c;const cancel=()=>{if(!res.writableEnded)c.abort()};res.on('close',cancel);
+ async function say(req,res,d,s){if(!cfg())throw Object.assign(fail(503,'سرویس صوتی هنوز متصل نیست.'),{voiceCode:'voice_unconfigured'});if(s.voicing)throw fail(429,'سرویس صوتی مشغول است.');if(Object.keys(d).join(',')!=='text'||!clean(d.text)||d.text.length>160)throw fail(400,'متن صوتی نامعتبر است.');if(!approvedSpan(d.text,s.activeAnswer||s.lastAnswer))throw fail(403,'فقط پاسخ همین گفتگو قابل خواندن است.');if(s.audioCount>=24)throw fail(429,'سقف صوت جلسه پر شده است.');s.voicing=true;const c=new AbortController();s.voiceAbort=c;const cancel=()=>{if(!res.writableEnded)c.abort()};res.on('close',cancel);
  try{const normalized=await voice.normalize(d);if(c.signal.aborted)throw fail(409,'پخش صوتی متوقف شد.');reserve(voiceLimit,60,86400000);s.audioCount++;const wav=await voice.synthesize(cfg(),normalized,{fetcher:upstreamFetch,signal:c.signal});if(!res.destroyed&&!c.signal.aborted){res.writeHead(200,{'Content-Type':'audio/wav','Content-Length':wav.length,'Cache-Control':'no-store'});res.end(wav);}}finally{if(s.voiceAbort===c){s.voiceAbort=null;s.voicing=false;}res.removeListener('close',cancel);}
  }
  const server=http.createServer(async(req,res)=>{
@@ -60,7 +71,7 @@ function createServer({env=process.env,upstreamFetch=fetch,rootDir=root,firstTok
     const s=auth(req);if(p==='/api/chat')return await chat(req,res,d,s);if(p==='/api/synthesize')return await say(req,res,d,s);if(p==='/api/reset'){if(s.busy||s.voicing)throw fail(409,'ابتدا گفتگو را متوقف کنید.');s.history=[];s.lastAnswer='';return json(res,200,{ok:true});}throw fail(404,'Not found');
    }
    if(req.method!=='GET'&&req.method!=='HEAD')throw fail(405,'Method not allowed');if(p.includes('..')||p.split('/').some(x=>x.startsWith('.')))throw fail(404,'Not found');const f=path.resolve(rootDir,'.'+(p==='/'?'/index.html':p));if(!f.startsWith(rootDir+path.sep)||!fs.existsSync(f)||!fs.statSync(f).isFile())throw fail(404,'Not found');const size=fs.statSync(f).size;res.writeHead(200,{'Content-Type':ct[path.extname(f)]||'application/octet-stream','Content-Length':size,'Cache-Control':p.includes('/assets/')||p.includes('/nova-voice/model-')?'public,max-age=86400':'no-cache'});if(req.method==='HEAD')return res.end();fs.createReadStream(f).pipe(res);
-  }catch(e){json(res,e.status||503,{error:e.status?e.message:'سرویس موقتاً در دسترس نیست.'});}
+  }catch(e){json(res,e.status||503,{error:e.status?e.message:'سرویس موقتاً در دسترس نیست.',...(e.voiceCode?{code:e.voiceCode}:{})});}
  });server.requestTimeout=15000;server.headersTimeout=10000;return server;
 }
 if(require.main===module)createServer().listen(Number(process.env.PORT||10000),'0.0.0.0',()=>console.log('Nova standalone ready'));
