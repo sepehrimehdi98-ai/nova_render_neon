@@ -32,7 +32,13 @@ const def=/(?:^| )(?:چیست|چیه|یعنی|تعریف|توضیح|what is|defi
 const complicated=/(?:^| )(?:چرا|چگونه|چطور|آیا|ایا|آیا|اگر|تفاوت|فرق|مقایسه|چه زمانی|چه موقع|چقدر|چند|محاسبه|اثبات|فرمول|رابطه|مقدار|سرعت|قیمت|امروز|جدیدترین|خبر|پیش بینی|why|how|when|compare|difference|calculate|prove|what if|how much|current|latest|price)(?: |$)/iu;
 const unsafe=/(?:^| )(?:دوز|درمان|بیماری|دارو|تشخیص بالینی|سرمایه گذاری|خرید|فروش|اخبار|هواشناسی|موقعیت|سیاسی|medical|disease|drug|diagnose|stock|weather|news)(?: |$)/iu;
 function result(text,concept){const card=cards.find(x=>x.id===concept.id);if(!card||!text)return null;return {text,reference:{id:card.id,source:card.source},concept:concept.aliases[0]};}
-function routeExample(c,history,lang){const examples=c.examples[lang],previous=history.filter(m=>m.role==='assistant').map(m=>norm(m.content));return examples.find(v=>!previous.some(p=>p.includes(norm(v))))||null;}
+function routeExample(c,history,lang){
+ const examples=c.examples[lang],previous=history.filter(m=>m.role==='assistant').map(m=>norm(m.content));
+ // The two reviewed evaporation examples use distinct objects, so reject
+ // paraphrases involving an already-used object (bowl/dish/container or clothes).
+ const tags=c.aliases[0]==='تبخیر'?(lang==='fa'?[/لباس|پارچه/u,/بشقاب|کاسه|ظرف|لیوان/u]:[/cloth|clothes|laundry/u,/dish|bowl|container|glass/u]):null;
+ return examples.find((v,i)=>!previous.some(p=>p.includes(norm(v))||(tags?.[i]?.test(p))))||null;
+}
 const numericText=s=>String(s).replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-0x6f0)).replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-0x660)).replace(/٫/g,'.');
 const fNum=n=>new Intl.NumberFormat('fa-IR',{maximumFractionDigits:4,useGrouping:false}).format(n);
 function unitValue(text,unit){
