@@ -19,26 +19,26 @@ export type Particle={x:number;y:number;r:number;alpha:number;color:string;clust
 const colors=['#16877e','#25b69e','#68c9ce','#588dc5','#8880c9','#ad8ccd','#df9e83'];
 const fract=(x:number)=>x-Math.floor(x);
 const rand=(i:number,j:number)=>fract(Math.sin(i*127.1+j*311.7+19.2)*43758.5453);
-const seeds=Array.from({length:336},(_,i)=>({u:rand(i,1),v:rand(i,2),z:rand(i,3),a:rand(i,4),b:rand(i,5),c:rand(i,6)}));
+const seeds=Array.from({length:360},(_,i)=>({u:rand(i,1),v:rand(i,2),z:rand(i,3),a:rand(i,4),b:rand(i,5),c:rand(i,6)}));
 export function particleFrame(w:number,h:number,t:number,s:Shape):Particle[]{
  if(w<=0||h<=0)return [];
- const size=Math.min(w*.82,h*.88),cx=w*.5,cy=h*.49,tau=2*Math.PI;
+ const size=Math.min(w*.90,h*.91),span=Math.min(w*.94,h*1.48),cx=w*.5,cy=h*.49,tau=2*Math.PI;
  return seeds.map((p,i)=>{
   // A: airy orb. B: organic inward and outward flow. C: regrouping constellation.
   const a=p.u*tau+t*.10,rr=Math.sqrt(p.v)*size*.43;
   const orbX=cx+Math.cos(a)*rr*(.84+.16*Math.sin(a*3+t*.34)),orbY=cy+Math.sin(a)*rr*(.87+.13*Math.cos(a*2-t*.25));
   const flow=fract(p.u+t*.027*s.direction),x=(flow-.5)*2,env=Math.pow(Math.max(0,1-x*x),.57),lane=(p.v-.5)*2;
-  const listeningX=cx+x*size*.48, listeningY=cy+size*(Math.sin(x*5.25+t*.8)*.075+lane*(.027+.13*Math.pow(Math.abs(x),.78)))*(1+s.energy*.56)+Math.sin(p.a*tau+t*.55)*size*.012;
-  const speakingX=cx+x*size*(.47+.045*s.energy);
-  const speakingY=cy+size*(Math.sin(x*6.4-t*1.85+p.a*.9)+.34*Math.sin(x*10.4+t*1.1))*env*(.038+s.energy*.155)+lane*size*env*(.036+.077*s.energy);
+  const listeningX=cx+x*span*.48, listeningY=cy+size*(Math.sin(x*4.25+t*.8)*.032+lane*(.022+.19*Math.pow(Math.abs(x),.9)))*(1+s.energy*.42)+Math.sin(p.a*tau+t*.55)*size*.012;
+  const speakingX=cx+x*span*(.46+.035*s.energy);
+  const speakingY=cy+size*(Math.sin(x*6.4-t*1.85+p.a*.9)+.34*Math.sin(x*10.4+t*1.1))*env*(.045+s.energy*.18)+lane*size*env*(.036+.077*s.energy);
   const cluster=i%5,angle=cluster*tau/5+t*.14;
-  const orbit=size*(.206+.042*Math.sin(t*.57+cluster*1.3));
-  const localAngle=p.a*tau-t*.38,localRadius=Math.sqrt(p.b)*size*(.105+.025*Math.sin(t*.63+cluster));
+  const orbit=size*(.29+.038*Math.sin(t*.57+cluster*1.3));
+  const localAngle=p.a*tau-t*.38,localRadius=Math.sqrt(p.b)*size*(.071+.023*Math.sin(t*.63+cluster));
   const clusterX=cx+Math.cos(angle)*orbit+Math.cos(localAngle)*localRadius,clusterY=cy+Math.sin(angle)*orbit*.86+Math.sin(localAngle)*localRadius;
   const motionX=orbX+(listeningX-orbX)*s.listen+(speakingX-orbX)*s.speak+(clusterX-orbX)*s.loop;
   const motionY=orbY+(listeningY-orbY)*s.listen+(speakingY-orbY)*s.speak+(clusterY-orbY)*s.loop;
-  const radius=clamp(size*.0056*(.55+p.z*.8)*(1+.24*s.energy),.7,2.4);
-  return {x:clamp(motionX,3,w-3),y:clamp(motionY,3,h-3),r:radius,alpha:clamp(s.opacity*(.45+.53*p.c)*(.88+.12*Math.sin(t*.7+p.a*tau)),.11,1),color:colors[Math.min(colors.length-1,Math.floor(p.u*colors.length))],cluster};
+  const radius=clamp(size*.00635*(.55+p.z*.8)*(1+.24*s.energy),.8,2.6);
+  return {x:clamp(motionX,3,w-3),y:clamp(motionY,3,h-3),r:radius,alpha:clamp(s.opacity*(.52+.48*p.c)*(.88+.12*Math.sin(t*.7+p.a*tau))*(1-(s.listen+s.speak)*.65*Math.pow(Math.abs(x),8)),.11,1),color:colors[Math.min(colors.length-1,Math.floor(p.u*colors.length))],cluster};
  });
 }
 const isActive=(phase:string)=>!['idle','unavailable','stopped'].includes(phase);

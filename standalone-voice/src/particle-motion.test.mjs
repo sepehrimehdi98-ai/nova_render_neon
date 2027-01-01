@@ -40,6 +40,6 @@ test('motion smoothly morphs between the selected listening, constellation and s
  const listening=motionTarget({phase:'listening',level:.2}),thinking=motionTarget({phase:'thinking',level:1}),speaking=motionTarget({phase:'speaking',level:.8});
  assert.equal(listening.listen,1);assert.equal(thinking.loop,1);assert.equal(thinking.energy,0);assert.equal(speaking.speak,1);
  const midway=easeMotion(listening,thinking,33);assert.ok(midway.listen<1&&midway.listen>0&&midway.loop>0&&midway.loop<1);
- for(const state of [listening,thinking,speaking,midway])assert.equal(particleFrame(400,270,2,state).length,336);
+ for(const state of [listening,thinking,speaking,midway])assert.equal(particleFrame(400,270,2,state).length,360);
  assert.notDeepEqual(particleFrame(400,270,2,listening),particleFrame(400,270,2,thinking));
 });
