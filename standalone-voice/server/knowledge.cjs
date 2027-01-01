@@ -17,9 +17,9 @@ const cards=[
 {id:'logarithm',topic:'mathematics',keywords:['لگاریتم','logarithm','log base','پایه لگاریتم'],fact:'اگر b مثبت و مخالف یک و x مثبت باشد، log پایه b از x نمایی است که b را به x می‌رساند. مثال مستقل: چون ۲ به توان ۵ برابر ۳۲ است، لگاریتم ۳۲ در پایه ۲ برابر ۵ است.',source:'https://openstax.org/books/algebra-and-trigonometry-2e/pages/6-3-logarithmic-functions'},
 {id:'linear-function',topic:'mathematics',keywords:['شیب خط','تابع خطی','linear function','slope'],fact:'شیب برابر تغییر y تقسیم بر تغییر x است. برای خط عمودی شیب تعریف نشده؛ برای خط افقی صفر است. در y=mx+b، m شیب و b عرض از مبدا است.',source:'https://openstax.org/books/algebra-and-trigonometry-2e/pages/4-1-linear-functions'},
 ];
-const {norm,followKind,previousSubject,contextFor}=require('./conversation-context.cjs');
+const {norm,followKind,previousSubject,contextFor,wetClothesQuestion}=require('./conversation-context.cjs');
 const wordMatch=(text,word)=>(' '+text+' ').includes(' '+norm(word)+' ');
-function rank(text){return cards.map(c=>({c,score:c.keywords.reduce((n,k)=>n+(wordMatch(text,k)?(norm(k).includes(' ')?3:norm(k).length>=5?2:1):0),0)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,2).map(x=>x.c);}
+function rank(text){if(wetClothesQuestion(text))return cards.filter(c=>c.id==='phase-change');return cards.map(c=>({c,score:c.keywords.reduce((n,k)=>n+(wordMatch(text,k)?(norm(k).includes(' ')?3:norm(k).length>=5?2:1):0),0)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,2).map(x=>x.c);}
 function retrieve(question,history=[]){
  const prepared=contextFor(question,history,true),q=norm(question);let found=rank(q);
  if(prepared.kind!=='new'&&prepared.prior){
@@ -31,3 +31,4 @@ function retrieve(question,history=[]){
  return found;
 }
 module.exports={cards,retrieve,rank};
+

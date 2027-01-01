@@ -2,7 +2,7 @@
 // Reviewed, independently worded educational statements. A local answer is
 // used only when a specific supported intent can be resolved without guessing.
 const {cards}=require('./knowledge.cjs');
-const {norm,contextFor}=require('./conversation-context.cjs');
+const {norm,contextFor,temperatureFollowup,wetClothesQuestion}=require('./conversation-context.cjs');
 const {quantities}=require('./spoken-number.cjs');
 const entry=(id,aliases,fa,en,faExamples,enExamples)=>({id,aliases,fa,en,examples:{fa:faExamples,en:enExamples}});
 const concepts=[
@@ -28,6 +28,7 @@ const concepts=[
 ];
 const match=(text,word)=>(' '+text+' ').includes(' '+norm(word)+' ');
 function matches(q){
+ if(wetClothesQuestion(q))return [concepts.find(c=>c.aliases[0]==='تبخیر')];
  // A shorter alias inside a longer named concept is not a second subject:
  // «کاهش عدد اکسایش» must not trigger the standalone «اکسایش» definition.
  // Preserve independently occurring concepts and reject ambiguous multi-topic queries.
@@ -80,6 +81,13 @@ function localAnswer(question,history=[],voice=false){
  }
  const c=explicit[0]||((ctx.kind!=='new'&&prior.length===1)?prior[0]:null);
  if(!c)return null;
+ // Preserve the live demo conversation when the remote model is unavailable.
+ // The reviewed phase-change card supports this exact cause and comparison.
+ if(lang==='fa'&&c.aliases[0]==='تبخیر'){
+  if(wetClothesQuestion(question))return result(c.examples.fa[0],c);
+  const thermal=temperatureFollowup(question);
+  if(thermal)return result(thermal.warmer?'با گرم‌تر شدن هوا، اگر شرایط دیگر ثابت باشد، تبخیر آب معمولاً سریع‌تر می‌شود.':'با سردتر شدن هوا، اگر شرایط دیگر ثابت باشد، تبخیر آب معمولاً کندتر می‌شود.',c);
+ }
  // Only narrow, exact scientific follow-up claims. Arbitrary why/how questions go online.
  if(c.aliases[0]==='اسمز'&&/(?:^| )(?:آیا|ایا|مصرف|نیاز|ATP|atp|انرژی|فعال|does|require|energy)(?: |$)/iu.test(q)&&/(?:^| )(?:انرژی|فعال|atp|energy)(?: |$)/iu.test(q)&&!/[0-9]/.test(q))
   return result(lang==='fa'?'اسمز غیرفعال است و مستقیماً انرژی یا ATP مصرف نمی‌کند.':'Osmosis is passive and does not directly consume ATP.',c);
@@ -97,3 +105,4 @@ function localAnswer(question,history=[],voice=false){
  return null;
 }
 module.exports={localAnswer,concepts};
+

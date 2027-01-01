@@ -9,8 +9,23 @@ const referPattern=/(?:این |همین |اون |آن )(?:فرایند|فرآی�
 // its own context and an unanswered intervening question still breaks scope.
 const implicitPredicate=/^(?:(?:خب|پس|حالا) )?(?:(?:آیا|ایا) )?(?:به (?:جرم|دما|فشار|غلظت|انرژی) (?:وابسته (?:است|هست)|بستگی دارد)|(?:انرژی|atp) (?:مصرف می ?(?:کند|کنه)|لازم (?:دارد|داره)|نیاز (?:دارد|داره))|به (?:انرژی|atp) نیاز (?:دارد|داره)|غلظت ها (?:برابر (?:است|هست|می شوند)|یکسان (?:است|هست)))(?: ؟)?$/u;
 // A trailing short-answer instruction changes presentation, not the subject.
+function presentationIntent(question){
+ return norm(question).replace(/\s+(?:فقط|در) (?:یک|یه) جمله(?: (?:کوتاه(?: و ساده)?|ساده(?: و کوتاه)?|کامل|روشن))?(?: بگو| پاسخ بده| توضیح بده)?$/u,'');
+}
+// Exact common spoken forms only. A second changing factor or a different
+// explicit subject cannot be treated as an evaporation temperature question.
+function temperatureFollowup(question){
+ const q=presentationIntent(question);
+ const m=q.match(/^(?:(?:خب|پس|حالا) )?اگر (?:(?:هوا|محیط) (گرم|سرد|خنک) تر (?:باشد|شود|بشه)|دما ((?:بالا|پایین)(?: ?تر)?) (?:برود|بره|شود|بشه)|دما (افزایش|کاهش) یابد) (?:(تبخیر(?: آب)?) )?(?:چه تغییری می کند|چه اتفاقی می افتد|چه می شود|چی می شه|چی می شود|چی)$/u);
+ if(!m)return null;
+ return {warmer:/گرم|بالا|افزایش/u.test(m[1]||m[2]||m[3]),explicit:!!m[4]};
+}
+function wetClothesQuestion(question){
+ return /^(?:(?:خب|پس|حالا) )?چرا لباس(?: های)? (?:خیس|مرطوب)(?: در هوا| در آفتاب)? خشک می ?(?:شود|شوند|شه)$/u.test(presentationIntent(question));
+}
 function followKind(question){
- const q=norm(question),intent=q.replace(/\s+(?:فقط|در) (?:یک|یه) جمله(?: کوتاه)?(?: بگو| پاسخ بده)?$/u,'');
+ const intent=presentationIntent(question);
+ const thermal=temperatureFollowup(intent);if(thermal&&!thermal.explicit)return 'referential';
  const distinctExample=/^(?:(?:حالا|بعد|خب|لطفا) )?(?:یک |یه )?(?:مثال|نمونه) (?:دیگر|دیگه|دیگری)(?: و متفاوت)?(?: بزن| بده| بگو)?$/u;
  return followPattern.test(intent)||distinctExample.test(intent)?'bare':referPattern.test(intent)||implicitPredicate.test(intent)?'referential':'new';
 }
@@ -52,5 +67,6 @@ function contextFor(question,history=[],voice=false){
  const messages=selectHistory(history,question);
  return {kind,prior,lang,messages,hints,clarify:kind!=='new'&&!prior&&!messages.length};
 }
-module.exports={norm,followKind,previousSubject,language,selectHistory,contextFor};
+module.exports={norm,presentationIntent,temperatureFollowup,wetClothesQuestion,followKind,previousSubject,language,selectHistory,contextFor};
+
 
