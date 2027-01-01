@@ -12,6 +12,7 @@ function scientificIssue(question,reply,anchors=[]){
  [/تعادل شیمیایی|chemical equilibrium/u,/در تعادل شیمیایی(?: پویا)? واکنش(?: ها)? (?:کاملا )?متوقف می شود|at chemical equilibrium the reaction stops/u,'equilibrium-stops'],
  [/گرمای ویژه|specific heat/u,/گرمای ویژه(?: ماده| یک ماده| نمونه)? به جرم(?: نمونه| جسم)? وابسته (?:است|هست)|specific heat (?:capacity )?depends on (?:the )?mass/u,'specific-heat-mass'],
  [/نیروی خالص|newton|net force/u,/نیروی خالص صفر (?:است پس|یعنی) جسم حتما(?: باید)? ساکن است|zero net force means (?:the )?object is necessarily at rest/u,'zero-force-rest'],
+ [/تبخیر|evaporation/u,/(?:جزئیات|جزیئات|جزيات|جزییات) آب.{0,70}(?:بخار می شوند|بخار میشوند|بخار می شود|تبخیر می شود|تبخیر می شوند)/u,'evaporation-word-choice'],
  [/تبخیر|evaporation/u,/تبخیر فقط در دمای (?:100|صد) درجه (?:رخ می دهد|اتفاق می افتد)|evaporation only occurs at (?:100|one hundred) degrees/u,'evaporation-boiling']
  ];
  // Avoid matching an assertion quoted explicitly as a misconception, or
