@@ -8,7 +8,12 @@ const referPattern=/(?:این |همین |اون |آن )(?:فرایند|فرآی�
 // a narrow predicate-only follow-up is inherited; a new explicit subject keeps
 // its own context and an unanswered intervening question still breaks scope.
 const implicitPredicate=/^(?:(?:خب|پس|حالا) )?(?:(?:آیا|ایا) )?(?:به (?:جرم|دما|فشار|غلظت|انرژی) (?:وابسته (?:است|هست)|بستگی دارد)|غلظت ها (?:برابر (?:است|هست|می شوند)|یکسان (?:است|هست)))(?: ؟)?$/u;
-function followKind(question){const q=norm(question);return followPattern.test(q)?'bare':referPattern.test(q)||implicitPredicate.test(q)?'referential':'new';}
+// A trailing short-answer instruction changes presentation, not the subject.
+function followKind(question){
+ const q=norm(question),intent=q.replace(/\s+(?:فقط|در) (?:یک|یه) جمله(?: کوتاه)?(?: بگو| پاسخ بده)?$/u,'');
+ const distinctExample=/^(?:(?:حالا|بعد|خب|لطفا) )?(?:یک |یه )?(?:مثال|نمونه) (?:دیگر|دیگه|دیگری)(?: و متفاوت)?(?: بزن| بده| بگو)?$/u;
+ return followPattern.test(intent)||distinctExample.test(intent)?'bare':referPattern.test(intent)||implicitPredicate.test(intent)?'referential':'new';
+}
 function previousSubject(history=[]){for(const m of history.filter(x=>x.role==='user'&&typeof x.content==='string').slice(-12).reverse()){if(followKind(m.content)==='new')return m.content;}return '';}
 function language(question,history=[]){
  const q=String(question);

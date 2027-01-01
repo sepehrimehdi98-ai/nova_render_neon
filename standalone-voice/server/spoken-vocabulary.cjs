@@ -7,6 +7,10 @@ function preferSpokenVocabulary(text,{question='',voice=false,language='',educat
  if(!voice||language!=='Persian'||!educational||typeof text!=='string')return text;
  if(/تدریج|تلفظ|آوا|معنی واژه|معنی کلمه|املای|ترجمه|نقل قول|متن اصلی|کلمه را|pronunciation|spelling|translate|verbatim/u.test(norm(question)))return text;
  if(/[«»“”"'`]/u.test(text))return text;
- return text.replace(/(?<![\p{L}\p{M}\p{N}\u200c])به[ \u200c]+تدریج(?![\p{L}\p{M}\p{N}\u200c])/gu,'کم‌کم');
+ const spoken=text.replace(/(?<![\p{L}\p{M}\p{N}\u200c])به[ \u200c]+تدریج(?![\p{L}\p{M}\p{N}\u200c])/gu,'کم‌کم');
+ // Narrow repair for the observed missing predicate in a water-evaporation
+ // example. The molecule clause independently establishes loss from water.
+ // Do not change other instances of «کم‌کم می‌شود» or quoted/translation text.
+ return spoken.replace(/(آب(?: (?:داخل|درون|در) (?:یک )?(?:کاسه|ظرف|بشقاب|لیوان)(?: (?:روی|بر روی) میز)?)?)\s+کم[\u200c ]کم\s+می[\u200c ]?شود(?=\s+(?:چون|زیرا)\s+مولکول[\u200c ]های آب\s+از سطح)/gu,'$1 کم‌کم کمتر می‌شود');
 }
 module.exports={preferSpokenVocabulary};
