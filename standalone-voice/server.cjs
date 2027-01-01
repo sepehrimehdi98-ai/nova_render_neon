@@ -1,7 +1,7 @@
 'use strict';
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const voice=require('./server/voice-worker.js'),{retrieve}=require('./server/knowledge.cjs');
-const {createQualityGate}=require('./server/response-quality.cjs'),{contextFor}=require('./server/conversation-context.cjs'),{scientificIssue}=require('./server/science-guard.cjs');
+const {createQualityGate}=require('./server/response-quality.cjs'),{contextFor,norm}=require('./server/conversation-context.cjs'),{scientificIssue}=require('./server/science-guard.cjs');
 const {localAnswer}=require('./server/local-answer.cjs');
 const MODEL='nvidia/nemotron-3.5-super-vl:free';
 const TOPICS={general:'general learning',biology:'biology',physics:'physics',chemistry:'chemistry',mathematics:'mathematics',language:'language learning',programming:'programming'};
@@ -22,6 +22,23 @@ function approvedSpan(text,answer){
  return false;
 }
 
+function repeatExampleRequested(question,history,kind){
+ const q=norm(question),last=norm(history.filter(x=>x.role==='user').at(-1)?.content||'');
+ return /(?:^| )(?:مثال|نمونه|example)(?: |$)/u.test(q)&&!/(?:^| )(?:همان|همون|همین|قبلی|same|previous)(?: |$)/u.test(q)&&
+  (/(?:دیگر|دیگه|تازه|another|different)/u.test(q)||(kind!=='new'&&/(?:^| )(?:مثال|نمونه|example)(?: |$)/u.test(last)));
+}
+function repeatsPrior(candidate,history){
+ const value=norm(candidate),a=value.split(' ').filter(Boolean);
+ if(a.length<4)return false;
+ return history.filter(x=>x.role==='assistant').slice(-4).some(m=>{
+  const prior=norm(m.content);const b=prior.split(' ').filter(Boolean);
+  if(b.length<4)return false;
+  if(value===prior||(a.length>=5&&(' '+prior+' ').includes(' '+value+' ')))return true;
+  const x=new Set(a),y=new Set(b);let intersection=0;for(const w of x)if(y.has(w))intersection++;
+  return intersection/Math.max(1,new Set([...x,...y]).size)>=.88;
+ });
+}
+
 function createServer({env=process.env,upstreamFetch=fetch,rootDir=root,firstTokenMs=12000}={}){
  const sessions=new Map(),ttl=3600000,unlockLimit={count:0,since:Date.now()},chatLimit={count:0,since:Date.now()},voiceLimit={count:0,since:Date.now()};let providerCooldownUntil=0;
  const key=env.OPENROUTER_API_KEY||(/^sk-or-v1-[a-f0-9]{64}$/i.test(env.OPEN_API_KEY||'')?env.OPEN_API_KEY:'')||'',code=env.NOVA_DEMO_ACCESS_CODE||'';const voiceTestCode=env.NOVA_VOICE_TEST_CODE||'';const testRestricted=!!voiceTestCode;const validTrial=voiceTestCode.length>=32&&!eq(voiceTestCode,code);const onlineConfigured=key.length>20&&(!env.OPENROUTER_MODEL||env.OPENROUTER_MODEL===MODEL);const localConfigured=env.NOVA_LOCAL_FALLBACK_ENABLED!=='false';const chatConfigured=code.length>=12&&(onlineConfigured||localConfigured);
@@ -39,6 +56,7 @@ function createServer({env=process.env,upstreamFetch=fetch,rootDir=root,firstTok
   if(s.turns>=12)throw fail(429,'سقف پیام‌های جلسه پر شده است.');s.turns++;s.currentChat?.abort();s.voiceAbort?.abort();s.busy=true;s.activeAnswer='';s.lastAnswer='';
   const ctrl=new AbortController();s.currentChat=ctrl;const current=()=>s.currentChat===ctrl&&!ctrl.signal.aborted;
   const routedHistory=s.contextBarrier?[]:s.history;const ctx=contextFor(d.question,routedHistory,d.voice),anchors=retrieve(d.question,routedHistory),local=localConfigured?localAnswer(d.question,routedHistory,d.voice):null;
+  const checkRepeat=!!local&&repeatExampleRequested(d.question,routedHistory,ctx.kind);let bufferedApproved='';
   let timedOut=false,clientCancelled=false;
   const timer=setTimeout(()=>{timedOut=true;ctrl.abort();},40000),firstTimer=setTimeout(()=>{timedOut=true;ctrl.abort();},local?Math.min(firstTokenMs,d.voice?3200:5000):firstTokenMs),cancel=()=>{if(!res.writableEnded){clientCancelled=true;ctrl.abort();}};res.on('close',cancel);let response;
   function startStream(){if(!res.headersSent){res.writeHead(200,{'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-store','X-Accel-Buffering':'no','Connection':'keep-alive'});event(res,'status',{phase:'working'});}}
@@ -64,11 +82,14 @@ function createServer({env=process.env,upstreamFetch=fetch,rootDir=root,firstTok
    if(response.status===429){const retry=Number(response.headers.get('retry-after'));providerCooldownUntil=Date.now()+1000*(Number.isFinite(retry)&&retry>0?Math.min(300,retry):30);}
    if(!response.ok||!response.body||!response.headers.get('content-type')?.includes('text/event-stream'))throw fail(response.status===429?429:503,'مدل در دسترس نیست؛ پرسش شما حفظ شده است.');
    startStream();
-   const dec=new TextDecoder();let buffer='',done=false,finishReason=null;const science=anchors.length>0&&anchors.some(a=>['biology','physics','chemistry','mathematics'].includes(a.topic));const qualityGate=createQualityGate(ctx.lang==='Persian'&&(science||d.voice&&!['language','programming'].includes(d.topic)),t=>{if(!current())throw Error('interrupted');if(s.activeAnswer.length+t.length>4000)throw Error('answer overflow');clearTimeout(firstTimer);s.activeAnswer+=t;event(res,'delta',{text:t});},science?t=>scientificIssue(d.question,t,anchors):undefined);
+   const dec=new TextDecoder();let buffer='',done=false,finishReason=null;const science=anchors.length>0&&anchors.some(a=>['biology','physics','chemistry','mathematics'].includes(a.topic));const qualityGate=createQualityGate(ctx.lang==='Persian'&&(science||d.voice&&!['language','programming'].includes(d.topic)),t=>{if(!current())throw Error('interrupted');if(s.activeAnswer.length+t.length>4000)throw Error('answer overflow');if(checkRepeat){if(bufferedApproved.length+t.length>4000)throw Error('answer overflow');bufferedApproved+=t;return;}clearTimeout(firstTimer);s.activeAnswer+=t;event(res,'delta',{text:t});},science?t=>scientificIssue(d.question,t,anchors):undefined);
    outer:for await(const bytes of response.body){if(!current())throw Error('interrupted');buffer+=dec.decode(bytes,{stream:true});if(buffer.length>65536)throw Error('stream overflow');let at;
     while((at=buffer.indexOf('\n'))!==-1){const line=buffer.slice(0,at).trim();buffer=buffer.slice(at+1);if(!line.startsWith('data:'))continue;const raw=line.slice(5).trim();if(raw==='[DONE]'){done=true;break outer;}let payload;try{payload=JSON.parse(raw)}catch{throw Error('invalid stream');}if(payload.error)throw Error('provider stream error');if(payload.model&&![MODEL,MODEL.replace(':free','')].includes(payload.model))throw Error('model mismatch');const choice=payload.choices?.[0];if(choice?.finish_reason)finishReason=choice.finish_reason;const t=choice?.delta?.content;if(typeof t==='string'&&t){if(!local)clearTimeout(firstTimer);qualityGate.push(t);}}
    }
-   if(done&&(!finishReason||finishReason==='stop'))qualityGate.finish();if(!current()||!done||finishReason&&finishReason!=='stop'||!s.activeAnswer.trim())throw Error('incomplete stream');finishAnswer('online',anchors.map(({id,source})=>({id,source})));
+   if(done&&(!finishReason||finishReason==='stop'))qualityGate.finish();
+   if(!current()||!done||finishReason&&finishReason!=='stop')throw Error('incomplete stream');
+   if(checkRepeat){if(!bufferedApproved.trim()||repeatsPrior(bufferedApproved,routedHistory)){if(emitLocal())return;throw Error('duplicate or empty example');}s.activeAnswer=bufferedApproved;event(res,'delta',{text:s.activeAnswer});}
+   if(!s.activeAnswer.trim())throw Error('incomplete stream');finishAnswer('online',anchors.map(({id,source})=>({id,source})));
   }catch(e){if((!ctrl.signal.aborted||timedOut)&&emitLocal())return;if(localConfigured&&s.currentChat===ctrl&&!clientCancelled&&ctx.kind==='new')s.contextBarrier=true;if(!current()&&!timedOut&&s.currentChat!==ctrl){if(!res.writableEnded&&!res.destroyed){if(res.headersSent){event(res,'error',{error:'پاسخ قبلی متوقف شد.'});res.end();}else json(res,409,{error:'پاسخ قبلی متوقف شد.'});}return;}const delay='مدل هنوز پاسخ نداده است؛ دوباره سؤال بپرسید.';if(res.headersSent){event(res,'error',{error:timedOut?delay:e.scientific?'پاسخ با بررسی علمی سازگار نبود؛ لطفاً دوباره بپرسید.':e.quality?'بخشی از پاسخ از نظر نگارشی نامعتبر بود. لطفاً دوباره بپرسید.':'پاسخ کامل نشد؛ متن دریافت‌شده حفظ شده است.'});if(!res.writableEnded)res.end();}else if(!res.destroyed)json(res,timedOut?504:e.status||503,{error:timedOut?delay:e.status?e.message:'سرویس پاسخ‌دهی موقتاً در دسترس نیست.'});}
   finally{clearTimeout(timer);clearTimeout(firstTimer);res.removeListener('close',cancel);if(s.currentChat===ctrl){s.activeAnswer='';s.busy=false;s.currentChat=null;}}
  }
