@@ -217,3 +217,17 @@ test('private bounded conversation requests concise single sentences without cha
   assert.match(JSON.parse(requests[1].opt.body).messages[0].content,/one short complete sentence/);
  });
 });
+test('live observed repeated example is withheld and replaced by a distinct reviewed example before speech',async()=>{
+ const repeat='آب در یک کاسه در دمای اتاق، آهسته بخار می‌شود.';let calls=0;
+ const provider=async()=>{calls++;let text=calls===1?'تبخیر تبدیل مایع به بخار از سطح آن است.':repeat;return new Response('data: '+JSON.stringify({model:MODEL,choices:[{delta:{content:text}}]})+'\n\ndata: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}});};
+ const app=createServer({env:localEnv,upstreamFetch:provider});app.listen(0,'127.0.0.1');await new Promise(r=>app.once('listening',r));const url='http://127.0.0.1:'+app.address().port;
+ try{const u=await post(url,'/api/unlock',{code:env.NOVA_DEMO_ACCESS_CODE});const c=u.headers.get('set-cookie').split(';')[0];const ask=async q=>captureSSE(await(await post(url,'/api/chat',{question:q,topic:'physics',voice:true},c)).text());
+ let a=await ask('تبخیر چیست؟');assert.equal(a.at(-1).data.mode,'online');a=await ask('آفرین حالا خودت با یه مثال توضیح بده');assert.equal(a.find(x=>x.event==='delta').data.text,repeat);a=await ask('آفرین حالا خودت با یه مثال توضیح بده');assert.equal(a.at(-1).data.mode,'local');assert.match(a.find(x=>x.event==='delta').data.text,/لباس خیس/);assert.doesNotMatch(JSON.stringify(a),/کاسه/);assert.equal(calls,3);
+ const oldAudio=await post(url,'/api/synthesize',{text:repeat},c);assert.equal(oldAudio.status,403);
+ }finally{app.closeAllConnections();await new Promise(r=>app.close(r));}
+});
+test('a trailing comma or colon becomes a sentence boundary for TTS without changing approved words',async()=>{
+ const v=require('./server/voice-worker.js');
+ for(const p of ['،',',','؛',':'])assert.equal(await v.normalize({text:'تبخیر یعنی تبدیل آب به بخار'+p}),'تبخیر یعنی تبدیل آب به بخار.');
+ assert.equal(await v.normalize({text:'تبخیر چیست؟'}),'تبخیر چیست؟');
+});
