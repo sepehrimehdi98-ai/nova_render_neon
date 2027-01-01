@@ -222,7 +222,7 @@ test('live observed repeated example is withheld and replaced by a distinct revi
  const provider=async()=>{calls++;let text=calls===1?'تبخیر تبدیل مایع به بخار از سطح آن است.':repeat;return new Response('data: '+JSON.stringify({model:MODEL,choices:[{delta:{content:text}}]})+'\n\ndata: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}});};
  const app=createServer({env:localEnv,upstreamFetch:provider});app.listen(0,'127.0.0.1');await new Promise(r=>app.once('listening',r));const url='http://127.0.0.1:'+app.address().port;
  try{const u=await post(url,'/api/unlock',{code:env.NOVA_DEMO_ACCESS_CODE});const c=u.headers.get('set-cookie').split(';')[0];const ask=async q=>captureSSE(await(await post(url,'/api/chat',{question:q,topic:'physics',voice:true},c)).text());
- let a=await ask('تبخیر چیست؟');assert.equal(a.at(-1).data.mode,'online');a=await ask('آفرین حالا خودت با یه مثال توضیح بده');assert.equal(a.find(x=>x.event==='delta').data.text,repeat);a=await ask('آفرین حالا خودت با یه مثال توضیح بده');assert.equal(a.at(-1).data.mode,'local');assert.match(a.find(x=>x.event==='delta').data.text,/لباس خیس/);assert.doesNotMatch(JSON.stringify(a),/کاسه/);assert.equal(calls,3);
+ let a=await ask('تبخیر چیست؟');assert.equal(a.at(-1).data.mode,'online');a=await ask('آفرین حالا خودت با یه مثال توضیح بده');assert.equal(a.find(x=>x.event==='delta').data.text,repeat);a=await ask('آفرین حالا خودت با یه مثال توضیح بده');assert.equal(a.at(-1).data.mode,'local');assert.match(a.find(x=>x.event==='delta').data.text,/لباس خیس/);assert.doesNotMatch(JSON.stringify(a),/کاسه/);assert.equal(calls,2);
  const oldAudio=await post(url,'/api/synthesize',{text:repeat},c);assert.equal(oldAudio.status,403);
  }finally{app.closeAllConnections();await new Promise(r=>app.close(r));}
 });
@@ -250,4 +250,20 @@ test('new spoken turn waits for canceled voice lease, does not overlap or retry 
   await(await post(url,'/api/chat',question,c)).text();const first=post(url,'/api/synthesize',{text:'تبخیر یعنی تبدیل آب به بخار.'},c);await began;
   await(await post(url,'/api/chat',question,c)).text();const second=await post(url,'/api/synthesize',{text:'تبخیر یعنی تبدیل آب به بخار.'},c);assert.equal(second.status,200);assert.equal((await first).status,409);assert.equal(calls,2);assert.equal(peak,1);
  }finally{app.closeAllConnections();await new Promise(r=>app.close(r));}
+});
+
+
+test('actual expressive trial rejects inaccurate AI word before speech and avoids a paraphrased duplicate',async()=>{
+ let calls=0;const bad='آب در یک کاسه در دمای اتاق به تدریج کم می‌شود چون جزيئات آب از سطح به هوا بخار می‌شوند.';const provider=async()=>{calls++;let text=calls===1?'تبخیر تبدیل مایع به بخار از سطح مایع است، حتی در دمای کمتر از نقطه جوش.':bad;return new Response('data: '+JSON.stringify({model:MODEL,choices:[{delta:{content:text}}]})+'\n\ndata: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}});};
+ const app=createServer({env:localEnv,upstreamFetch:provider});app.listen(0,'127.0.0.1');await new Promise(r=>app.once('listening',r));const url='http://127.0.0.1:'+app.address().port;
+ try{const u=await post(url,'/api/unlock',{code:env.NOVA_DEMO_ACCESS_CODE});const c=u.headers.get('set-cookie').split(';')[0];const ask=async q=>captureSSE(await(await post(url,'/api/chat',{question:q,topic:'physics',voice:true},c)).text());
+ let a=await ask('تبخیر یعنی تبدیل آب به بخار و');assert.equal(a.at(-1).data.mode,'online');
+ a=await ask('آفرین حالا خودت با یه مثال توضیح بده');assert.equal(a.at(-1).data.mode,'local');assert.match(JSON.stringify(a),/لباس خیس/);assert.doesNotMatch(JSON.stringify(a),/جزيئات/);
+ a=await ask('آفرین حالا خودت با یه مثال توضیح بده');assert.equal(a.at(-1).data.mode,'local');assert.match(JSON.stringify(a),/بشقاب باز/);assert.equal(calls,2);
+ const oldAudio=await post(url,'/api/synthesize',{text:bad},c);assert.equal(oldAudio.status,403);
+ }finally{app.closeAllConnections();await new Promise(r=>app.close(r));}
+});
+test('local example selection excludes paraphrases of already used evaporation example',()=>{
+ const {localAnswer}=require('./server/local-answer.cjs');const h=[{role:'user',content:'تبخیر چیست؟'},{role:'assistant',content:'آب از سطح به بخار تبدیل می شود.'},{role:'user',content:'یه مثال بزن'},{role:'assistant',content:'آب در یک کاسه در دمای اتاق به تدریج بخار می‌شود.'}];
+ const a=localAnswer('یه مثال دیگه بزن',h,true);assert.match(a.text,/لباس خیس/);assert.doesNotMatch(a.text,/کاسه|بشقاب/);
 });
