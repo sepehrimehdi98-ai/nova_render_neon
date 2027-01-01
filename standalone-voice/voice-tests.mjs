@@ -30,8 +30,8 @@ test('near-contiguous playback echo is dropped, but questions and contrasting ut
 test('streamed programming fences and incomplete code never enter Persian speech',async()=>{const {completedSpeechPrefix,voiceSegments}=await import('./src/voice-turn.ts');assert.equal(completedSpeechPrefix('متن. ```py\n# جمله.\n'),4);const code='متن. ```py\n# جمله.\n``` سپس ادامه. ';assert.equal(completedSpeechPrefix(code),code.length-1);assert.deepEqual(voiceSegments(code),['متن.','سپس ادامه.']);assert.deepEqual(voiceSegments('متن. ```py\n# جمله.'),['متن.']);});
 
 test('long approved Persian utterance splits at a meaningful clause and retains every word',()=>{
- const full='تبخیر تبدیل مایع به بخار از سطح مایع است که می‌تواند در دمای کمتر از نقطه جوش هم رخ دهد.';
- const chunks=voiceSegments(full);assert.equal(chunks.length,2);assert.equal(chunks.join(' '),full);assert.match(chunks[1],/^که /);
+ const full='اگر جسم از سطح زمین با سرعت اولیه بیست متر بر ثانیه به سمت بالا پرتاب شود، در بالاترین نقطه سرعت صفر است و شتاب گرانشی همچنان رو به پایین است.';
+ const chunks=voiceSegments(full);assert.equal(chunks.length,2);assert.equal(chunks.join(' '),full);assert.match(chunks[0],/متر بر ثانیه.*شود،$/);assert.match(chunks[1],/^در بالاترین/);
  assert.equal(voiceSegments('تبخیر یعنی تبدیل آب به بخار.').length,1);
 });
 
@@ -75,4 +75,9 @@ test('decoder rejection is a bounded, localized audio failure',async()=>{
 });
 test('observed short 11-word scientific answer stays intact instead of orphaning a comma fragment',()=>{
  const full='تبخیر تبدیل مایع به بخار از سطح است، در هر دمایی.';assert.deepEqual(voiceSegments(full),[full]);
+});
+
+test('complete natural Persian clauses preserve units and question intonation',()=>{
+ const text='تبخیر تبدیل مایع به بخار از سطح مایع است که می‌تواند در دمای کمتر از نقطه جوش هم رخ دهد.';assert.deepEqual(voiceSegments(text),[text]);
+ assert.deepEqual(voiceSegments('سرعت چقدر است؟ شتاب برابر سه متر بر مجذور ثانیه است.'),['سرعت چقدر است؟','شتاب برابر سه متر بر مجذور ثانیه است.']);
 });
