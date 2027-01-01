@@ -2,3 +2,6 @@
 .refs{margin-top:8px;font-size:10px;color:#52735f}.refs summary{cursor:pointer;display:inline-block;background:#f1f5f0;padding:4px 8px;border-radius:20px}.refs a{display:block;color:#206f49;margin:4px 0;overflow-wrap:anywhere}
 
 .msg .msg-state{display:block;color:#69736c;font-size:11px;margin-top:8px;font-weight:400;}
+
+
+.spoken-highlight{background:#e5f4e9;color:#175e38;border-radius:4px;padding-block:2px;box-decoration-break:clone;-webkit-box-decoration-break:clone}.audio-notice{margin:6px 0 0;padding:7px 10px;border-radius:8px;background:#f2f5f2;color:#42634d;font-size:12px;line-height:1.55}.audio-notice:empty{display:none}
