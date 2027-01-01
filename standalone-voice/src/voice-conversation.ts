@@ -3,7 +3,7 @@ import {voiceReadyWithRecovery,type CheckReady} from './voice-readiness.ts';
 import {bounded,linked} from './voice-deadline.ts';
 export type VoicePhase='idle'|'listening'|'transcribing'|'thinking'|'preparing_audio'|'speaking'|'unavailable'|'stopped';
 export type VoiceAnswerPart={text:string;approved:boolean};
-export type VoiceDependencies={sentenceCoalesceMs?:number;ready?:CheckReady; readinessRetryDelayMs?:number;readinessDeadlineMs?:number;answerIdleDeadlineMs?:number;answerTotalDeadlineMs?:number;speechDeadlineMs?:number;playbackDeadlineMs?:number;answer:(question:string,signal:AbortSignal)=>AsyncIterable<VoiceAnswerPart>;synthesize:(text:string,signal:AbortSignal)=>Promise<Blob>;play:(audio:Blob,signal:AbortSignal)=>Promise<void>;phase:(p:VoicePhase)=>void;onAnswer:(t:string)=>void;onSpoken?:(t:string)=>void;onError:(message:string)=>void;onAudioError?:(message:string)=>void};
+export type VoiceDependencies={ready?:CheckReady; readinessRetryDelayMs?:number;readinessDeadlineMs?:number;answerIdleDeadlineMs?:number;answerTotalDeadlineMs?:number;speechDeadlineMs?:number;playbackDeadlineMs?:number;answer:(question:string,signal:AbortSignal)=>AsyncIterable<VoiceAnswerPart>;synthesize:(text:string,signal:AbortSignal)=>Promise<Blob>;play:(audio:Blob,signal:AbortSignal)=>Promise<void>;phase:(p:VoicePhase)=>void;onAnswer:(t:string)=>void;onSpoken?:(t:string)=>void;onError:(message:string)=>void;onAudioError?:(message:string)=>void};
 const cancelled=(s:AbortSignal)=>{if(s.aborted)throw new DOMException('Cancelled','AbortError');};
 /** Playback queue owns a single request/turn. New microphone activity invalidates all stale outputs. */
 export class VoiceConversation {
@@ -60,25 +60,7 @@ export class VoiceConversation {
         finally{playback.close();playing=false;if(id===this.generation&&!signal.aborted){this.deps.onSpoken?.('');this.deps.phase('preparing_audio');}}
       });
     };
-    // The presentation flow may briefly group two adjacent short complete
-    // sentences. It keeps the approved source span literal, and never waits
-    // indefinitely for the next chunk or changes the scientific wording.
-    const coalesceMs=Math.max(0,Math.min(250,this.deps.sentenceCoalesceMs??0));
-    let pendingSpeech='',pendingTimer:ReturnType<typeof setTimeout>|undefined;
-    const discardPending=()=>{if(pendingTimer!==undefined)clearTimeout(pendingTimer);pendingTimer=undefined;pendingSpeech='';};
-    const flushPending=()=>{const text=pendingSpeech;discardPending();if(text&&!signal.aborted&&id===this.generation)enqueue(text);};
-    const shortSentence=(s:string)=>s.length<=66&&/[.!؟]$/u.test(s)&&!/[0-9۰-۹٠-٩]|\p{Script=Latin}/u.test(s);
-    const queueSegment=(segment:string)=>{
-      if(!coalesceMs||!this.audioEnabled||!shortSentence(segment)){flushPending();enqueue(segment);return;}
-      if(pendingSpeech){
-        const combined=pendingSpeech+' '+segment;
-        const authorized=full.replace(/\s+/gu,' ').trim();
-        if(combined.length<=120&&authorized.includes(combined)){discardPending();enqueue(combined);return;}
-        flushPending();
-      }
-      pendingSpeech=segment;pendingTimer=setTimeout(flushPending,coalesceMs);
-    };
-    const queuePlan=(text:string)=>{const plan=planVoiceSegments(text);if(plan.omitted)omitted=true;for(const segment of plan.segments)queueSegment(segment);};
+    const queuePlan=(text:string)=>{const plan=planVoiceSegments(text);if(plan.omitted)omitted=true;for(const segment of plan.segments)enqueue(segment);};
     let iterator:AsyncIterator<VoiceAnswerPart>|undefined;let streamDone=false;
     try{
       iterator=this.deps.answer(question,signal)[Symbol.asyncIterator]();const end=Date.now()+(this.deps.answerTotalDeadlineMs??45000);
@@ -94,8 +76,8 @@ export class VoiceConversation {
         if(consumed>0){queuePlan(buffer.slice(0,consumed));buffer=buffer.slice(consumed);}
       }
       if(!full.trim())throw Error('پاسخ تأییدشده‌ای دریافت نشد.');
-      queuePlan(buffer);flushPending();await playTail;cancelled(signal);if(this.audioEnabled&&queued===0)audioNotice('خواندن صوتی فارسی برای این پاسخ در دسترس نیست؛ متن پاسخ حفظ شده است.');else if(this.audioEnabled&&omitted)audioNotice('ادامهٔ پاسخ به صورت متن در دسترس است.');
+      queuePlan(buffer);await playTail;cancelled(signal);if(this.audioEnabled&&queued===0)audioNotice('خواندن صوتی فارسی برای این پاسخ در دسترس نیست؛ متن پاسخ حفظ شده است.');else if(this.audioEnabled&&omitted)audioNotice('ادامهٔ پاسخ به صورت متن در دسترس است.');
       if(id===this.generation){this.active=undefined;this.deps.onSpoken?.('');this.deps.phase('listening');}return true;
-    }catch(e){if(!signal.aborted&&id===this.generation){controller.abort();this.active=undefined;this.deps.onError(e instanceof Error?e.message:'پاسخ آماده نشد.');this.deps.onSpoken?.('');this.deps.phase('listening');}return false;}finally{discardPending();if(!streamDone&&iterator?.return){try{void Promise.resolve(iterator.return()).catch(()=>{});}catch{}}}
+    }catch(e){if(!signal.aborted&&id===this.generation){controller.abort();this.active=undefined;this.deps.onError(e instanceof Error?e.message:'پاسخ آماده نشد.');this.deps.onSpoken?.('');this.deps.phase('listening');}return false;}finally{if(!streamDone&&iterator?.return){try{void Promise.resolve(iterator.return()).catch(()=>{});}catch{}}}
   }
 }
