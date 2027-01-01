@@ -42,11 +42,11 @@ export function voiceSegments(text:string,max=100):string[]{
     chunk+=(chunk?' ':'')+word;if(/[.!؟؛]$/.test(word)){out.push(chunk);chunk='';}
   }if(chunk)out.push(chunk);}
   const splitLong=(value:string):string[]=>{
-    const words=value.split(' ');if(words.length<=10)return [value];
+    const words=value.split(' ');if(words.length<=12)return [value];
     // Prefer a natural Persian clause boundary. Never remove or rewrite words:
     // the gateway authorizes only a contiguous portion of the approved answer.
     const candidates:number[]=[];
-    for(let i=4;i<=Math.min(12,words.length-3);i++){
+    for(let i=4;i<=Math.min(12,words.length-4);i++){
       if(/[،,؛;:]$/u.test(words[i-1])||/^(?:که|اما|ولی|زیرا|چون|بنابراین|سپس|درنتیجه)$/u.test(words[i])) candidates.push(i);
     }
     const cut=candidates.sort((a,b)=>Math.abs(a-8)-Math.abs(b-8))[0]??(words.length>14?Math.ceil(words.length/2):0);
