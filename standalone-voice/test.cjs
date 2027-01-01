@@ -123,3 +123,16 @@ test('synthesis requires literal approved span; decimal punctuation and word bou
  assert.equal(tts,0);assert.equal((await post(url,'/api/synthesize',{text:answer},c)).status,200);assert.equal(tts,1);
  }finally{app.closeAllConnections();await new Promise(r=>app.close(r));}
 });
+test('bounded GPU test code enables only a private authorized trial session',async()=>{
+ const trial='trial-code-for-one-bounded-test-0123456789';await withServer({...env,NOVA_VOICE_TEST_CODE:trial},async url=>{
+  requests=[];const normal=await post(url,'/api/unlock',{code:env.NOVA_DEMO_ACCESS_CODE});const c=normal.headers.get('set-cookie').split(';')[0];
+  const yes=await post(url,'/api/unlock',{code:trial});const t=yes.headers.get('set-cookie').split(';')[0];
+  assert.equal((await(await fetch(url+'/api/status')).json()).voiceConfigured,false);
+  assert.equal((await(await fetch(url+'/api/status',{headers:{cookie:c}})).json()).voiceConfigured,false);
+  assert.equal((await(await fetch(url+'/api/status',{headers:{cookie:t}})).json()).voiceConfigured,true);
+  for(const cookie of [c,t])assert.match(await(await post(url,'/api/chat',{question:'تبخیر چیست؟',topic:'physics',voice:true},cookie)).text(),/event: done/);
+  assert.equal((await post(url,'/api/synthesize',{text:'تبخیر یعنی تبدیل آب به بخار.'},c)).status,503);
+  assert.equal((await post(url,'/api/synthesize',{text:'تبخیر یعنی تبدیل آب به بخار.'},t)).status,200);
+  assert.equal(requests.filter(x=>x.url.includes('voice.example')).length,1);
+ });
+});
