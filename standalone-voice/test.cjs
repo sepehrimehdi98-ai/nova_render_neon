@@ -267,3 +267,17 @@ test('local example selection excludes paraphrases of already used evaporation e
  const {localAnswer}=require('./server/local-answer.cjs');const h=[{role:'user',content:'تبخیر چیست؟'},{role:'assistant',content:'آب از سطح به بخار تبدیل می شود.'},{role:'user',content:'یه مثال بزن'},{role:'assistant',content:'آب در یک کاسه در دمای اتاق به تدریج بخار می‌شود.'}];
  const a=localAnswer('یه مثال دیگه بزن',h,true);assert.match(a.text,/لباس خیس/);assert.doesNotMatch(a.text,/کاسه|بشقاب/);
 });
+
+
+test('safe conversational synonym is limited to voice education and never alters quoted text',()=>{
+ const {preferSpokenVocabulary:p}=require('./server/spoken-vocabulary.cjs');const ctx={question:'تبخیر چیست؟',voice:true,language:'Persian',educational:true};
+ for(const source of ['آب به تدریج بخار می‌شود.','آب به‌تدریج بخار می‌شود.'])assert.equal(p(source,ctx),'آب کم‌کم بخار می‌شود.');
+ for(const x of [{...ctx,voice:false},{...ctx,educational:false},{...ctx,question:'به تدریج چگونه تلفظ می‌شود؟'},{...ctx,language:'English'}])assert.equal(p('آب به تدریج بخار می‌شود.',x),'آب به تدریج بخار می‌شود.');
+ assert.equal(p('عبارت «به تدریج» را بخوان.',ctx),'عبارت «به تدریج» را بخوان.');
+});
+test('spoken synonym displayed and authorized identically, not a hidden audio rewrite',async()=>{
+ const raw='آب در ظرف باز به تدریج بخار می‌شود.';const provider=async(url,opt)=>url.includes('openrouter')?new Response('data: '+JSON.stringify({model:MODEL,choices:[{delta:{content:raw}}]})+'\n\ndata: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}}):fake(url,opt);
+ const app=createServer({env:localEnv,upstreamFetch:provider});app.listen(0,'127.0.0.1');await new Promise(r=>app.once('listening',r));const url='http://127.0.0.1:'+app.address().port;
+ try{const u=await post(url,'/api/unlock',{code:env.NOVA_DEMO_ACCESS_CODE});const c=u.headers.get('set-cookie').split(';')[0];const r=await post(url,'/api/chat',{question:'تبخیر چیست؟',topic:'physics',voice:true},c);const ev=captureSSE(await r.text());const approved=ev.find(x=>x.event==='delta').data.text;assert.equal(approved,'آب در ظرف باز کم‌کم بخار می‌شود.');assert.equal((await post(url,'/api/synthesize',{text:raw},c)).status,403);assert.equal((await post(url,'/api/synthesize',{text:approved},c)).status,200);
+ }finally{app.closeAllConnections();await new Promise(r=>app.close(r));}
+});
