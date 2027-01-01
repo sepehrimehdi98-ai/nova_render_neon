@@ -73,3 +73,6 @@ test('decoder rejection is a bounded, localized audio failure',async()=>{
  const {playInContext}=await import('./src/voice-playback.ts');const context={state:'running',decodeAudioData:async()=>{throw Error('private decode detail')}};
  await assert.rejects(playInContext(context,new Blob(['fixture']),new AbortController().signal),e=>/فایل صوتی قابل پخش نیست/.test(e.message)&&!e.message.includes('private'));
 });
+test('observed short 11-word scientific answer stays intact instead of orphaning a comma fragment',()=>{
+ const full='تبخیر تبدیل مایع به بخار از سطح است، در هر دمایی.';assert.deepEqual(voiceSegments(full),[full]);
+});
