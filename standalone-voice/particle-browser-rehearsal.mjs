@@ -1,0 +1,43 @@
+import {writeFile,unlink,mkdir} from 'node:fs/promises';
+import {createServer} from 'vite';
+import {chromium} from 'playwright';
+import assert from 'node:assert/strict';
+const fixture='wave-browser-fixture.html';
+const markup=`<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div><script type="module">
+import React,{useState} from 'react';import{createRoot}from'react-dom/client';
+import{NovaVoiceControls}from'/src/voice-controls.tsx';import'/src/ui.css';
+function Demo(){const[state,set]=useState({phase:'listening',level:0});window.setMotion=(phase,level)=>set({phase,level});return React.createElement('main',{className:'app'},React.createElement('header',null,'نوا · Nova'),React.createElement('section',{className:'chat'},React.createElement('div',{className:'messages'},React.createElement('article',{className:'msg user'},'چرا لباس خیس خشک می‌شود؟'),React.createElement('article',{className:'msg assistant'},'آب لباس به صورت بخار وارد هوا می‌شود.')),React.createElement('div',{className:'composer'},React.createElement(NovaVoiceControls,{lang:'fa',hideLanguage:true,setLang:()=>{},configured:true,audioConfigured:true,phase:state.phase,level:state.level,partial:'',spoken:state.phase==='speaking'?'آب لباس به صورت بخار وارد هوا می‌شود.':'',error:'',start:()=>set({phase:'listening',level:0}),stop:()=>set({phase:'stopped',level:0}),interrupt:()=>set({phase:'listening',level:0})}))));}createRoot(document.getElementById('root')).render(React.createElement(Demo));</script></html>`;
+await writeFile(fixture,markup);
+let server,browser;
+try{
+ server=await createServer({server:{host:'127.0.0.1',port:4178,strictPort:true}});await server.listen();
+ browser=await chromium.launch({args:['--no-sandbox']});
+ await mkdir('wave-test-screens',{recursive:true});
+ for(const [width,height] of [[360,780],[390,844],[768,1024],[1440,900]]){
+  const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1});
+  const errors=[];page.on('pageerror',e=>errors.push(String(e)));
+  await page.goto('http://127.0.0.1:4178/'+fixture);await page.waitForFunction(()=>typeof window.setMotion==='function');
+  const field=page.locator('.nvoice-particle-field'),canvas=field.locator('canvas');
+  for(const phase of ['listening','thinking','preparing_audio','speaking','idle','unavailable']){
+   await page.evaluate(ph=>window.setMotion(ph,.8),phase);
+   await page.waitForFunction(ph=>document.querySelector('.nvoice-particle-field')?.dataset.motionPhase===ph,phase);
+   await page.waitForTimeout(300);
+   const box=await canvas.boundingBox(),row=await page.locator('.nvoice-row').boundingBox();
+   assert.ok(box.width>180&&box.height>=45&&box.x>=0&&box.x+box.width<=width);
+   assert.ok(box.y>=row.y+row.height);
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+   if([390,1440].includes(width)&&['listening','thinking','speaking'].includes(phase))await page.screenshot({path:'wave-test-screens/'+width+'-'+phase+'.png'});
+  }
+  await page.evaluate(()=>window.setMotion('speaking',0));await page.waitForTimeout(500);
+  const a=await canvas.evaluate(c=>c.toDataURL());await page.evaluate(()=>window.setMotion('speaking',1));await page.waitForTimeout(500);
+  assert.notEqual(a,await canvas.evaluate(c=>c.toDataURL()));
+  await page.getByRole('button',{name:'توقف پاسخ صوتی'}).click();await page.waitForFunction(()=>document.querySelector('.nvoice')?.dataset.phase==='listening');
+  await page.getByRole('button',{name:'پایان گفت‌وگو'}).click();await page.waitForFunction(()=>document.querySelector('.nvoice')?.dataset.phase==='stopped');
+  await page.waitForTimeout(160);const still=await canvas.evaluate(c=>c.toDataURL());await page.waitForTimeout(220);assert.equal(still,await canvas.evaluate(c=>c.toDataURL()));
+  await page.emulateMedia({reducedMotion:'reduce'});await page.getByRole('button',{name:'شروع گفت‌وگوی صوتی'}).click();
+  await page.waitForTimeout(180);const reduced=await canvas.evaluate(c=>c.toDataURL());await page.waitForTimeout(210);assert.equal(reduced,await canvas.evaluate(c=>c.toDataURL()));
+  await page.emulateMedia({reducedMotion:'no-preference'});await page.waitForTimeout(250);assert.notEqual(reduced,await canvas.evaluate(c=>c.toDataURL()));
+  assert.deepEqual(errors,[]);console.log(width+'x'+height+' actual controls: six states, responsive, stop, interrupt, reduced motion PASS');
+  await page.close();
+ }
+}finally{await browser?.close();await server?.close();await unlink(fixture).catch(()=>{});}
