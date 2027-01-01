@@ -48,3 +48,28 @@ test('short sentence with comma is synthesized whole, not a single word',async()
  const {d,log}=deps(async function*(){yield{text:'تبخیر، ',approved:true};yield{text:'تبدیل مایع به بخار است.',approved:true}});const c=new VoiceConversation(d);c.start();assert.equal(await c.submit('تبخیر چیست'),true);
  assert.deepEqual(log.filter(x=>x.startsWith('synth:')),['synth:تبخیر، تبدیل مایع به بخار است.']);
 });
+
+test('browser playback handles real start error instead of reporting false success',async()=>{
+ const {playInContext}=await import('./src/voice-playback.ts');
+ const previous=[globalThis.requestAnimationFrame,globalThis.cancelAnimationFrame];globalThis.requestAnimationFrame=()=>1;globalThis.cancelAnimationFrame=()=>{};
+ let disconnected=0;
+ const source={connect(){},disconnect(){disconnected++},start(){throw Error('simulated WebAudio exception')},stop(){},onended:null};
+ const analyser={connect(){},disconnect(){disconnected++},getFloatTimeDomainData(){},fftSize:8};
+ const context={state:'running',decodeAudioData:async()=>({duration:0.1}),createBufferSource:()=>source,createAnalyser:()=>analyser,destination:{}};
+ try{await assert.rejects(playInContext(context,new Blob(['fixture']),new AbortController().signal),/پخش صوت در مرورگر ممکن نشد/);assert.equal(disconnected,2);}
+ finally{[globalThis.requestAnimationFrame,globalThis.cancelAnimationFrame]=previous;}
+});
+test('browser audio cancellation stops and disconnects both audio nodes',async()=>{
+ const {playInContext}=await import('./src/voice-playback.ts');
+ const previous=[globalThis.requestAnimationFrame,globalThis.cancelAnimationFrame];globalThis.requestAnimationFrame=()=>1;globalThis.cancelAnimationFrame=()=>{};
+ let stopped=0,disconnected=0,started;const began=new Promise(r=>started=r);
+ const source={connect(){},disconnect(){disconnected++},start(){started()},stop(){stopped++},onended:null};
+ const analyser={connect(){},disconnect(){disconnected++},getFloatTimeDomainData(){},fftSize:8};
+ const context={state:'running',decodeAudioData:async()=>({duration:0.1}),createBufferSource:()=>source,createAnalyser:()=>analyser,destination:{}};
+ try{const c=new AbortController();let pending=playInContext(context,new Blob(['fixture']),c.signal);await began;c.abort();await pending;assert.equal(stopped,1);assert.equal(disconnected,2);}
+ finally{[globalThis.requestAnimationFrame,globalThis.cancelAnimationFrame]=previous;}
+});
+test('decoder rejection is a bounded, localized audio failure',async()=>{
+ const {playInContext}=await import('./src/voice-playback.ts');const context={state:'running',decodeAudioData:async()=>{throw Error('private decode detail')}};
+ await assert.rejects(playInContext(context,new Blob(['fixture']),new AbortController().signal),e=>/فایل صوتی قابل پخش نیست/.test(e.message)&&!e.message.includes('private'));
+});
