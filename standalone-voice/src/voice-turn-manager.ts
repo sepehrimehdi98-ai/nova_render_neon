@@ -67,3 +67,24 @@ export class VoiceTurnManager{
  async idle(){await this.queue;}
 }
 
+
+// A failed utterance must never be replayed as if it were recognized. Recreate
+// only the local recognizer pipeline; keep the microphone and conversation alive.
+// Bounded lifetime budget prevents repeated crashes from spinning indefinitely.
+export class RecoveringVoiceTurnManager{
+ private manager:VoiceTurnManager;private stopped=false;private recoveries=0;
+ constructor(private create:()=>Promise<Rec>,private cb:TurnCallbacks&{recovered:(message:string)=>void},private maxRecoveries=2,private backlogMs=5000,private deadlineMs=5000){this.manager=this.make();}
+ private make():VoiceTurnManager{
+  let instance:VoiceTurnManager;
+  instance=new VoiceTurnManager(this.create,{...this.cb,error:message=>{
+   if(this.stopped||this.manager!==instance)return;
+   if(this.recoveries>=this.maxRecoveries){this.stop();this.cb.error(message);return;}
+   this.recoveries++;this.manager=this.make();this.cb.partial('');
+   this.cb.recovered('تشخیص گفتار دوباره آماده شد؛ لطفاً جملهٔ آخر را تکرار کنید.');
+  }},this.backlogMs,this.deadlineMs);
+  return instance;
+ }
+ push(frame:Frame){if(!this.stopped)this.manager.push(frame);}
+ async idle(){const current=this.manager;await current.idle();}
+ stop(){if(this.stopped)return;this.stopped=true;this.manager.stop();}
+}

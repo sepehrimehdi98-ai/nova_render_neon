@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {VoiceConversation} from './src/voice-conversation.ts';
-import {VoiceTurnManager} from './src/voice-turn-manager.ts';
+import {VoiceTurnManager,RecoveringVoiceTurnManager} from './src/voice-turn-manager.ts';
 const require=createRequire(import.meta.url);
 const {localAnswer}=require('./server/local-answer.cjs'),{followKind}=require('./server/conversation-context.cjs'),{retrieve}=require('./server/knowledge.cjs'),{createServer,MODEL}=require('./server.cjs');
 const q1='تبخیر چیست؟ فقط یک جمله ساده و کوتاه بگو.';
@@ -49,4 +49,29 @@ test('full hands-free loop through real server routes: provider 429, five relate
   }
   assert.equal(utterances.length,6);assert.deepEqual(modes,Array(6).fill('local'));assert.equal(external,1);assert.equal(notices.length,2);assert.equal(playCount,4);assert.deepEqual(errors,[]);assert.deepEqual(captureErrors,[]);
  }finally{m.stop();c.stop();app.closeAllConnections();await new Promise(r=>app.close(r))}
+});
+
+test('local recognition failure drops only damaged turn and resumes hands-free, with bounded recovery',async()=>{
+ const notices=[],errors=[],utterances=[];let session=0,mode='push-failure',closed=0;
+ const frame=a=>({samples:new Float32Array(1600).fill(a),rate:16000,playing:false,playback:''});
+ const m=new RecoveringVoiceTurnManager(async()=>{
+  session++;const active=mode;
+  if(active==='create-failure')throw Error('controlled initialization failure');
+  return {push:async()=>{if(active==='push-failure')throw Error('controlled push failure');return {partial:'تبخیر چیست'};},
+  finish:async()=>{if(active==='finish-failure')throw Error('controlled finish failure');return {text:'تبخیر چیست'};},close(){closed++;}};
+ },{partial(){},utterance:t=>utterances.push(t),bargeIn(){},error:e=>errors.push(e),recovered:e=>notices.push(e)},2);
+ const speak=async()=>{for(let i=0;i<5;i++)m.push(frame(.08));for(let i=0;i<27;i++)m.push(frame(0));await m.idle();};
+ await speak();assert.equal(notices.length,1);assert.deepEqual(utterances,[]);assert.deepEqual(errors,[]);
+ mode='ok';await speak();assert.deepEqual(utterances,['تبخیر چیست']);
+ mode='finish-failure';await speak();assert.equal(notices.length,2);assert.equal(utterances.length,1);
+ mode='ok';await speak();assert.equal(utterances.length,2);
+ mode='create-failure';await speak();assert.equal(errors.length,1);
+ const n=session;mode='ok';await speak();assert.equal(session,n);assert.equal(utterances.length,2);m.stop();assert.ok(closed>=3);
+});
+test('stopping after recoverable recognition failure cannot resurrect capture',async()=>{
+ let created=0,notices=0;
+ const m=new RecoveringVoiceTurnManager(async()=>{created++;throw Error('failed');},{partial(){},utterance(){assert.fail('unexpected utterance');},bargeIn(){},error(){},recovered(){notices++;}});
+ const f={samples:new Float32Array(1600).fill(.08),rate:16000,playing:false,playback:''};
+ for(let i=0;i<5;i++)m.push(f);await m.idle();assert.equal(notices,1);m.stop();
+ for(let i=0;i<5;i++)m.push(f);await m.idle();assert.equal(created,1);
 });
