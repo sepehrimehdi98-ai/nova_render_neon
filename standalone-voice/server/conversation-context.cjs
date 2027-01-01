@@ -7,7 +7,7 @@ const referPattern=/(?:این |همین |اون |آن )(?:فرایند|فرآی�
 // Persian conversational speech frequently omits the subject entirely. Only
 // a narrow predicate-only follow-up is inherited; a new explicit subject keeps
 // its own context and an unanswered intervening question still breaks scope.
-const implicitPredicate=/^(?:(?:خب|پس|حالا) )?(?:(?:آیا|ایا) )?(?:به (?:جرم|دما|فشار|غلظت|انرژی) (?:وابسته (?:است|هست)|بستگی دارد)|غلظت ها (?:برابر (?:است|هست|می شوند)|یکسان (?:است|هست)))(?: ؟)?$/u;
+const implicitPredicate=/^(?:(?:خب|پس|حالا) )?(?:(?:آیا|ایا) )?(?:به (?:جرم|دما|فشار|غلظت|انرژی) (?:وابسته (?:است|هست)|بستگی دارد)|(?:انرژی|atp) (?:مصرف می ?(?:کند|کنه)|لازم (?:دارد|داره)|نیاز (?:دارد|داره))|به (?:انرژی|atp) نیاز (?:دارد|داره)|غلظت ها (?:برابر (?:است|هست|می شوند)|یکسان (?:است|هست)))(?: ؟)?$/u;
 // A trailing short-answer instruction changes presentation, not the subject.
 function followKind(question){
  const q=norm(question),intent=q.replace(/\s+(?:فقط|در) (?:یک|یه) جمله(?: کوتاه)?(?: بگو| پاسخ بده)?$/u,'');
@@ -53,3 +53,4 @@ function contextFor(question,history=[],voice=false){
  return {kind,prior,lang,messages,hints,clarify:kind!=='new'&&!prior&&!messages.length};
 }
 module.exports={norm,followKind,previousSubject,language,selectHistory,contextFor};
+

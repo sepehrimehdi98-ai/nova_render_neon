@@ -1,7 +1,7 @@
 name: Verify standalone Nova presentation candidate
 on:
   push:
-    branches: [stage/voice-conversation-release-20270101]
+    branches: [stage/voice-conversation-release-20270101, stage/voice-pause-presentation-20270101]
 permissions:
   contents: read
 jobs:
@@ -28,6 +28,7 @@ jobs:
       - run: npm run test:voice
       - run: node --experimental-transform-types --test presentation-scenarios.mjs
       - run: node --test presentation-live-regressions.cjs
+      - run: node --experimental-transform-types --test pause-final-regressions.mjs
       - name: Retain private verified build for browser rehearsal
         uses: actions/upload-artifact@v4
         with:

@@ -29,6 +29,9 @@ export class TurnDetector {
 export function usableTranscript(text:string){const t=text.normalize('NFKC').replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[.!؟،؛]/g,'').trim().replace(/\s+/g,' ');return /[آ-ی]/.test(t)&&text.length<=1200&&(t.length>=3||/^(نه|خب|چی)$/.test(t));}
 export function unfinishedTranscript(text:string){
  const t=text.normalize('NFKC').replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[؟،؛.!]/g,'').trim();
+ // Recognize a full introductory phrase, not an ordinary completed
+ // sentence that merely ends with the same verb.
+ if(/^(?:[\s‌]*)(?:می[\s‌]*(?:خواستم|خوام|خواهم)\s+(?:بدونم|بدانم|بپرسم)|(?:س[ؤو]ال(?:م| من)|منظورم)\s+(?:این(?:ه| است)|اینه))$/u.test(t))return true;
  return /(?:^|\s)(?:و|یا|که|چون|اگر|وقتی|در صورتی که|برای اینکه|به خاطر اینکه|یعنی|مثلا|مثلاً|مثال|بعد|بعدش|همچنین|اما|ولی|از|به|در|با|برای|بین|تا|به عنوان|می‌خواستم|میخواستم)\s*$/u.test(t)&&t.length>=2;
 }
 export function endpointHint(text:string,stableMs:number):EndpointHint{
@@ -96,3 +99,4 @@ export function completedSpeechPrefix(text:string):number{
  }
  return consumed;
 }
+

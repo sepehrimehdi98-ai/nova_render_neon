@@ -34,6 +34,10 @@ export class VoiceTurnManager{
   if(this.closed)return;
   if(frame.playing&&frame.playback){this.tailText=frame.playback;this.tailMs=650;}
   else this.tailMs=Math.max(0,this.tailMs-ms);
+  // The endpoint decision must use the current frame's recognition result,
+  // not the previous partial: a late conjunction or unfinished word on the
+  // final quiet frame otherwise submits a sentence the learner is still saying.
+  if(this.speaking){await this.recognize(frame);if(this.closed)return;}
   const event=this.detector.update(frame.samples,frame.rate,frame.playing||this.tailMs>0,endpointHint(this.partialText,this.stableMs));
   if(!this.speaking){
     this.remember(frame,ms);
@@ -47,7 +51,6 @@ export class VoiceTurnManager{
     return;
   }
   if(frame.playing){this.overlapped=true;this.addEcho(frame.playback);}
-  await this.recognize(frame);
   if(event!=='speech-end'||this.closed||!this.rec)return;
   const rec=this.rec;this.rec=undefined;
   let final:{text?:string};try{final=await bounded(rec.finish(),this.lifecycle.signal,this.recognitionDeadlineMs,'پایان گفتار تشخیص داده نشد.');}finally{rec.close();}
@@ -63,3 +66,4 @@ export class VoiceTurnManager{
  stop(){if(this.closed)return;this.closed=true;this.lifecycle.abort();this.detector.reset();this.ring=[];this.ringMs=0;const r=this.rec;this.rec=undefined;void this.queue.finally(()=>r?.close()).catch(()=>{});}
  async idle(){await this.queue;}
 }
+
