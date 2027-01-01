@@ -1,5 +1,5 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),{createServer,MODEL}=require('./server.cjs');
-const env={OPENROUTER_API_KEY:'synthetic-fixture-key-123456',NOVA_DEMO_ACCESS_CODE:'fixture-code-long',OPENROUTER_MODEL:MODEL,NOVA_VOICE_ENABLED:'true',NOVA_VOICE_PROVIDER:'portable',NOVA_VOICE_ORIGIN:'https://voice.example.com',NOVA_VOICE_SHARED_SECRET:'x'.repeat(48)};
+const env={NOVA_LOCAL_FALLBACK_ENABLED:'false',OPENROUTER_API_KEY:'synthetic-fixture-key-123456',NOVA_DEMO_ACCESS_CODE:'fixture-code-long',OPENROUTER_MODEL:MODEL,NOVA_VOICE_ENABLED:'true',NOVA_VOICE_PROVIDER:'portable',NOVA_VOICE_ORIGIN:'https://voice.example.com',NOVA_VOICE_SHARED_SECRET:'x'.repeat(48)};
 function wav(){const b=Buffer.alloc(4844);b.write('RIFF');b.writeUInt32LE(b.length-8,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(24000,24);b.writeUInt32LE(48000,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(4800,40);b.writeInt16LE(4096,44);return b;}
 let requests=[];const fake=async(url,opt)=>{requests.push({url,opt});if(url.includes('openrouter')){const b=JSON.parse(opt.body);assert.equal(b.model,MODEL);assert.equal(b.provider.allow_fallbacks,false);assert.equal(b.stream,true);assert.equal(opt.redirect,'error');return new Response('data: '+JSON.stringify({model:MODEL,choices:[{delta:{content:'تبخیر یعنی تبدیل آب به بخار.'}}]})+'\n\ndata: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}});}assert.equal(url,'https://voice.example.com/synthesize');assert.equal(opt.headers.authorization,'Bearer '+'x'.repeat(48));return new Response(wav(),{headers:{'content-type':'audio/wav'}});};
 async function withServer(e,fn){const s=createServer({env:e,upstreamFetch:fake});s.listen(0,'127.0.0.1');await new Promise(r=>s.once('listening',r));const url='http://127.0.0.1:'+s.address().port;try{await fn(url)}finally{s.closeAllConnections();await new Promise(r=>s.close(r))}}
@@ -141,4 +141,70 @@ test('versioned Persian model uses immutable caching and exposes correct byte le
  const app=createServer({env:{},rootDir:dir});app.listen(0,'127.0.0.1');await new Promise(r=>app.once('listening',r));const url='http://127.0.0.1:'+app.address().port;
  try{const r=await fetch(url+'/nova-voice/persian-0.42.tar.gz',{method:'HEAD'});assert.equal(r.status,200);assert.equal(r.headers.get('content-length'),'64');assert.match(r.headers.get('cache-control'),/immutable/);}
  finally{app.closeAllConnections();await new Promise(r=>app.close(r));fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test('local educational oracle covers 19 concepts, English, distinct examples and safe deterministic math',()=>{
+ const {localAnswer,concepts}=require('./server/local-answer.cjs');const expected=[
+ ['تبخیر چیست؟','از سطح'],['میعان چیست؟','به مایع'],['جوشیدن چیست؟','فشار بخار'],['اسمز چیست؟','پتانسیل آب کمتر'],['انتشار چیست؟','غلظت بیشتر'],['انتقال فعال چیست؟','انرژی'],['نورون چیست؟','انتقال پیام'],['سیناپس چیست؟','محل ارتباط'],['آنزیم چیست؟','انرژی فعال'],['فتوسنتز چیست؟','انرژی نور'],['تنفس سلولی چیست؟','مواد غذایی'],['قانون اهم چیست؟','ولتاژ تقسیم بر مقاومت'],['قانون دوم نیوتن چیست؟','نیروی خالص تقسیم بر جرم'],['گرمای ویژه چیست؟','یک واحد جرم'],['تعادل شیمیایی چیست؟','سرعت واکنش رفت و برگشت برابر'],['اکسایش چیست؟','از دست دادن الکترون'],['کاهش شیمیایی چیست؟','گرفتن الکترون'],['لگاریتم چیست؟','پایه'],['شیب خط چیست؟','تغییر مقدار عمودی'],['What is osmosis?','lower water potential'],['آیا اسمز ATP مصرف می‌کند؟','مصرف نمی‌کند'],['در تعادل اسمزی اسمز غلظت برابر می‌شود؟','نه لزوماً غلظت'],['فرق تبخیر و میعان چیست؟','مایع را به بخار'],['آیا گرمای ویژه به جرم وابسته است؟','وابسته نیست'],['ولتاژ ۱۲ ولت و مقاومت ۴ اهم است جریان چقدر است؟','۳ آمپر'],['نیروی خالص ۶ نیوتن بر جسم ۲ کیلوگرم وارد شود شتاب چند است؟','۳ متر'],['لگاریتم ۳۲ در پایه ۲ چند است؟','پاسخ ۵'],['ولتاژ ۳٫۵ ولت و مقاومت ۲ اهم است جریان چقدر است؟','۱٫۷۵ آمپر']
+ ];
+ for(const [q,phrase] of expected){let a=localAnswer(q);assert.ok(a,q);assert.ok(a.text.includes(phrase),q+' -> '+a.text);assert.ok(a.reference.source.startsWith('https://openstax.org/books/'));}
+ assert.equal(concepts.length,19);
+ const hist=[{role:'user',content:'تبخیر یعنی تبدیل آب به بخار و'},{role:'assistant',content:localAnswer('تبخیر یعنی تبدیل آب به بخار و').text}];const a=localAnswer('آفرین حالا خودت با یه مثال توضیح بده',hist,true);assert.ok(a.text.includes('لباس'));
+ hist.push({role:'user',content:'آفرین حالا خودت با یه مثال توضیح بده'},{role:'assistant',content:a.text});const b=localAnswer('مثال دیگری بزن',hist,true);assert.ok(b);assert.notEqual(b.text,a.text);
+ hist.push({role:'user',content:'مثال دیگری بزن'},{role:'assistant',content:b.text});assert.equal(localAnswer('یه مثال دیگه بده',hist,true),null);
+ assert.match(localAnswer('اسمز چیست؟',hist,true).text,/پتانسیل آب/);assert.match(localAnswer('به انگلیسی بگو',hist,true).text,/Evaporation/);
+});
+test('local fallback refuses unsupported requests, ambiguous contexts and unsafe calculations',()=>{
+ const {localAnswer}=require('./server/local-answer.cjs');for(const q of ['قیمت امروز سهام چیست؟','چرا تبخیر مایع را گرم می‌کند؟','اسمز و قانون اهم چیست؟','میعان در چه دمایی رخ می‌دهد؟','درمان بیماری با آنزیم چیست؟','ولتاژ ۶ ولت و مقاومت ۰ اهم است جریان چند است؟','مدار موازی ولتاژ ۶ ولت مقاومت ۲ اهم جریان کل چند است؟','نیروی ۶ نیوتن اصطکاک و جرم ۲ کیلوگرم شتاب چند است؟','لگاریتم ۳ در پایه ۲ چند است؟','یه مثال بزن','سلام شما مجرد هستید؟'])assert.equal(localAnswer(q),null,q);
+ const hist=[{role:'user',content:'تبخیر چیست؟'},{role:'assistant',content:'...'}, {role:'user',content:'کدام گوشی بهتر است؟'},{role:'assistant',content:'...'}];assert.equal(localAnswer('مثال بزن',hist,true),null);
+});
+const localEnv={...env,NOVA_LOCAL_FALLBACK_ENABLED:'true'};
+function captureSSE(t){return t.split('\n\n').map(part=>{const event=part.match(/^event: (.+)$/m)?.[1],data=part.match(/^data: (.+)$/m)?.[1];return event&&data?{event,data:JSON.parse(data)}:null;}).filter(Boolean);}
+test('local-only mode works without provider or GPU and keeps follow-up history',async()=>{
+ const app=createServer({env:{NOVA_LOCAL_FALLBACK_ENABLED:'true',NOVA_DEMO_ACCESS_CODE:env.NOVA_DEMO_ACCESS_CODE},upstreamFetch:async()=>{throw Error('must never call')}});
+ app.listen(0,'127.0.0.1');await new Promise(r=>app.once('listening',r));const url='http://127.0.0.1:'+app.address().port;
+ try{const s=await(await fetch(url+'/api/status')).json();assert.equal(s.chatConfigured,true);assert.equal(s.onlineConfigured,false);assert.equal(s.voiceConfigured,false);const u=await post(url,'/api/unlock',{code:env.NOVA_DEMO_ACCESS_CODE});const c=u.headers.get('set-cookie').split(';')[0];
+ for(const [q,phrase] of [['تبخیر یعنی تبدیل آب به بخار و','از سطح'],['آفرین حالا خودت با یه مثال توضیح بده','لباس'],['مثال دیگری بزن','بشقاب'],['اسمز چیست','پتانسیل آب']]){
+  const r=await post(url,'/api/chat',{question:q,topic:'general',voice:true},c);assert.equal(r.status,200);const ev=captureSSE(await r.text());assert.match(ev.find(x=>x.event==='delta').data.text,new RegExp(phrase));assert.equal(ev.find(x=>x.event==='done').data.mode,'local');}
+ const bad=await post(url,'/api/chat',{question:'فردا باران می‌بارد؟',topic:'general',voice:true},c);assert.equal(bad.status,503);assert.match((await bad.json()).error,/پاسخ محلی معتبر ندارم/);
+ }finally{app.closeAllConnections();await new Promise(r=>app.close(r));}
+});
+test('first approved sentence deadline falls back once and preserves real answer history',async()=>{
+ let calls=0,aborted=false;const observed=[];
+ const provider=async(url,opt)=>{calls++;observed.push(JSON.parse(opt.body));if(calls===1)return new Promise((resolve,reject)=>opt.signal.addEventListener('abort',()=>{aborted=true;reject(Error('timeout'));},{once:true}));return fake(url,opt)};
+ const app=createServer({env:localEnv,upstreamFetch:provider,firstTokenMs:35});app.listen(0,'127.0.0.1');await new Promise(r=>app.once('listening',r));const url='http://127.0.0.1:'+app.address().port;
+ try{const u=await post(url,'/api/unlock',{code:env.NOVA_DEMO_ACCESS_CODE});const c=u.headers.get('set-cookie').split(';')[0];const t=Date.now();let r=await post(url,'/api/chat',{question:'تبخیر چیست؟',topic:'physics',voice:true},c);let ev=captureSSE(await r.text());assert.equal(ev.at(-1).data.mode,'local');assert.ok(Date.now()-t<400);assert.equal(calls,1);assert.equal(aborted,true);r=await post(url,'/api/chat',{question:'یک مثال بگو',topic:'physics',voice:true},c);ev=captureSSE(await r.text());assert.equal(ev.at(-1).data.mode,'online');assert.ok(observed[1].messages.some(x=>x.role==='assistant'&&x.content.includes('از سطح')));
+ }finally{app.closeAllConnections();await new Promise(r=>app.close(r));}
+});
+test('rate limit uses validated local answer and avoids new provider calls during cooldown',async()=>{
+ let calls=0;const app=createServer({env:localEnv,upstreamFetch:async()=>{calls++;return new Response('limited',{status:429,headers:{'retry-after':'30'}});}});app.listen(0,'127.0.0.1');await new Promise(r=>app.once('listening',r));const url='http://127.0.0.1:'+app.address().port;
+ try{const u=await post(url,'/api/unlock',{code:env.NOVA_DEMO_ACCESS_CODE});const c=u.headers.get('set-cookie').split(';')[0];for(const q of ['تبخیر چیست؟','مثال بزن','نورون چیست؟']){const r=await post(url,'/api/chat',{question:q,topic:'general',voice:true},c);assert.equal(r.status,200);assert.equal(captureSSE(await r.text()).at(-1).data.mode,'local');}assert.equal(calls,1);const q=await post(url,'/api/chat',{question:'کدام فیلم جدید را پیشنهاد می‌کنی؟',topic:'general',voice:true},c);assert.equal(q.status,429);assert.equal(calls,1);
+ }finally{app.closeAllConnections();await new Promise(r=>app.close(r));}
+});
+test('never replaces an already emitted online sentence or emits stale fallback after turn replacement',async()=>{
+ let calls=0;const provider=async(url,opt)=>{calls++;return new Response('data: '+JSON.stringify({model:MODEL,choices:[{delta:{content:'تبخیر یعنی تبدیل آب به بخار. '}}]})+'\n\n',{headers:{'content-type':'text/event-stream'}})};
+ const app=createServer({env:localEnv,upstreamFetch:provider});app.listen(0,'127.0.0.1');await new Promise(r=>app.once('listening',r));const url='http://127.0.0.1:'+app.address().port;
+ try{const u=await post(url,'/api/unlock',{code:env.NOVA_DEMO_ACCESS_CODE});const c=u.headers.get('set-cookie').split(';')[0];const r=await post(url,'/api/chat',{question:'تبخیر چیست؟',topic:'physics',voice:true},c);const ev=captureSSE(await r.text());assert.equal(ev.filter(x=>x.event==='delta').length,1);assert.equal(ev.at(-1).event,'error');assert.equal(ev.some(x=>x.event==='done'),false);assert.equal(calls,1);}
+ finally{app.closeAllConnections();await new Promise(r=>app.close(r));}
+});
+test('stale online attempt cannot issue local fallback after a new voice turn replaces it',async()=>{
+ let n=0,started;const ready=new Promise(r=>started=r);let aborted=false,last;
+ const provider=async(url,opt)=>{n++;last=JSON.parse(opt.body);if(n===1){started();return new Promise((resolve,reject)=>opt.signal.addEventListener('abort',()=>{aborted=true;reject(Error('interrupted'));},{once:true}));}return new Response('data: '+JSON.stringify({model:MODEL,choices:[{delta:{content:'نورون یاخته‌ای برای انتقال پیام عصبی است.'}}]})+'\n\ndata: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}});};
+ const app=createServer({env:localEnv,upstreamFetch:provider,firstTokenMs:1000});app.listen(0,'127.0.0.1');await new Promise(r=>app.once('listening',r));const url='http://127.0.0.1:'+app.address().port;
+ try{const u=await post(url,'/api/unlock',{code:env.NOVA_DEMO_ACCESS_CODE});const c=u.headers.get('set-cookie').split(';')[0];const first=post(url,'/api/chat',{question:'تبخیر چیست؟',topic:'physics',voice:true},c);await ready;const second=await post(url,'/api/chat',{question:'نورون چیست؟',topic:'biology',voice:true},c);assert.equal(captureSSE(await second.text()).at(-1).data.mode,'online');assert.equal((await first).status,409);assert.equal(aborted,true);assert.equal(last.messages.filter(x=>x.role==='assistant').length,0);}
+ finally{app.closeAllConnections();await new Promise(r=>app.close(r));}
+});
+test('a known invalid scientific response before any approved output falls back to reviewed science, not a second API call',async()=>{
+ let calls=0;const app=createServer({env:localEnv,upstreamFetch:async()=>{calls++;return new Response('data: '+JSON.stringify({model:MODEL,choices:[{delta:{content:'اسمز یک انتقال فعال است. '}}]})+'\n\ndata: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}});}});app.listen(0,'127.0.0.1');await new Promise(r=>app.once('listening',r));const url='http://127.0.0.1:'+app.address().port;
+ try{const u=await post(url,'/api/unlock',{code:env.NOVA_DEMO_ACCESS_CODE});const c=u.headers.get('set-cookie').split(';')[0];const r=await post(url,'/api/chat',{question:'اسمز چیست؟',topic:'biology',voice:true},c);const ev=captureSSE(await r.text());assert.equal(ev.at(-1).data.mode,'local');assert.match(ev.find(x=>x.event==='delta').data.text,/پتانسیل آب کمتر/);assert.doesNotMatch(JSON.stringify(ev),/انتقال فعال است/);assert.equal(calls,1);}
+ finally{app.closeAllConnections();await new Promise(r=>app.close(r));}
+});
+test('failed new topic prevents stale offline follow-up; explicit new subject restores continuity',async()=>{
+ const app=createServer({env:{NOVA_LOCAL_FALLBACK_ENABLED:'true',NOVA_DEMO_ACCESS_CODE:env.NOVA_DEMO_ACCESS_CODE},upstreamFetch:async()=>{throw Error('must never call')}});
+ app.listen(0,'127.0.0.1');await new Promise(r=>app.once('listening',r));const url='http://127.0.0.1:'+app.address().port;
+ try{const u=await post(url,'/api/unlock',{code:env.NOVA_DEMO_ACCESS_CODE});const c=u.headers.get('set-cookie').split(';')[0];const ask=async q=>await post(url,'/api/chat',{question:q,topic:'general',voice:true},c);
+ assert.equal((await ask('تبخیر چیست؟')).status,200);assert.equal((await ask('قیمت گوشی امروز چقدر است؟')).status,503);
+ let r=await ask('یه مثال بزن');const ev=captureSSE(await r.text());assert.match(ev.find(x=>x.event==='delta').data.text,/منظورت کدام مبحث/);assert.doesNotMatch(JSON.stringify(ev),/لباس|تبخیر/);
+ r=await ask('اسمز چیست؟');assert.match(await r.text(),/پتانسیل آب/);r=await ask('یه مثال بزن');assert.match(await r.text(),/نمک غلیظ/);
+ }finally{app.closeAllConnections();await new Promise(r=>app.close(r));}
 });
