@@ -1,0 +1,45 @@
+{
+  "baseline": {
+    "newScenarios": 30,
+    "passed": 12,
+    "failed": 18
+  },
+  "candidate": {
+    "newScenarios": 42,
+    "passed": 42,
+    "failed": 0,
+    "existingServerTests": 56,
+    "existingVoiceTests": 59,
+    "localHttpTurns": 30,
+    "onlineOrGpuCalls": 0
+  },
+  "actualSpeechReplay": {
+    "model": "Persian Vosk 0.42",
+    "recognizedTurns": 3,
+    "echoesRejected": 2,
+    "barges": 0,
+    "insertedPauseSeconds": 1.05,
+    "physicalMicrophone": false,
+    "baselineSameNormalSpeechResult": true
+  },
+  "gpuCandidate": {
+    "branch": "stage/presentation-phoneme-calibration-20270101",
+    "commit": "49d75540e70a72a101b86fe50b7d1b201b1128de",
+    "pythonTests": 75,
+    "latestPrivateSamples": 4,
+    "replayAccepted": 3,
+    "synapseStillWithheld": true,
+    "experimentalHypothesesUnvalidated": true
+  },
+  "includes": {
+    "boundedReadiness": true,
+    "boundedStream": true,
+    "exclusiveSynthesis": true,
+    "conservativeSpeechSegmentation": true,
+    "exactOptInSessionCache": true,
+    "spokenScalarCalculations": true,
+    "implicitPersianFollowups": true
+  },
+  "productionLmsChanged": false,
+  "actualLiveAudioReadiness": "not confirmed; new budget and native listening validation required"
+}

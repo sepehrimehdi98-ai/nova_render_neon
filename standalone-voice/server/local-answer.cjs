@@ -3,6 +3,7 @@
 // used only when a specific supported intent can be resolved without guessing.
 const {cards}=require('./knowledge.cjs');
 const {norm,contextFor}=require('./conversation-context.cjs');
+const {quantities}=require('./spoken-number.cjs');
 const entry=(id,aliases,fa,en,faExamples,enExamples)=>({id,aliases,fa,en,examples:{fa:faExamples,en:enExamples}});
 const concepts=[
  entry('phase-change',['تبخیر','evaporation'],'تبخیر، تبدیل مایع به بخار از سطح آن است.','Evaporation is the conversion of a liquid to vapor at its surface.',['آب لباس خیس در هوا تبخیر می‌شود و لباس خشک می‌شود.','آب در یک بشقاب باز، به‌تدریج تبخیر می‌شود.'],['Wet clothes dry as water evaporates.','Water in an open dish gradually evaporates.']),
@@ -26,7 +27,14 @@ const concepts=[
  entry('linear-function',['شیب خط','شیب تابع خطی','slope'],'شیب خط برابر تغییر مقدار عمودی تقسیم بر تغییر مقدار افقی است.','The slope of a line is its vertical change divided by its horizontal change.',['اگر تغییر عمودی شش و تغییر افقی سه باشد، شیب دو است.','خط افقی شیب صفر دارد؛ شیب خط عمودی تعریف نشده است.'],['A rise of 6 and run of 3 gives slope 2.','A horizontal line has zero slope; a vertical line has undefined slope.'])
 ];
 const match=(text,word)=>(' '+text+' ').includes(' '+norm(word)+' ');
-function matches(q){return concepts.filter(c=>c.aliases.some(a=>match(q,a)));}
+function matches(q){
+ // A shorter alias inside a longer named concept is not a second subject:
+ // «کاهش عدد اکسایش» must not trigger the standalone «اکسایش» definition.
+ // Preserve independently occurring concepts and reject ambiguous multi-topic queries.
+ const hay=' '+q+' ',hits=[];
+ for(const c of concepts)for(const alias of c.aliases){const word=norm(alias),needle=' '+word+' ';for(let at=hay.indexOf(needle);at>=0;at=hay.indexOf(needle,at+1))hits.push({c,start:at,end:at+needle.length});}
+ return [...new Set(hits.filter(h=>!hits.some(other=>other.c!==h.c&&other.start<=h.start&&other.end>=h.end&&(other.start<h.start||other.end>h.end))).map(h=>h.c))];
+}
 const ex=/(?:^| )(?:مثال|نمونه|example)(?: |$)/u;
 const def=/(?:^| )(?:چیست|چیه|یعنی|تعریف|توضیح|what is|define|explain)(?: |$)/iu;
 const complicated=/(?:^| )(?:چرا|چگونه|چطور|آیا|ایا|آیا|اگر|تفاوت|فرق|مقایسه|چه زمانی|چه موقع|چقدر|چند|محاسبه|اثبات|فرمول|رابطه|مقدار|سرعت|قیمت|امروز|جدیدترین|خبر|پیش بینی|why|how|when|compare|difference|calculate|prove|what if|how much|current|latest|price)(?: |$)/iu;
@@ -39,22 +47,21 @@ function routeExample(c,history,lang){
  const tags=c.aliases[0]==='تبخیر'?(lang==='fa'?[/لباس|پارچه/u,/بشقاب|کاسه|ظرف|لیوان/u]:[/cloth|clothes|laundry/u,/dish|bowl|container|glass/u]):null;
  return examples.find((v,i)=>!previous.some(p=>p.includes(norm(v))||(tags?.[i]?.test(p))))||null;
 }
-const numericText=s=>String(s).replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-0x6f0)).replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-0x660)).replace(/٫/g,'.');
 const fNum=n=>new Intl.NumberFormat('fa-IR',{maximumFractionDigits:4,useGrouping:false}).format(n);
-function unitValue(text,unit){
- const m=[...text.matchAll(new RegExp(String.raw`(?:^|\s)([0-9]+(?:\.[0-9]+)?)\s*${unit}(?=\s|[؟?،؛.!]|$)`,'giu'))];
- if(m.length!==1)return null;const n=Number(m[0][1]);return Number.isFinite(n)&&n>=0&&n<=1e6?n:null;
-}
-function calculate(question,q,lang){
+function calculate(question,q,lang,voice=false){
  if(lang!=='fa'||/منفی|کمتر از|بیشتر از|تقریبی|حدود|حداقل|حداکثر|موازی|سری|شاخه|معادل|ترکیبی|اصطکاک|سطح شیب|جهت|وزن/u.test(q)||/[-−]/u.test(question))return null;
- const raw=numericText(question);
  const find=a=>concepts.find(c=>c.aliases[0]===a);
- const finish=(n,unit,c,numerator,denominator)=>{if(!Number.isFinite(n)||n<0||n>1e8)return null;const rounded=Math.round(n*1e4)/1e4;return result('پاسخ '+(Math.abs(n-rounded)>1e-10?'حدود ':'')+fNum(rounded)+' '+unit+' است؛ '+fNum(numerator)+' تقسیم بر '+fNum(denominator)+'.',c);};
+ const finish=(n,unit,c,numerator,denominator)=>{if(!Number.isFinite(n)||n<0||n>1e8)return null;const rounded=Math.round(n*1e4)/1e4;const label=unit==='آمپر'?'جریان':'شتاب';const amount=(Math.abs(n-rounded)>1e-10?'حدود ':'')+fNum(rounded)+' '+unit;return result(voice?('با تقسیم '+fNum(numerator)+' بر '+fNum(denominator)+'، '+label+' '+amount+' است.'):('پاسخ '+amount+' است؛ '+fNum(numerator)+' تقسیم بر '+fNum(denominator)+'.'),c);};
  if(/جریان/u.test(q)&&/چند|محاسبه|چقدر|چیه/u.test(q)&&/ولت/u.test(q)&&/اهم/u.test(q)){
-  const volts=unitValue(raw,'ولت'),ohms=unitValue(raw,'اهم');if(volts!==null&&ohms!==null&&ohms>0&&[...raw.matchAll(/\d+(?:\.\d+)?/g)].length===2)return finish(volts/ohms,'آمپر',find('قانون اهم'),volts,ohms);
+  const parsed=quantities(question,{volts:'ولت',ohms:'اهم'});if(parsed&&parsed.ohms>0)return finish(parsed.volts/parsed.ohms,'آمپر',find('قانون اهم'),parsed.volts,parsed.ohms);
  }
- if(/نیروی خالص|قانون دوم نیوتن/u.test(q)&&/شتاب/u.test(q)&&/چند|محاسبه|چقدر|چیه/u.test(q)&&/نیوتن/u.test(q)&&/کیلوگرم/u.test(q)){
-  const force=unitValue(raw,'نیوتن'),mass=unitValue(raw,'کیلوگرم');if(force!==null&&mass!==null&&mass>0&&[...raw.matchAll(/\d+(?:\.\d+)?/g)].length===2)return finish(force/mass,'متر بر مجذور ثانیه',find('قانون دوم نیوتن'),force,mass);
+ if(/نیروی خالص|قانون دوم نیوتن/u.test(q)&&/شتاب/u.test(q)&&/چند|محاسبه|چقدر|چیه/u.test(q)&&/نیوت(?:و)?ن/u.test(q)&&/کیلوگرم/u.test(q)){
+  const parsed=quantities(question,{force:'نیوت(?:و)?ن',mass:'کیلوگرم'});if(parsed&&parsed.mass>0)return finish(parsed.force/parsed.mass,'متر بر مجذور ثانیه',find('قانون دوم نیوتن'),parsed.force,parsed.mass);
+ }
+ // Only a narrow explicit conceptual follow-up; don't assume an unknown
+ // previous numerical force or direction from the conversation.
+ if(/شتاب/u.test(q)&&/نیرو(?:ی خالص)? (?:ثابت (?:بماند|باشد)|بدون تغییر بماند)/u.test(q)&&/جرم (?:دو برابر|نصف) (?:شود|بشود)/u.test(q)&&!/نیرو(?:ی خالص)? (?:دو برابر|نصف)|اصطکاک| جهت |نیست|نمی|نشود|نشده|عدم|دو برابر یا نصف|نصف یا دو برابر/u.test(q)){
+  const c=find('قانون دوم نیوتن');return result(/جرم دو برابر/u.test(q)?'با ثابت ماندن نیروی خالص، اگر جرم دو برابر شود، شتاب نصف می‌شود.':'با ثابت ماندن نیروی خالص، اگر جرم نصف شود، شتاب دو برابر می‌شود.',c);
  }
  const log=q.match(/(?:^| )لگاریتم ([0-9]+) (?:در )?پایه ([0-9]+)(?: |$)/u);
  if(log&&[...q.matchAll(/\d+/g)].length===2){const x=Number(log[1]),b=Number(log[2]);if(b>=2&&b<=100&&x>=1&&x<=1e9){const e=Math.round(Math.log(x)/Math.log(b));if(b**e===x)return result('پاسخ '+fNum(e)+' است؛ '+fNum(b)+' به توان '+fNum(e)+' برابر '+fNum(x)+' است.',find('لگاریتم'));}}
@@ -63,7 +70,7 @@ function calculate(question,q,lang){
 function localAnswer(question,history=[],voice=false){
  const q=norm(question),ctx=contextFor(question,history,voice),lang=ctx.lang==='English'?'en':'fa';
  if(!q||q.length>360||unsafe.test(q))return null;
- const numeric=calculate(question,q,lang);if(numeric)return numeric;
+ const numeric=calculate(question,q,lang,voice);if(numeric)return numeric;
  const explicit=matches(q),prior=ctx.prior?matches(norm(ctx.prior)):[];
  // Resolve only exact single concepts; don't answer one of several different topics.
  if(explicit.length>1){
@@ -86,7 +93,7 @@ function localAnswer(question,history=[],voice=false){
  const exactTerm=c.aliases.some(a=>q===norm(a));
  const simpleFollow=ctx.kind==='bare'&&/توضیح|ساده|بیشتر|نفهمیدم|متوجه نشدم|یعنی چه|یعنی چی|به انگلیسی|به فارسی|explain|what do you mean|say it in/u.test(q);
  if(simpleFollow&&!/به انگلیسی|به فارسی|say it in/u.test(q)){return result(routeExample(c,history,lang),c);}
- if(exactTerm||def.test(q)||simpleFollow)return result(c[lang],c);
+ if(exactTerm||def.test(q)||simpleFollow){const answer=voice&&lang==='fa'&&c.aliases[0]==='سیناپس'?'سیناپس محل ارتباط یک نورون با سلول دیگر است. پیام عصبی در این محل منتقل می‌شود.':c[lang];return result(answer,c);}
  return null;
 }
 module.exports={localAnswer,concepts};

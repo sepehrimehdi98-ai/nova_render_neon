@@ -37,7 +37,11 @@ export function endpointHint(text:string,stableMs:number):EndpointHint{
 }
 export function resemblesPlayback(text:string,answer:string){
   const norm=(x:string)=>x.normalize('NFKC').replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[^\p{L}\p{N}\s]/gu,' ').replace(/\s+/g,' ').trim();
-  const t=norm(text),a=norm(answer);if(!t||!a)return false;const exact=(' '+a+' ').includes(' '+t+' ');if(exact)return true;
+  const t=norm(text),a=norm(answer);if(!t||!a)return false;if(t===a)return true;
+  // A question or explicit request to pause is not swallowed merely because
+  // the speaker happened to repeat a phrase already present in Nova's answer.
+  if(/[؟?]/u.test(text)||/^(?:صبر کن|وایسا|بذار بگم|توقف کن|اجازه بده)(?:\s|$)/u.test(t))return false;
+  const exact=(' '+a+' ').includes(' '+t+' ');if(exact)return true;
   const tw=t.split(' '),aw=a.split(' ');if(tw.length<5||aw.length<5||/^(?:ولی|اما|نه|چرا|آیا|ایا|پس|یعنی)\s/u.test(t)||/[؟?]/u.test(text))return false;
   // Permit one mismatched ASR word only inside a near-exact contiguous
   // playback fragment; contrasting or interrogative replies remain live.
@@ -45,19 +49,22 @@ export function resemblesPlayback(text:string,answer:string){
 }
 // Sentence segmentation for approved model text: split at natural breaks if possible;
 // preserve decimal points and avoid sending URL/citation/code abuse to TTS.
-export function voiceSegments(text:string,max=130):string[]{
+export function planVoiceSegments(text:string,max=130):{segments:string[];omitted:boolean}{
+  let omitted=false;
   // Preserve complete spoken sentences and contiguous source spans. A hard
   // character cap remains below the gateway limit; do not sever units or
   // prepositional phrases merely to hit a fixed word count.
   const parts=text.split(/```/g).filter((_,i)=>i%2===0).flatMap(t=>t.replace(/\[([^\]]+)\]\(https?:\/\/[^)]+\)/g,'\n$1\n').split(/https?:\/\/\S+|\n/u));
   const sentences:string[]=[];
-  for(const part of parts){let words:string[]=[];for(const word of part.replace(/\s+/g,' ').trim().split(' ')){
-    if(!word)continue;if(word.length>max){if(words.length)sentences.push(words.join(' '));words=[];continue;}
-    words.push(word);if(/[.!؟؛!?]$/u.test(word)){sentences.push(words.join(' '));words=[];}
-  }if(words.length)sentences.push(words.join(' '));}
+  for(const part of parts){let words:string[]=[],invalid=false;for(const word of part.replace(/\s+/g,' ').trim().split(' ')){
+    if(!word)continue;const terminal=/[.!؟؛!?]$/u.test(word);
+    if(word.length>max){omitted=true;invalid=true;words=[];if(terminal)invalid=false;continue;}
+    if(invalid){if(terminal)invalid=false;continue;}
+    words.push(word);if(terminal){sentences.push(words.join(' '));words=[];}
+  }if(words.length&&!invalid)sentences.push(words.join(' '));}
   const clean=(w:string)=>w.replace(/[،,؛;:.!?؟]/gu,'');
-  const weakEnd=/^(?:از|به|در|با|برای|بر|تا|و|یا|که|اگر|وقتی|بین|هر|یک|متر|کیلو|میلی)$/u;
-  const weakStart=/^(?:است|هست|بود|شد|شود|می‌شود|می‌کند|کند|باشد|ثانیه|ولت|نیوتن|اهم|درصد|متر|سانتی‌متر|کیلوگرم)$/u;
+  const weakEnd=/^(?:از|به|در|با|برای|بر|تا|و|یا|که|اگر|وقتی|بین|هر|یک|دو|سه|چهار|پنج|شش|هفت|هشت|نه|ده|بیست|سی|چهل|پنجاه|شصت|هفتاد|هشتاد|نود|صد|هزار|میلیون|ممیز|متر|کیلو|میلی)$/u;
+  const weakStart=/^(?:است|هست|بود|شد|شود|می‌شود|می‌کند|کند|باشد|ثانیه|ولت|نیوتن|نیوتون|ژول|وات|گرم|مول|آمپر|اهم|درصد|متر|سانتی‌متر|کیلوگرم)$/u;
   const split=(value:string):string[]=>{
     if(value.length<=max)return [value];
     const words=value.split(' ');let best=0,bestScore=-Infinity;
@@ -66,15 +73,19 @@ export function voiceSegments(text:string,max=130):string[]{
       if(i<4||words.length-i<3)continue;
       const left=words[i-1],right=words[i];
       if(weakEnd.test(clean(left))||weakStart.test(clean(right))||/^[0-9۰-۹٠-٩]+(?:[.,٫][0-9۰-۹٠-٩]+)?$/u.test(left))continue;
-      const score=(/[،,؛;:]$/u.test(left)?100:/^(?:اما|ولی|زیرا|چون|بنابراین|سپس|درنتیجه)$/u.test(right)?75:0)+n/max*20;
+      const boundary=/[،,؛;:]$/u.test(left)?100:/^(?:اما|ولی|زیرا|چون|بنابراین|سپس|درنتیجه)$/u.test(right)?75:0;if(!boundary)continue;const score=boundary+n/max*20;
       if(score>bestScore){best=i;bestScore=score;}
     }
-    if(!best){for(let i=1;i<=words.length;i++){if(words.slice(0,i).join(' ').length>max)break;best=i;}}
-    if(!best||best===words.length)return [];
-    return [words.slice(0,best).join(' '),...split(words.slice(best).join(' '))];
+    if(!best||best===words.length){omitted=true;return [];}
+    const rest=split(words.slice(best).join(' '));
+    // Never speak just a misleading first half of an unsplittable sentence.
+    if(!rest.length){omitted=true;return [];}
+    return [words.slice(0,best).join(' '),...rest];
   };
-  return sentences.filter(t=>/[آ-ی]/.test(t)).flatMap(split);
+  const segments=sentences.filter(t=>/[آ-ی]/.test(t)).flatMap(split);
+  return {segments,omitted};
 }
+export function voiceSegments(text:string,max=130):string[]{return planVoiceSegments(text,max).segments;}
 // Incremental boundary scanner. An open code fence is never consumed until
 // closed, even if a model streams punctuation or line breaks inside code.
 export function completedSpeechPrefix(text:string):number{

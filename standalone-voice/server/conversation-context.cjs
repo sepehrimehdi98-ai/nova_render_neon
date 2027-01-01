@@ -4,7 +4,11 @@
 const norm=s=>String(s||'').normalize('NFKC').replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[\u200c\u200d]/g,' ').replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-0x6f0)).replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-0x660)).toLowerCase().replace(/[^\p{L}\p{N}\s]/gu,' ').replace(/\s+/g,' ').trim();
 const followPattern=/^(?:(?:خب|خوب|حالا|باشه|آره|بله|نه|پس|بعد|خودت|آفرین|لطفا)\s+)*(?:(?:با )?(?:یک |یه )?(?:مثال|نمونه)(?:ی| ساده)?(?: دیگر(?:ی)?| دیگه| بیشتر)?(?: بزن| بده| بگو| توضیح بده)?|مثالش را بگو|مثالش رو بگو|توضیحش بده|راجع بهش بیشتر بگو|بیشتر توضیح بده|بیشتر بگو|ادامه بده|ادامه ش بده|دوباره توضیح بده|ساده تر توضیح بده|ساده تر بگو|متوجه نشدم|نفهمیدم|منظورت چیه|یعنی چه|یعنی چی|چرا|چطور|چی|نه|خب|آره|بله|باشه|به انگلیسی بگو|به فارسی بگو|another example|give me another example|explain more|explain simply|why|how|what do you mean|say it in english|say it in persian|continue|yes|no)(?: لطفا)?$/iu;
 const referPattern=/(?:این |همین |اون |آن )(?:فرایند|فرآیند|پدیده|انتقال|حالت|مبحث|مطلب|قانون|موضوع|واکنش|مورد|منبع|روش|مثال|مسئله)|(?:^|\s)(?:فرقش|دلیلش|چراش|مثالش|تفاوتش|فرمولش)(?:\s|$)|\bthis (?:process|phenomenon|mechanism|example|concept)|\bit (?:need|require|use|mean|work|happen)/iu;
-function followKind(question){const q=norm(question);return followPattern.test(q)?'bare':referPattern.test(q)?'referential':'new';}
+// Persian conversational speech frequently omits the subject entirely. Only
+// a narrow predicate-only follow-up is inherited; a new explicit subject keeps
+// its own context and an unanswered intervening question still breaks scope.
+const implicitPredicate=/^(?:(?:خب|پس|حالا) )?(?:(?:آیا|ایا) )?(?:به (?:جرم|دما|فشار|غلظت|انرژی) (?:وابسته (?:است|هست)|بستگی دارد)|غلظت ها (?:برابر (?:است|هست|می شوند)|یکسان (?:است|هست)))(?: ؟)?$/u;
+function followKind(question){const q=norm(question);return followPattern.test(q)?'bare':referPattern.test(q)||implicitPredicate.test(q)?'referential':'new';}
 function previousSubject(history=[]){for(const m of history.filter(x=>x.role==='user'&&typeof x.content==='string').slice(-12).reverse()){if(followKind(m.content)==='new')return m.content;}return '';}
 function language(question,history=[]){
  const q=String(question);

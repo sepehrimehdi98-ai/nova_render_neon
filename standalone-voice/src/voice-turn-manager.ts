@@ -1,4 +1,5 @@
 import {TurnDetector,endpointHint,usableTranscript,resemblesPlayback} from './voice-turn.ts';
+import {bounded} from './voice-deadline.ts';
 export type Rec={push:(samples:Float32Array)=>Promise<{text?:string;partial?:string}>;finish:()=>Promise<{text?:string}>;close:()=>void};
 export type Frame={samples:Float32Array;rate:number;playing:boolean;playback:string};
 export type TurnCallbacks={partial:(t:string)=>void;utterance:(t:string)=>void;bargeIn:()=>void;error:(m:string)=>void};
@@ -6,10 +7,10 @@ export type TurnCallbacks={partial:(t:string)=>void;utterance:(t:string)=>void;b
  * Capture candidates are never allowed to interrupt playback before final ASR confirmation. */
 export class VoiceTurnManager{
  private detector=new TurnDetector();private queue=Promise.resolve();private rec?:Rec;
- private closed=false;private backlog=0;private ring:Frame[]=[];private ringMs=0;
+ private closed=false;private lifecycle=new AbortController();private backlog=0;private ring:Frame[]=[];private ringMs=0;
  private parts:string[]=[];private partialText='';private stableMs=0;private speaking=false;
  private echoText:string[]=[];private overlapped=false;private tailText='';private tailMs=0;
- constructor(private create:()=>Promise<Rec>,private cb:TurnCallbacks,private maxBacklogMs=5000){}
+ constructor(private create:()=>Promise<Rec>,private cb:TurnCallbacks,private maxBacklogMs=5000,private recognitionDeadlineMs=5000){}
  push(frame:Frame){
   if(this.closed||!frame.samples.length||!Number.isFinite(frame.rate)||frame.rate<8000||frame.rate>192000)return;
   const ms=frame.samples.length*1000/frame.rate;
@@ -23,7 +24,7 @@ export class VoiceTurnManager{
  private addEcho(text:string){if(text&&!this.echoText.includes(text)){this.echoText.push(text);if(this.echoText.length>12)this.echoText.shift();}}
  private async recognize(frame:Frame){
   if(this.closed||!this.rec)return;
-  const out=await this.rec.push(frame.samples);if(this.closed)return;
+  const out=await bounded(this.rec.push(frame.samples),this.lifecycle.signal,this.recognitionDeadlineMs,'تشخیص گفتار متوقف شد.');if(this.closed)return;
   if(out.text?.trim())this.parts.push(out.text.trim());
   const next=[...this.parts,out.partial?.trim()].filter(Boolean).join(' ');
   this.stableMs=next===this.partialText?this.stableMs+frame.samples.length*1000/frame.rate:0;
@@ -40,7 +41,7 @@ export class VoiceTurnManager{
     this.speaking=true;this.parts=[];this.partialText='';this.stableMs=0;this.echoText=[];this.overlapped=false;
     for(const f of this.ring){if(f.playing){this.overlapped=true;this.addEcho(f.playback);}}
     if(this.tailMs>0){this.overlapped=true;this.addEcho(this.tailText);}
-    const rec=await this.create();if(this.closed){rec.close();return;}this.rec=rec;
+    const rec=await bounded(this.create().then(r=>{if(this.closed||this.lifecycle.signal.aborted){r.close();throw new DOMException('Cancelled','AbortError');}return r;}),this.lifecycle.signal,this.recognitionDeadlineMs,'تشخیص‌دهنده آماده نشد.');if(this.closed){rec.close();return;}this.rec=rec;
     const pre=this.ring;this.ring=[];this.ringMs=0;
     for(const f of pre)await this.recognize(f);
     return;
@@ -49,7 +50,7 @@ export class VoiceTurnManager{
   await this.recognize(frame);
   if(event!=='speech-end'||this.closed||!this.rec)return;
   const rec=this.rec;this.rec=undefined;
-  let final:{text?:string};try{final=await rec.finish();}finally{rec.close();}
+  let final:{text?:string};try{final=await bounded(rec.finish(),this.lifecycle.signal,this.recognitionDeadlineMs,'پایان گفتار تشخیص داده نشد.');}finally{rec.close();}
   if(this.closed)return;
   if(final.text?.trim())this.parts.push(final.text.trim());
   const text=this.parts.join(' ').trim();
@@ -59,6 +60,6 @@ export class VoiceTurnManager{
   this.cb.partial('');
   if(usableTranscript(text)&&!echo){if(interrupted)this.cb.bargeIn();this.cb.utterance(text);}
  }
- stop(){if(this.closed)return;this.closed=true;this.detector.reset();this.ring=[];this.ringMs=0;const r=this.rec;this.rec=undefined;void this.queue.finally(()=>r?.close()).catch(()=>{});}
+ stop(){if(this.closed)return;this.closed=true;this.lifecycle.abort();this.detector.reset();this.ring=[];this.ringMs=0;const r=this.rec;this.rec=undefined;void this.queue.finally(()=>r?.close()).catch(()=>{});}
  async idle(){await this.queue;}
 }

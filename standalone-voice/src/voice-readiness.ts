@@ -1,3 +1,4 @@
+import {bounded,linked} from './voice-deadline.ts';
 /** Read-only CPU readiness may cold-start. Retry transient readiness, never synthesis. */
 export type VoiceReady = boolean | {ready:boolean;code?:string};
 export type CheckReady = (signal:AbortSignal)=>Promise<VoiceReady>;
@@ -10,13 +11,13 @@ function pause(ms:number,signal:AbortSignal):Promise<void>{
   signal.addEventListener('abort',cancel,{once:true});
  });
 }
-export async function voiceReadyWithRecovery(check:CheckReady,signal:AbortSignal,delayMs=3200):Promise<boolean>{
+export async function voiceReadyWithRecovery(check:CheckReady,signal:AbortSignal,delayMs=3200,probeDeadlineMs=4500):Promise<boolean>{
  // A failed readiness result is cached for 3s at Render. Waiting before
  // the single retry prevents a tight loop or a redundant probe.
  for(let i=0;i<2;i++){
   if(signal.aborted)return false;
   let result:VoiceReady;
-  try{result=await check(signal);}catch{if(signal.aborted)return false;result={ready:false,code:'network_error'};}
+  const probe=linked(signal);try{result=await bounded(Promise.resolve().then(()=>check(probe.controller.signal)),signal,probeDeadlineMs,'بررسی اتصال صوتی بیش از حد طول کشید.',()=>probe.controller.abort());}catch{if(signal.aborted)return false;result={ready:false,code:'network_error'};}finally{probe.close();}
   if(signal.aborted)return false;
   if(result===true||(typeof result==='object'&&result?.ready===true))return true;
   if(i===1||typeof result!=='object'||!result||!transient.has(result.code||''))return false;

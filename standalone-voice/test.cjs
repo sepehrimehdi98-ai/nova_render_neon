@@ -208,13 +208,13 @@ test('failed new topic prevents stale offline follow-up; explicit new subject re
  r=await ask('اسمز چیست؟');assert.match(await r.text(),/پتانسیل آب/);r=await ask('یه مثال بزن');assert.match(await r.text(),/نمک غلیظ/);
  }finally{app.closeAllConnections();await new Promise(r=>app.close(r));}
 });
-test('private bounded conversation requests concise single sentences without changing ordinary prompts',async()=>{
+test('private bounded conversation requests short natural complete sentences without changing ordinary prompts',async()=>{
  const trial='trial-code-for-one-bounded-test-0123456789';await withServer({...env,NOVA_VOICE_TEST_CODE:trial},async url=>{
   requests=[];for(const code of [env.NOVA_DEMO_ACCESS_CODE,trial]){
    const u=await post(url,'/api/unlock',{code});const c=u.headers.get('set-cookie').split(';')[0];const r=await post(url,'/api/chat',{question:'تبخیر چیست؟',topic:'physics',voice:true},c);assert.match(await r.text(),/event: done/);
   }
-  assert.doesNotMatch(JSON.parse(requests[0].opt.body).messages[0].content,/private three-reply evaluation/);
-  assert.match(JSON.parse(requests[1].opt.body).messages[0].content,/one short complete sentence/);
+  assert.doesNotMatch(JSON.parse(requests[0].opt.body).messages[0].content,/private voice evaluation/);
+  assert.match(JSON.parse(requests[1].opt.body).messages[0].content,/short natural complete sentences/);
  });
 });
 test('live observed repeated example is withheld and replaced by a distinct reviewed example before speech',async()=>{
