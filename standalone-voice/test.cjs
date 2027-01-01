@@ -281,3 +281,21 @@ test('spoken synonym displayed and authorized identically, not a hidden audio re
  try{const u=await post(url,'/api/unlock',{code:env.NOVA_DEMO_ACCESS_CODE});const c=u.headers.get('set-cookie').split(';')[0];const r=await post(url,'/api/chat',{question:'تبخیر چیست؟',topic:'physics',voice:true},c);const ev=captureSSE(await r.text());const approved=ev.find(x=>x.event==='delta').data.text;assert.equal(approved,'آب در ظرف باز کم‌کم بخار می‌شود.');assert.equal((await post(url,'/api/synthesize',{text:raw},c)).status,403);assert.equal((await post(url,'/api/synthesize',{text:approved},c)).status,200);
  }finally{app.closeAllConnections();await new Promise(r=>app.close(r));}
 });
+test('private voice readiness is a GET-only authenticated CPU probe and cached without synthesis',async()=>{
+ const stage={...env,NOVA_VOICE_PROVIDER:'modal-stage',NOVA_VOICE_ORIGIN:'https://example.modal.run',NOVA_MODAL_PROXY_KEY:'a'.repeat(12),NOVA_MODAL_PROXY_SECRET:'b'.repeat(24)};
+ let hits=0;const app=createServer({env:stage,upstreamFetch:async(url,opt)=>{hits++;assert.equal(url,'https://example.modal.run/healthz');assert.equal(opt.method,'GET');assert.equal(opt.redirect,'error');assert.equal(opt.headers.authorization,'Bearer '+env.NOVA_VOICE_SHARED_SECRET);assert.equal(opt.headers['Modal-Key'],stage.NOVA_MODAL_PROXY_KEY);return new Response(JSON.stringify({ready:true,voice:'chatterbox-persian'}),{headers:{'content-type':'application/json'}})}});
+ app.listen(0,'127.0.0.1');await new Promise(r=>app.once('listening',r));const url='http://127.0.0.1:'+app.address().port;
+ try{assert.equal((await fetch(url+'/api/voice/ready')).status,401);assert.equal(hits,0);const a=await post(url,'/api/unlock',{code:env.NOVA_DEMO_ACCESS_CODE});const cookie=a.headers.get('set-cookie').split(';')[0];const both=await Promise.all([fetch(url+'/api/voice/ready',{headers:{cookie}}),fetch(url+'/api/voice/ready',{headers:{cookie}})]);for(const r of both)assert.deepEqual(await r.json(),{ready:true,code:'ready'});assert.equal(hits,1);}
+ finally{app.closeAllConnections();await new Promise(r=>app.close(r));}
+});
+test('failed or unauthenticated voice health cannot claim readiness; bounded no retry',async()=>{
+ const v=require('./server/voice-worker.js'),cfg={...v.config({...env,NOVA_VOICE_HEALTH_REQUIRED:'true'}),healthUrl:'https://voice.example.com/healthz'};
+ for(const [status,body,code] of [[401,{},'voice_auth'],[200,{ready:false,code:'stage_expired'},'stage_expired'],[200,{ready:true,voice:'unexpected'},'voice_unavailable']]){
+  let n=0;const result=await v.ready(cfg,{fetcher:async()=>{n++;return new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json'}})}});assert.deepEqual(result,{ready:false,code});assert.equal(n,1);
+ }
+ const result=await v.ready(cfg,{timeout:10,fetcher:(_,o)=>new Promise((_,reject)=>o.signal.addEventListener('abort',()=>reject(Error('aborted')),{once:true}))});assert.deepEqual(result,{ready:false,code:'voice_timeout'});
+});
+test('selective mass vowel hint changes only spoken scientific context',async()=>{
+ const{speechText}=await import('./server/voice-speech-text.mjs');assert.equal(speechText('جرم این جسم، دو کیلوگرم است.'),'جِرم این جسم، دو کیلوگرم است.');assert.equal(speechText('جرم کیفری با جرم جسم متفاوت است.'),'جرم کیفری با جِرم جسم متفاوت است.');
+});
+test('science-only mass hint does not globally replace crime terms',async()=>{const{speechText}=await import('./server/voice-speech-text.mjs');assert.equal(speechText('قانون دوم نیوتن رابطهٔ نیرو، جرم و شتاب را توضیح می‌دهد.'),'قانون دوم نیوتن رابطهٔ نیرو، جِرم و شتاب را توضیح می‌دهد.');assert.equal(speechText('جرم کیفری با شتاب ارتباط ندارد.'),'جرم کیفری با شتاب ارتباط ندارد.');});

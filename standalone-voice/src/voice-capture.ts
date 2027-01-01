@@ -1,14 +1,11 @@
 import {loadVoiceEngine} from './voice-runtime';
 import {claimMic,freeMic} from './voice-mic-lease';
-import {TurnDetector,usableTranscript,resemblesPlayback,unfinishedTranscript} from './voice-turn';
-type Rec={push:(samples:Float32Array)=>Promise<{text?:string;partial?:string}>;finish:()=>Promise<{text?:string}>;close:()=>void};
+import {VoiceTurnManager} from './voice-turn-manager';
 export type CaptureCallbacks={partial:(t:string)=>void;utterance:(t:string)=>void;bargeIn:()=>void;playing:()=>boolean;playbackText:()=>string;error:(m:string)=>void;level?:(level:number)=>void};
 export async function beginConversationCapture(cb:CaptureCallbacks,signal:AbortSignal){
   const lease=claimMic();if(!lease)throw Error('میکروفون در جلسه دیگری فعال است.');
-  let context:AudioContext|undefined,stream:MediaStream|undefined,node:AudioWorkletNode|undefined,source:MediaStreamAudioSourceNode|undefined,rec:Rec|undefined,closed=false;
-  let queue=Promise.resolve(),depth=0,parts:string[]=[],speech=false,interrupted=false,finalizing=false,playbackAtStart='',wasPlaying=false,lastPartial='';
-  const detector=new TurnDetector();
-  const stop=()=>{if(closed)return;closed=true;signal.removeEventListener('abort',stop);node?.port.close();node?.disconnect();source?.disconnect();stream?.getTracks().forEach(t=>t.stop());if(context)void context.close().catch(()=>{});const r=rec;void queue.finally(()=>r?.close()).catch(()=>{});freeMic(lease);};
+  let context:AudioContext|undefined,stream:MediaStream|undefined,node:AudioWorkletNode|undefined,source:MediaStreamAudioSourceNode|undefined,manager:VoiceTurnManager|undefined,closed=false;
+  const stop=()=>{if(closed)return;closed=true;signal.removeEventListener('abort',stop);node?.port.close();node?.disconnect();source?.disconnect();stream?.getTracks().forEach(t=>t.stop());if(context)void context.close().catch(()=>{});manager?.stop();freeMic(lease);};
   signal.addEventListener('abort',stop,{once:true});
   try{
     if(signal.aborted)throw new DOMException('Cancelled','AbortError');
@@ -19,28 +16,15 @@ export async function beginConversationCapture(cb:CaptureCallbacks,signal:AbortS
     if(closed)throw new DOMException('Cancelled','AbortError');
     const mic=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
     if(closed){mic.getTracks().forEach(t=>t.stop());throw new DOMException('Cancelled','AbortError');}stream=mic;
-    const create=()=>engine.createVoskSession!(audio.sampleRate);const first=await create();if(closed){first.close();throw new DOMException('Cancelled','AbortError');}rec=first;
+    const create=()=>engine.createVoskSession!(audio.sampleRate);const first=await create();if(closed){first.close();throw new DOMException('Cancelled','AbortError');}first.close();
+    manager=new VoiceTurnManager(create,{partial:cb.partial,utterance:cb.utterance,bargeIn:cb.bargeIn,error:m=>{if(!closed){cb.error(m);stop();}}});
     node=new AudioWorkletNode(audio,'nova-voice-capture');source=audio.createMediaStreamSource(stream);source.connect(node);node.connect(audio.destination);
     stream.getAudioTracks().forEach(t=>t.onended=()=>{if(!closed){cb.error('میکروفون قطع شد.');stop();}});
     node.onprocessorerror=()=>{if(!closed){cb.error('دریافت صدا متوقف شد.');stop();}};
     node.port.onmessage=({data})=>{
-      if(closed||finalizing||!(data instanceof Float32Array))return;
-      if(depth>=24){cb.error('پردازش میکروفون عقب افتاد؛ جلسه را دوباره آغاز کنید.');stop();return;}
+      if(closed||!(data instanceof Float32Array))return;
       if(!cb.playing()){let power=0;for(const x of data)power+=x*x;cb.level?.(Math.min(1,Math.sqrt(power/data.length)*8));}
-      const event=detector.update(data,audio.sampleRate,cb.playing(),unfinishedTranscript(lastPartial));depth++;
-      if(event==='speech-start'){parts=[];lastPartial='';speech=true;wasPlaying=cb.playing();playbackAtStart=wasPlaying?cb.playbackText():'';interrupted=false;}
-      if(event==='speech-end')finalizing=true;
-      queue=queue.then(async()=>{
-        if(closed||!rec)return;const result=await rec.push(data);if(closed)return;
-        if(result.text?.trim())parts.push(result.text.trim());const partial=[...parts,result.partial?.trim()].filter(Boolean).join(' ');
-        if(speech){lastPartial=partial;cb.partial(partial);
-          if(wasPlaying&&!interrupted&&usableTranscript(partial)&&!resemblesPlayback(partial,playbackAtStart)){interrupted=true;cb.bargeIn();}}
-        if(event==='speech-end'){
-          const final=await rec.finish();if(closed)return;if(final.text?.trim())parts.push(final.text.trim());const t=parts.join(' ');const old=rec;rec=undefined;old.close();rec=await create();if(closed){rec.close();return;}
-          const accept=speech&&usableTranscript(t)&&(!wasPlaying||!resemblesPlayback(t,playbackAtStart));parts=[];lastPartial='';speech=false;finalizing=false;detector.reset();cb.partial('');
-          if(accept){if(wasPlaying&&!interrupted)cb.bargeIn();cb.utterance(t);}
-        }
-      }).catch(()=>{if(!closed){cb.error('تبدیل صدای فارسی متوقف شد؛ دوباره تلاش کنید.');stop();}}).finally(()=>{depth--;});
+      manager?.push({samples:data,rate:audio.sampleRate,playing:cb.playing(),playback:cb.playbackText()});
     };
     return {stop,audio};
   }catch(e){stop();throw e;}

@@ -113,6 +113,7 @@ function createServer({env=process.env,upstreamFetch=fetch,rootDir=root,firstTok
   s.voicing=true;const c=new AbortController();s.voiceAbort=c;let settled;s.voiceSettled=new Promise(resolve=>{settled=resolve;});
   const cancel=()=>{if(!res.writableEnded)c.abort()};res.on('close',cancel);
   try{const normalized=await voice.normalize(d);if(c.signal.aborted||s.turns!==turn||res.destroyed)throw fail(409,'پخش صوتی متوقف شد.');reserve(voiceLimit,60,86400000);s.audioCount++;const wav=await voice.synthesize(cfg(s),normalized,{fetcher:upstreamFetch,signal:c.signal});if(!res.destroyed&&!c.signal.aborted&&s.turns===turn){res.writeHead(200,{'Content-Type':'audio/wav','Content-Length':wav.length,'Cache-Control':'no-store'});res.end(wav);}}
+  catch(e){if(!c.signal.aborted)s.voiceHealth=null;throw e;}
   finally{if(s.voiceAbort===c){s.voiceAbort=null;s.voicing=false;s.voiceSettled=null;}settled();res.removeListener('close',cancel);}
  }
  const server=http.createServer(async(req,res)=>{
@@ -121,6 +122,14 @@ function createServer({env=process.env,upstreamFetch=fetch,rootDir=root,firstTok
   try{const p=decodeURIComponent(new URL(req.url,'http://localhost').pathname);if(p==='/nova-voice/worker.js')res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; connect-src 'self' data:; worker-src 'none'; object-src 'none'; base-uri 'none'");
    if(p==='/healthz'&&req.method==='GET')return json(res,200,{ok:true});
    if(p==='/api/status'&&req.method==='GET')return json(res,200,{chatConfigured,onlineConfigured,localConfigured,voiceConfigured:!!cfg(session(req)),authorized:!!session(req),model:MODEL,voiceLanguage:'fa',providerCoolingDown:Date.now()<providerCooldownUntil,privacy:'synthetic-demo-only'});
+   if(p==='/api/voice/ready'&&req.method==='GET'){
+    const s=auth(req);const now=Date.now();
+    // Coalesce refreshes and keep failures short-lived. Probe never triggers speech.
+    if(s.voiceHealth&&now-s.voiceHealth.time<(s.voiceHealth.value.ready?12000:3000))return json(res,200,s.voiceHealth.value);
+    if(!s.voiceHealthPending){s.voiceHealthPending=voice.ready(cfg(s),{fetcher:upstreamFetch}).then(value=>{s.voiceHealth={time:Date.now(),value};return value;}).finally(()=>{s.voiceHealthPending=null;});}
+    const value=await s.voiceHealthPending;return json(res,200,value);
+   }
+
    if(p.startsWith('/api/')){
     if(req.method!=='POST')throw fail(405,'Method not allowed');const expected=origin||'http://'+req.headers.host;if(req.headers.origin!==expected)throw fail(403,'Origin not allowed');const d=await body(req);
     if(p==='/api/unlock'){if(!chatConfigured)throw fail(503,'تنظیمات مدل یا کد دسترسی هنوز وارد نشده است.');reserve(unlockLimit,20,60000);const voiceTrial=validTrial&&eq(d.code,voiceTestCode);if(!eq(d.code,code)&&!voiceTrial)throw fail(401,'کد دسترسی نادرست است.');expire();if(sessions.size>=128)throw fail(429,'ظرفیت جلسه پر شده است.');const id=crypto.randomBytes(32).toString('hex');sessions.set(id,{voiceTrial,expires:Date.now()+ttl,turns:0,audioCount:0,history:[],busy:false,voicing:false,lastAnswer:'',activeAnswer:''});return json(res,200,{ok:true},{'Set-Cookie':`nova_demo=${id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=3600${secure?'; Secure':''}`});}

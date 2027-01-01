@@ -37,7 +37,24 @@ function config(env=process.env){
   if(!u.hostname.endsWith('.modal.run')||!/^[A-Za-z0-9_-]{8,256}$/.test(proxyKey)||!/^[A-Za-z0-9_-]{16,256}$/.test(proxySecret))throw err(503,'سرویس صوتی آماده نیست.');
   modalHeaders={'Modal-Key':proxyKey,'Modal-Secret':proxySecret};timeout=70000;
  }
- return {url:u.origin+'/synthesize',key,modalHeaders,timeout};
+ return {url:u.origin+'/synthesize',key,modalHeaders,timeout,...(provider==='modal-stage'||env.NOVA_VOICE_HEALTH_REQUIRED==='true'?{healthUrl:u.origin+'/healthz'}:{})};
+}
+// Readiness is an authenticated CPU-only health request, never synthesis or GPU warmup.
+async function ready(cfg,{fetcher=fetch,signal,timeout=3000}={}){
+ if(!cfg)return {ready:false,code:'voice_unconfigured'};
+ if(!cfg.healthUrl)return {ready:true,code:'configured_unprobed'};
+ const c=new AbortController(),abort=()=>c.abort(),timer=setTimeout(abort,Math.min(3000,Math.max(1,timeout)));
+ signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();
+ try{
+  const r=await fetcher(cfg.healthUrl,{method:'GET',redirect:'error',headers:{authorization:'Bearer '+cfg.key,accept:'application/json',...(cfg.modalHeaders||{})},signal:c.signal});
+  if(r.status===401||r.status===403)return {ready:false,code:'voice_auth'};
+  if(!r.ok||r.headers.get('content-type')?.split(';')[0]!=='application/json'||!r.body)return {ready:false,code:'voice_unavailable'};
+  const chunks=[];let total=0;for await(const chunk of r.body){total+=chunk.byteLength;if(total>1024){c.abort();return {ready:false,code:'voice_unavailable'};}chunks.push(Buffer.from(chunk));}
+  const d=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  if(d.ready===true&&d.voice==='chatterbox-persian')return {ready:true,code:'ready'};
+  return {ready:false,code:typeof d.code==='string'&&Object.hasOwn(KNOWN,d.code)?d.code:'voice_unavailable'};
+ }catch{return {ready:false,code:c.signal.aborted?'voice_timeout':'voice_unavailable'};}
+ finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
 }
 function verifyWav(buf){
  if(!Buffer.isBuffer(buf)||buf.length<4844||buf.length>MAX||buf.toString('ascii',0,4)!=='RIFF'||buf.readUInt32LE(4)!==buf.length-8||buf.toString('ascii',8,12)!=='WAVE')throw err(503,'پاسخ صوتی معتبر نیست.','invalid_audio');
@@ -63,7 +80,7 @@ async function normalize(data){
  text=text.replace(/[،,؛;:]+$/u,'.');
  if(text.length>160)throw err(400,'متن را به جمله‌های کوتاه‌تر تقسیم کنید.');return text;
 }
-module.exports={config,synthesize,normalize,verifyWav};
+module.exports={config,synthesize,normalize,verifyWav,ready};
 async function authorizeAndReserve(q,actor,portalRole){
  if(!actor)throw err(401,'ابتدا وارد شوید.');
  if(!['student','teacher'].includes(portalRole)||actor.role!==portalRole)throw err(403,'دسترسی مجاز نیست.');

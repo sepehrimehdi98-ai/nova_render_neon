@@ -16,6 +16,14 @@ function speechText(value){
  text=text.replace(/(?<![A-Za-z0-9])(?:Ca2\+|Na\+|K\+|CO2|H2O|O2|DNA|RNA|ATP|ADP|PCR|pH)(?![A-Za-z0-9])/g,m=>scientific[m]);
  text=text.replace(/(?<=[\d)])\s*-(?=\s*[\d(])/g,' منهای ').replace(/\b[A-Za-z]\s*-\s*(?=[A-Za-z0-9]\b)/g,m=>m[0]+' منهای ').replace(/(^|[\s(=^])-(?=\d)/g,'$1 منفی ').replace(/(\d)(?:[٬,](?=\d{3}(?:\D|$)))/g,'$1').replace(/(?:\d+)(?:[٫.]\d+)?/g,m=>{const [a,b]=m.split(/[٫.]/);const integer=a.length>9||a.length>1&&a.startsWith('0')?a.split('').map(x=>digits[+x]).join(' '):number(Number(a));return b?integer+' ممیز '+b.split('').map(x=>digits[+x]).join(' '):integer});
  text=text.replace(/(^|\s)\*\*([^*\n]+)\*\*(?=\s|$|[.!؟،؛])/g,'$1$2').replace(/\*\*|\^/g,' به توان ').replace(/\*/g,' ضربدر ').replace(/\/|⁄/g,' بر ').replace(/<=/g,' کوچک‌تر یا مساوی ').replace(/>=/g,' بزرگ‌تر یا مساوی ').replace(/!=/g,' نامساوی ').replace(/==/g,' مساوی ').replace(/</g,' کوچک‌تر از ').replace(/>/g,' بزرگ‌تر از ').replace(/≠/g,' نامساوی ').replace(/%|٪/g,' درصد ').replace(/×/g,' ضربدر ').replace(/÷/g,' تقسیم بر ').replace(/≤/g,' کوچک‌تر یا مساوی ').replace(/≥/g,' بزرگ‌تر یا مساوی ').replace(/=/g,' مساوی ').replace(/\+/g,' به‌علاوه ').replace(/−/g,' منهای ').replace(/[*#_\x60]+/g,' ').replace(/\s+/g,' ').trim();
+ // The scientific mass homograph needs the short e vowel. Only explicit
+ // scientific contexts are annotated; never alter visible answers or جرم کیفری.
+ text=text.replace(/(?<![\p{L}\p{M}\u200c])جرم(?=\s+(?:(?:این|آن|یک)\s+)?(?:جسم|مولی|اتم|ذره|ماده)(?![\p{L}\p{M}\u200c]))/gu,'جِرم');
+ // Science-only sentence context handles endings such as «تقسیم بر جرم».
+ // If legal/criminal terms occur, only the immediately bound rule above applies.
+ if(/(?:نیوتن|کیلوگرم|شتاب|چگالی|گرمای ویژه|جرم مولی)/u.test(text)&&!/(?:کیفری|جنایی|ارتکاب|مجرم|دادگاه|مجازات|جنایت)/u.test(text))
+  text=text.replace(/(?<![\p{L}\p{M}\u200c])جرم(?![\p{L}\p{M}\u200c])/gu,'جِرم');
+
  if(!text||text.length>2200||!/[\u0600-\u06ff]/.test(text))throw Error('SPEECH_TEXT_INVALID');return text;
 }
 

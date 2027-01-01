@@ -1,0 +1,57 @@
+{
+  "turns": [
+    {
+      "q": "چرا این تمرین مفید است",
+      "ok": true,
+      "answer": "تمرین باعث تثبیت آموخته‌ها می‌شود."
+    },
+    {
+      "q": "شما کسی فیزیک قوانین نیوتن بلده",
+      "ok": true,
+      "answer": "قانون دوم نیوتن رابطهٔ نیرو، جرم و شتاب را توضیح می‌دهد."
+    },
+    {
+      "q": "آفرین این نکته رو خیلی خوب یاد گرفتین",
+      "ok": true,
+      "answer": "تمرین باعث تثبیت آموخته‌ها می‌شود."
+    }
+  ],
+  "audio": [
+    {
+      "bytes": 48044,
+      "turn": 0
+    },
+    {
+      "bytes": 48044,
+      "turn": 1
+    },
+    {
+      "bytes": 48044,
+      "turn": 2
+    }
+  ],
+  "peak": 1,
+  "errors": [],
+  "phases": [
+    "listening",
+    "thinking",
+    "preparing_audio",
+    "speaking",
+    "preparing_audio",
+    "listening",
+    "thinking",
+    "preparing_audio",
+    "speaking",
+    "preparing_audio",
+    "listening",
+    "thinking",
+    "preparing_audio",
+    "speaking",
+    "preparing_audio",
+    "listening",
+    "stopped"
+  ],
+  "realVosk": true,
+  "mockUpstream": true,
+  "actualChatterbox": false
+}
