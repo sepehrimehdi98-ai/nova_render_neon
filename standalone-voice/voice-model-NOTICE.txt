@@ -1,0 +1,7 @@
+Nova local Persian speech recognition
+Model: vosk-model-small-fa-0.42
+Source: Alpha Cephei Vosk, https://alphacephei.com/vosk/models
+Archive: https://alphacephei.com/vosk/models/vosk-model-small-fa-0.42.zip
+License: Apache License, Version 2.0 (see voice-model-LICENSE.txt).
+Nova repackages the original ZIP as a gzip-compressed TAR for its Vosk browser client; model weights are not altered.
+The pinned source SHA-256 is checked at build time.
