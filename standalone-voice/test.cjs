@@ -1,6 +1,6 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),{createServer,MODEL}=require('./server.cjs');
 const env={OPENROUTER_API_KEY:'synthetic-fixture-key-123456',NOVA_DEMO_ACCESS_CODE:'fixture-code-long',OPENROUTER_MODEL:MODEL,NOVA_VOICE_ENABLED:'true',NOVA_VOICE_PROVIDER:'portable',NOVA_VOICE_ORIGIN:'https://voice.example.com',NOVA_VOICE_SHARED_SECRET:'x'.repeat(48)};
-function wav(){const b=Buffer.alloc(4844);b.write('RIFF');b.writeUInt32LE(b.length-8,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(24000,24);b.writeUInt32LE(48000,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(4800,40);return b;}
+function wav(){const b=Buffer.alloc(4844);b.write('RIFF');b.writeUInt32LE(b.length-8,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(24000,24);b.writeUInt32LE(48000,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(4800,40);b.writeInt16LE(4096,44);return b;}
 let requests=[];const fake=async(url,opt)=>{requests.push({url,opt});if(url.includes('openrouter')){const b=JSON.parse(opt.body);assert.equal(b.model,MODEL);assert.equal(b.provider.allow_fallbacks,false);assert.equal(b.stream,true);assert.equal(opt.redirect,'error');return new Response('data: '+JSON.stringify({model:MODEL,choices:[{delta:{content:'تبخیر یعنی تبدیل آب به بخار.'}}]})+'\n\ndata: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}});}assert.equal(url,'https://voice.example.com/synthesize');assert.equal(opt.headers.authorization,'Bearer '+'x'.repeat(48));return new Response(wav(),{headers:{'content-type':'audio/wav'}});};
 async function withServer(e,fn){const s=createServer({env:e,upstreamFetch:fake});s.listen(0,'127.0.0.1');await new Promise(r=>s.once('listening',r));const url='http://127.0.0.1:'+s.address().port;try{await fn(url)}finally{s.closeAllConnections();await new Promise(r=>s.close(r))}}
 async function post(url,p,b,cookie='',origin=url){return fetch(url+p,{method:'POST',headers:{origin,'content-type':'application/json',cookie},body:JSON.stringify(b)});}
@@ -86,4 +86,40 @@ test('live Hangul artifact and other foreign-letter scripts are blocked in Persi
  assert.throws(()=>assertPersianSentence('تعریف नमस्ते این است.'),/Foreign-script/);
  assert.doesNotThrow(()=>assertPersianSentence('در رابطه ΔT و ATP و α از نماد علمی استفاده می‌کنیم.'));
  let emitted=[];const gate=createQualityGate(true,t=>emitted.push(t));gate.push('تعادل برقرار است. ');assert.throws(()=>gate.push(bad+' '),/Foreign-script/);assert.equal(emitted.join(''),'تعادل برقرار است. ');
+});
+
+test('structured provider voice errors are bounded and readable, with no arbitrary provider text',async()=>{
+ const v=require('./server/voice-worker.js'),cfg=v.config(env);
+ for(const [code,status] of [['pronunciation_unverified',503],['voice_timeout',503],['stage_expired',503],['voice_busy',429],['voice_unconfigured',503],['secret data',503]]){
+  let n=0;await assert.rejects(v.synthesize(cfg,'تبخیر یعنی تبدیل آب به بخار.',{fetcher:async()=>{n++;return new Response(JSON.stringify({error:code,detail:'private diagnostic'}),{status,headers:{'content-type':'application/json'}})}}),e=>e.status===status&&e.voiceCode===(code==='secret data'?'voice_unavailable':code)&&!e.message.includes('private'));
+  assert.equal(n,1);
+ }
+ await assert.rejects(v.synthesize(cfg,'سلام',{fetcher:async()=>new Response('private auth details',{status:401})}),e=>e.voiceCode==='voice_auth'&&!e.message.includes('private'));
+});
+test('timeout, caller cancellation, silent WAV and invalid byte rate are distinct',async()=>{
+ const v=require('./server/voice-worker.js'),cfg={...v.config(env),timeout:20},never=async(_,opt)=>new Promise((resolve,reject)=>opt.signal.addEventListener('abort',()=>reject(Error('private')), {once:true}));
+ await assert.rejects(v.synthesize(cfg,'سلام',{fetcher:never}),e=>e.voiceCode==='voice_timeout');
+ const abort=new AbortController(),pending=v.synthesize(cfg,'سلام',{fetcher:never,signal:abort.signal});abort.abort();await assert.rejects(pending,e=>e.voiceCode==='voice_cancelled');
+ const silent=wav();silent.fill(0,44);assert.throws(()=>v.verifyWav(silent),e=>e.voiceCode==='invalid_audio');
+ const bad=wav();bad.writeUInt32LE(44100,28);assert.throws(()=>v.verifyWav(bad),e=>e.voiceCode==='invalid_audio');
+});
+test('voice rejection preserves completed answer and next conversation, no retry',async()=>{
+ let tts=0;
+ const provider=async(url,opt)=>url.includes('openrouter')?fake(url,opt):(tts++,new Response(JSON.stringify({error:'pronunciation_unverified',trace:'sensitive'}),{status:503,headers:{'content-type':'application/json'}}));
+ const app=createServer({env,upstreamFetch:provider});app.listen(0,'127.0.0.1');await new Promise(r=>app.once('listening',r));const url='http://127.0.0.1:'+app.address().port;
+ try{const u=await post(url,'/api/unlock',{code:env.NOVA_DEMO_ACCESS_CODE});const c=u.headers.get('set-cookie').split(';')[0];
+  const r=await post(url,'/api/chat',{question:'تبخیر چیست؟',topic:'physics',voice:true},c);assert.match(await r.text(),/event: done/);
+  assert.equal((await post(url,'/api/synthesize',{text:'خیر'},c)).status,403);
+  const a=await post(url,'/api/synthesize',{text:'تبخیر یعنی تبدیل آب به بخار.'},c);assert.equal(a.status,503);const j=await a.json();assert.equal(j.code,'pronunciation_unverified');assert.ok(!JSON.stringify(j).includes('sensitive'));assert.equal(tts,1);
+  const next=await post(url,'/api/chat',{question:'مثال بگو',topic:'physics',voice:true},c);assert.match(await next.text(),/event: done/);
+ }finally{app.closeAllConnections();await new Promise(r=>app.close(r));}
+});
+test('synthesis requires literal approved span; decimal punctuation and word boundaries cannot be changed',async()=>{
+ let tts=0;const answer='شتاب برابر ۳٫۵ متر بر مجذور ثانیه است.';
+ const provider=async(url,opt)=>url.includes('openrouter')?new Response('data: '+JSON.stringify({model:MODEL,choices:[{delta:{content:answer}}]})+'\n\ndata: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}}):(tts++,new Response(wav(),{headers:{'content-type':'audio/wav'}}));
+ const app=createServer({env,upstreamFetch:provider});app.listen(0,'127.0.0.1');await new Promise(r=>app.once('listening',r));const url='http://127.0.0.1:'+app.address().port;
+ try{const u=await post(url,'/api/unlock',{code:env.NOVA_DEMO_ACCESS_CODE});const c=u.headers.get('set-cookie').split(';')[0];const r=await post(url,'/api/chat',{question:'شتاب چیست؟',topic:'physics',voice:true},c);assert.match(await r.text(),/event: done/);
+ for(const text of ['تاب برابر','شتاب برابر ۳ ۵ متر بر مجذور ثانیه است.','شتاب برابر ۳،۵ متر بر مجذور ثانیه است.'])assert.equal((await post(url,'/api/synthesize',{text},c)).status,403);
+ assert.equal(tts,0);assert.equal((await post(url,'/api/synthesize',{text:answer},c)).status,200);assert.equal(tts,1);
+ }finally{app.closeAllConnections();await new Promise(r=>app.close(r));}
 });
