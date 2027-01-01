@@ -57,6 +57,10 @@ async function synthesize(cfg,text,{fetcher=fetch,signal}={}){
 async function normalize(data){
  if(!data||Object.keys(data).length!==1||typeof data.text!=='string'||data.text.length>160||!/[آ-ی]/.test(data.text)||/https?:\/\/|sk-or-|hf_[a-z0-9]{10,}|[\u0000-\u001f]/i.test(data.text))throw err(400,'متن صوتی معتبر نیست.');
  const {speechText}=await import('./voice-speech-text.mjs');let text;try{text=speechText(data.text)}catch{throw err(400,'متن صوتی معتبر نیست.');}
+ // The speech model needs a clear terminal boundary. A clause ending in
+ // comma/colon is otherwise prone to continuing beyond the authorized words.
+ // This affects punctuation only and leaves the visible approved answer untouched.
+ text=text.replace(/[،,؛;:]+$/u,'.');
  if(text.length>160)throw err(400,'متن را به جمله‌های کوتاه‌تر تقسیم کنید.');return text;
 }
 module.exports={config,synthesize,normalize,verifyWav};
