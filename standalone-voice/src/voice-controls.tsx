@@ -19,13 +19,13 @@ export function voiceExample(course:string,lang:Language){if(/زیست|biology|s
 type PanelProps={hideLanguage?:boolean;lang:Language;setLang:(l:Language)=>void;configured:boolean;audioConfigured:boolean;disabled?:boolean;phase:string;progress?:number|null;modelDownloaded?:boolean;level:number;partial:string;spoken:string;error:string;start:()=>void;stop:()=>void;interrupt:()=>void;};
 export function NovaVoiceControls(p:PanelProps){
  const l=copy[p.lang],active=!['idle','stopped','unavailable'].includes(p.phase);const current=(l as Record<string,string>)[p.phase]||l.idle;
- return <section className="nvoice" dir={p.lang==='fa'?'rtl':'ltr'} lang={p.lang} data-phase={p.phase} aria-label={l.subtitle}>
+ return <section className={active?"nvoice nvoice-active":"nvoice"} dir={p.lang==='fa'?'rtl':'ltr'} lang={p.lang} data-phase={p.phase} aria-label={l.subtitle}>
+  <NovaParticleWave level={p.level} phase={p.phase}/>
   <div className="nvoice-row">
    <div className="nvoice-ident"><span className="nvoice-mark" aria-hidden="true"><AudioLines size={18}/></span><div><strong role="status" aria-live="polite">{active||p.phase==='stopped'||p.phase==='unavailable'?current:l.idle}</strong>{!active&&<small>{l.title} · Nova</small>}</div></div>
    <div className="nvoice-buttons">{!active&&!p.hideLanguage&&<button type="button" className="nvoice-icon nvoice-lang" onClick={()=>p.setLang(p.lang==='fa'?'en':'fa')} aria-label={l.language}><Globe2 size={16}/><span>{l.language}</span></button>}
    {!active?<button type="button" className="nvoice-start" disabled={!p.configured||p.disabled} onClick={p.start} aria-label={l.start}><Mic size={18}/><span>{l.start}</span></button>:<>{p.audioConfigured&&<button type="button" className="nvoice-icon" disabled={p.phase!=='speaking'&&p.phase!=='preparing_audio'&&p.phase!=='thinking'} onClick={p.interrupt} aria-label={l.interrupt}><VolumeX size={18}/></button>}<button type="button" className="nvoice-stop" onClick={p.stop} aria-label={l.stop}><Square size={15} fill="currentColor"/></button></>}</div>
   </div>
-  <NovaParticleWave level={p.level} phase={p.phase}/>
   {!p.configured?<div aria-live="polite" className="nvoice-status">{l.notReady}</div>:!p.audioConfigured?<div className="nvoice-status">{l.textOnly}</div>:null}
   {active&&p.partial&&<p className="nvoice-transcript" dir="auto" aria-label={l.draft}>{p.partial}</p>}
   {active&&p.spoken&&<div className="nvoice-spoken" dir="auto" aria-label={l.current}><p>{p.spoken}</p></div>}

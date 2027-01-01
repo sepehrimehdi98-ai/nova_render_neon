@@ -22,7 +22,7 @@ test('smooth attack and release; no abrupt amplitude step',()=>{
  assert.ok(easeMotion(next,calm,33).energy<next.energy);
 });
 test('bounded geometry and particle cost in mobile and desktop states',()=>{
- for(const w of [250,320,360,600,1000])for(const h of [72,98,120])for(const phase of ['idle','listening','thinking','preparing_audio','speaking','stopped','unavailable'])for(const level of [0,.5,1]){
+ for(const w of [250,320,360,600,1000])for(const h of [52,120,240,350])for(const phase of ['idle','listening','thinking','preparing_audio','speaking','stopped','unavailable'])for(const level of [0,.5,1]){
   const points=particleFrame(w,h,8.2,motionTarget({phase,level}));
   assert.ok(points.length<=360&&points.length>=200);
   assert.ok(points.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.x<=w&&p.y>=0&&p.y<=h&&p.alpha<=1&&p.r>0));
@@ -34,4 +34,12 @@ test('genuine level changes the wave geometry and no-level remains subdued',()=>
  const extent=p=>Math.max(...p.map(a=>a.y))-Math.min(...p.map(a=>a.y));
  assert.ok(extent(loud)>extent(quiet)*2);
  assert.notDeepEqual(quiet,loud);
+});
+
+test('motion smoothly morphs between the selected listening, constellation and speaking states',()=>{
+ const listening=motionTarget({phase:'listening',level:.2}),thinking=motionTarget({phase:'thinking',level:1}),speaking=motionTarget({phase:'speaking',level:.8});
+ assert.equal(listening.listen,1);assert.equal(thinking.loop,1);assert.equal(thinking.energy,0);assert.equal(speaking.speak,1);
+ const midway=easeMotion(listening,thinking,33);assert.ok(midway.listen<1&&midway.listen>0&&midway.loop>0&&midway.loop<1);
+ for(const state of [listening,thinking,speaking,midway])assert.equal(particleFrame(400,270,2,state).length,336);
+ assert.notDeepEqual(particleFrame(400,270,2,listening),particleFrame(400,270,2,thinking));
 });

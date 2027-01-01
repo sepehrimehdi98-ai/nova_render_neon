@@ -6,7 +6,7 @@ const fixture='wave-browser-fixture.html';
 const markup=`<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div><script type="module">
 import React,{useState} from 'react';import{createRoot}from'react-dom/client';
 import{NovaVoiceControls}from'/src/voice-controls.tsx';import'/src/ui.css';
-function Demo(){const[state,set]=useState({phase:'listening',level:0});window.setMotion=(phase,level)=>set({phase,level});return React.createElement('main',{className:'app'},React.createElement('header',null,'نوا · Nova'),React.createElement('section',{className:'chat'},React.createElement('div',{className:'messages'},React.createElement('article',{className:'msg user'},'چرا لباس خیس خشک می‌شود؟'),React.createElement('article',{className:'msg assistant'},'آب لباس به صورت بخار وارد هوا می‌شود.')),React.createElement('div',{className:'composer'},React.createElement(NovaVoiceControls,{lang:'fa',hideLanguage:true,setLang:()=>{},configured:true,audioConfigured:true,phase:state.phase,level:state.level,partial:'',spoken:state.phase==='speaking'?'آب لباس به صورت بخار وارد هوا می‌شود.':'',error:'',start:()=>set({phase:'listening',level:0}),stop:()=>set({phase:'stopped',level:0}),interrupt:()=>set({phase:'listening',level:0})}))));}createRoot(document.getElementById('root')).render(React.createElement(Demo));</script></html>`;
+function Demo(){const[state,set]=useState({phase:'listening',level:0});window.setMotion=(phase,level)=>set({phase,level});return React.createElement('main',{className:'app'},React.createElement('header',null,'نوا · Nova'),React.createElement('section',{className:['idle','stopped','unavailable'].includes(state.phase)?'chat':'chat voice-session'},React.createElement('div',{className:'messages'},React.createElement('article',{className:'msg user'},'چرا لباس خیس خشک می‌شود؟'),React.createElement('article',{className:'msg assistant'},'آب لباس به صورت بخار وارد هوا می‌شود.')),React.createElement('div',{className:'composer'},React.createElement(NovaVoiceControls,{lang:'fa',hideLanguage:true,setLang:()=>{},configured:true,audioConfigured:true,phase:state.phase,level:state.level,partial:'',spoken:state.phase==='speaking'?'آب لباس به صورت بخار وارد هوا می‌شود.':'',error:'',start:()=>set({phase:'listening',level:0}),stop:()=>set({phase:'stopped',level:0}),interrupt:()=>set({phase:'listening',level:0})}))));}createRoot(document.getElementById('root')).render(React.createElement(Demo));</script></html>`;
 await writeFile(fixture,markup);
 let server,browser;
 try{
@@ -23,8 +23,8 @@ try{
    await page.waitForFunction(ph=>document.querySelector('.nvoice-particle-field')?.dataset.motionPhase===ph,phase);
    await page.waitForTimeout(300);
    const box=await canvas.boundingBox(),row=await page.locator('.nvoice-row').boundingBox();
-   assert.ok(box.width>180&&box.height>=45&&box.x>=0&&box.x+box.width<=width);
-   assert.ok(box.y>=row.y+row.height);
+   assert.ok(box.width>=45&&box.height>=45&&box.x>=0&&box.x+box.width<=width); if(!['idle','unavailable','stopped'].includes(phase))assert.ok(box.width>180);
+   assert.ok(box.y>=0&&box.y+box.height<=height); if(!['idle','unavailable','stopped'].includes(phase)){assert.ok(box.height>=150&&box.y+box.height<=row.y+2);const msg=await page.locator('.messages').boundingBox();assert.ok(msg.height>=90&&msg.y>=row.y+row.height);assert.equal(await field.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(255, 255, 255)');}
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    if([390,1440].includes(width)&&['listening','thinking','speaking'].includes(phase))await page.screenshot({path:'wave-test-screens/'+width+'-'+phase+'.png'});
   }
