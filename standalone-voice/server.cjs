@@ -139,5 +139,12 @@ function createServer({env=process.env,upstreamFetch=fetch,rootDir=root,firstTok
   }catch(e){json(res,e.status||503,{error:e.status?e.message:'سرویس موقتاً در دسترس نیست.',...(e.voiceCode?{code:e.voiceCode}:{})});}
  });server.requestTimeout=15000;server.headersTimeout=10000;return server;
 }
-if(require.main===module)createServer().listen(Number(process.env.PORT||10000),'0.0.0.0',()=>console.log('Nova standalone ready'));
+if(require.main===module){
+ const env=process.env;
+ // Diagnostics reveal only valid/invalid flags, never credential values.
+ const checks={enabled:env.NOVA_VOICE_ENABLED==='true',provider:env.NOVA_VOICE_PROVIDER==='modal-stage',origin:false,shared:/^[A-Za-z0-9_-]{32,128}$/.test(env.NOVA_VOICE_SHARED_SECRET||''),proxyKey:/^[A-Za-z0-9_-]{8,256}$/.test(env.NOVA_MODAL_PROXY_KEY||''),proxySecret:/^[A-Za-z0-9_-]{16,256}$/.test(env.NOVA_MODAL_PROXY_SECRET||''),trial:(env.NOVA_VOICE_TEST_CODE||'').length>=32&&!eq(env.NOVA_VOICE_TEST_CODE,env.NOVA_DEMO_ACCESS_CODE)};
+ try {const u=new URL(env.NOVA_VOICE_ORIGIN||'');checks.origin=u.protocol==='https:'&&u.origin===env.NOVA_VOICE_ORIGIN&&u.hostname.endsWith('.modal.run')&&!u.username&&!u.password&&!u.port;}catch{}
+ console.log('Nova voice config checks '+JSON.stringify(checks));
+ createServer().listen(Number(env.PORT||10000),'0.0.0.0',()=>console.log('Nova standalone ready'));
+}
 module.exports={createServer,MODEL};
