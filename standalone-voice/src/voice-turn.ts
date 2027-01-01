@@ -32,28 +32,35 @@ export function resemblesPlayback(text:string,answer:string){
 }
 // Sentence segmentation for approved model text: split at natural breaks if possible;
 // preserve decimal points and avoid sending URL/citation/code abuse to TTS.
-export function voiceSegments(text:string,max=100):string[]{
-  // Drop entire fenced code (including an unfinished final fence); split
-  // around URLs, rather than joining separated text into an unauthorized TTS span.
+export function voiceSegments(text:string,max=130):string[]{
+  // Preserve complete spoken sentences and contiguous source spans. A hard
+  // character cap remains below the gateway limit; do not sever units or
+  // prepositional phrases merely to hit a fixed word count.
   const parts=text.split(/```/g).filter((_,i)=>i%2===0).flatMap(t=>t.replace(/\[([^\]]+)\]\(https?:\/\/[^)]+\)/g,'\n$1\n').split(/https?:\/\/\S+|\n/u));
-  const out:string[]=[];for(const part of parts){let chunk='';for(const word of part.replace(/\s+/g,' ').trim().split(' ')){
-    if(!word)continue;if(word.length>max){if(chunk)out.push(chunk);chunk='';continue;}
-    if(chunk.length+1+word.length>max){out.push(chunk);chunk='';}
-    chunk+=(chunk?' ':'')+word;if(/[.!؟؛]$/.test(word)){out.push(chunk);chunk='';}
-  }if(chunk)out.push(chunk);}
-  const splitLong=(value:string):string[]=>{
-    const words=value.split(' ');if(words.length<=12)return [value];
-    // Prefer a natural Persian clause boundary. Never remove or rewrite words:
-    // the gateway authorizes only a contiguous portion of the approved answer.
-    const candidates:number[]=[];
-    for(let i=4;i<=Math.min(12,words.length-4);i++){
-      if(/[،,؛;:]$/u.test(words[i-1])||/^(?:که|اما|ولی|زیرا|چون|بنابراین|سپس|درنتیجه)$/u.test(words[i])) candidates.push(i);
+  const sentences:string[]=[];
+  for(const part of parts){let words:string[]=[];for(const word of part.replace(/\s+/g,' ').trim().split(' ')){
+    if(!word)continue;if(word.length>max){if(words.length)sentences.push(words.join(' '));words=[];continue;}
+    words.push(word);if(/[.!؟؛!?]$/u.test(word)){sentences.push(words.join(' '));words=[];}
+  }if(words.length)sentences.push(words.join(' '));}
+  const clean=(w:string)=>w.replace(/[،,؛;:.!?؟]/gu,'');
+  const weakEnd=/^(?:از|به|در|با|برای|بر|تا|و|یا|که|اگر|وقتی|بین|هر|یک|متر|کیلو|میلی)$/u;
+  const weakStart=/^(?:است|هست|بود|شد|شود|می‌شود|می‌کند|کند|باشد|ثانیه|ولت|نیوتن|اهم|درصد|متر|سانتی‌متر|کیلوگرم)$/u;
+  const split=(value:string):string[]=>{
+    if(value.length<=max)return [value];
+    const words=value.split(' ');let best=0,bestScore=-Infinity;
+    for(let i=1;i<words.length;i++){
+      const n=words.slice(0,i).join(' ').length;if(n>max)break;
+      if(i<4||words.length-i<3)continue;
+      const left=words[i-1],right=words[i];
+      if(weakEnd.test(clean(left))||weakStart.test(clean(right))||/^[0-9۰-۹٠-٩]+(?:[.,٫][0-9۰-۹٠-٩]+)?$/u.test(left))continue;
+      const score=(/[،,؛;:]$/u.test(left)?100:/^(?:اما|ولی|زیرا|چون|بنابراین|سپس|درنتیجه)$/u.test(right)?75:0)+n/max*20;
+      if(score>bestScore){best=i;bestScore=score;}
     }
-    const cut=candidates.sort((a,b)=>Math.abs(a-8)-Math.abs(b-8))[0]??(words.length>14?Math.ceil(words.length/2):0);
-    if(!cut)return [value];
-    return [...splitLong(words.slice(0,cut).join(' ')),...splitLong(words.slice(cut).join(' '))];
+    if(!best){for(let i=1;i<=words.length;i++){if(words.slice(0,i).join(' ').length>max)break;best=i;}}
+    if(!best||best===words.length)return [];
+    return [words.slice(0,best).join(' '),...split(words.slice(best).join(' '))];
   };
-  return out.filter(t=>/[آ-ی]/.test(t)).flatMap(splitLong);
+  return sentences.filter(t=>/[آ-ی]/.test(t)).flatMap(split);
 }
 // Incremental boundary scanner. An open code fence is never consumed until
 // closed, even if a model streams punctuation or line breaks inside code.
