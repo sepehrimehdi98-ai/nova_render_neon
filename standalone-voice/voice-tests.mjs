@@ -34,3 +34,17 @@ test('long approved Persian utterance splits at a meaningful clause and retains 
  const chunks=voiceSegments(full);assert.equal(chunks.length,2);assert.equal(chunks.join(' '),full);assert.match(chunks[1],/^که /);
  assert.equal(voiceSegments('تبخیر یعنی تبدیل آب به بخار.').length,1);
 });
+
+test('audio failure is a nonfatal notice, not an incomplete-answer error; next turn works',async()=>{
+ let n=0;const audioNotices=[],answerErrors=[];const {d,log}=deps(async function*(q){yield{text:'تبخیر، تبدیل آب به بخار است.',approved:true}},{synthesize:async t=>{n++;if(n===1)throw Error('تلفظ این بخش تأیید نشد؛ متن پاسخ حفظ شده است.');return new Blob([t]);},onAudioError:m=>audioNotices.push(m),onError:m=>answerErrors.push(m)});
+ const c=new VoiceConversation(d);c.start();assert.equal(await c.submit('تبخیر چیست'),true);assert.equal(audioNotices.length,1);assert.deepEqual(answerErrors,[]);assert.equal(log.at(-1),'listening');
+ assert.equal(await c.submit('یه مثال بزن'),true);assert.equal(n,2);assert.ok(log.includes('play:تبخیر، تبدیل آب به بخار است.'));assert.equal(log.at(-1),'listening');
+});
+test('playback failure does not play a cached later fragment',async()=>{
+ let plays=0;const notices=[];const {d}=deps(async function*(){yield{text:'پاسخ اول. پاسخ دوم. پاسخ سوم.',approved:true}},{play:async()=>{plays++;await wait(5);throw Error('decoder failed');},onAudioError:m=>notices.push(m)});
+ const c=new VoiceConversation(d);c.start();assert.equal(await c.submit('سوال من'),true);assert.equal(plays,1);assert.equal(notices.length,1);
+});
+test('short sentence with comma is synthesized whole, not a single word',async()=>{
+ const {d,log}=deps(async function*(){yield{text:'تبخیر، ',approved:true};yield{text:'تبدیل مایع به بخار است.',approved:true}});const c=new VoiceConversation(d);c.start();assert.equal(await c.submit('تبخیر چیست'),true);
+ assert.deepEqual(log.filter(x=>x.startsWith('synth:')),['synth:تبخیر، تبدیل مایع به بخار است.']);
+});
