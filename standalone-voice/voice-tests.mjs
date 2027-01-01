@@ -123,3 +123,63 @@ test('unreachable voice endpoint leaves complete text, next turn can recover wit
  const c=new VoiceConversation(d);c.start();assert.equal(await c.submit('پرسش اول'),true);assert.equal(plays,0);assert.equal(notices.length,1);assert.equal(log.at(-1),'listening');
  assert.equal(await c.submit('پرسش دوم'),true);assert.equal(plays,1);assert.equal(probes,2);assert.equal(log.at(-1),'listening');
 });
+
+// Live trace 2027-01-01: first authenticated CPU health timed out at 3.04s,
+// second probe succeeded at 0.40s. No GPU retry is permitted.
+test('cold CPU readiness automatically recovers without repeating GPU synthesis',async()=>{
+ let probes=0,synth=0;const {d,log}=deps(async function*(){yield {text:'شتاب سه متر بر ثانیه مربع است.',approved:true}},
+ {ready:async()=>++probes===1?{ready:false,code:'voice_timeout'}:{ready:true,code:'ready'},readinessRetryDelayMs:5,
+ synthesize:async t=>{synth++;return new Blob([t]);}});
+ const c=new VoiceConversation(d);c.start();assert.equal(await c.submit('شتاب چقدر است'),true);assert.equal(probes,2);assert.equal(synth,1);
+ assert.ok(log.some(x=>x.startsWith('play:شتاب')));
+});
+for(const code of ['voice_auth','voice_unconfigured','stage_expired','voice_busy','invalid_text','pronunciation_unverified']){
+ test('permanent readiness '+code+' stops without retry or GPU',async()=>{
+  let probes=0,synth=0;const {d,log}=deps(async function*(){yield {text:'پاسخ محفوظ است.',approved:true}},
+  {ready:async()=>{probes++;return {ready:false,code}},readinessRetryDelayMs:1,synthesize:async t=>{synth++;return new Blob([t]);}});
+  const c=new VoiceConversation(d);c.start();assert.equal(await c.submit('سوال من'),true);assert.equal(probes,1);assert.equal(synth,0);assert.ok(log.includes('text:پاسخ محفوظ است.'));
+ });
+}
+test('two transient failures preserve text without GPU or repeated polling',async()=>{
+ let probes=0,synth=0;const {d,log}=deps(async function*(){yield {text:'پاسخ محفوظ است.',approved:true}},
+ {ready:async()=>{probes++;return {ready:false,code:'voice_unavailable'}},readinessRetryDelayMs:2,synthesize:async t=>{synth++;return new Blob([t]);}});
+ const c=new VoiceConversation(d);c.start();assert.equal(await c.submit('سوال من'),true);assert.equal(probes,2);assert.equal(synth,0);assert.ok(log.includes('text:پاسخ محفوظ است.'));
+});
+test('network readiness exception recovers once',async()=>{
+ let probes=0;const {d,log}=deps(async function*(){yield {text:'سلام.',approved:true}},
+ {ready:async()=>{if(++probes===1)throw Error('network');return {ready:true}},readinessRetryDelayMs:2});
+ const c=new VoiceConversation(d);c.start();assert.equal(await c.submit('سلام'),true);assert.equal(probes,2);assert.ok(log.includes('play:سلام.'));
+});
+test('interrupt during readiness backoff never starts stale GPU query',async()=>{
+ let probes=0,synth=0;const {d}=deps(async function*(){yield {text:'متن قدیمی.',approved:true}},
+ {ready:async()=>{probes++;return {ready:false,code:'voice_timeout'}},readinessRetryDelayMs:100,synthesize:async t=>{synth++;return new Blob([t]);}});
+ const c=new VoiceConversation(d);c.start();const pending=c.submit('سوال من');await wait(5);c.interrupt();assert.equal(await pending,false);await wait(110);assert.equal(probes,1);assert.equal(synth,0);
+});
+test('next user turn recovers after readiness failed without manual restart',async()=>{
+ let probes=0,synth=0;const {d}=deps(async function*(){yield {text:'پاسخ کوتاه.',approved:true}},
+ {ready:async()=> (++probes<=2?{ready:false,code:'voice_timeout'}:{ready:true}),readinessRetryDelayMs:1,synthesize:async t=>{synth++;return new Blob([t]);}});
+ const c=new VoiceConversation(d);c.start();assert.equal(await c.submit('سوال اول'),true);assert.equal(synth,0);
+ assert.equal(await c.submit('سوال دوم'),true);assert.equal(synth,1);assert.equal(probes,3);
+});
+test('readiness retry does not block streaming text',async()=>{
+ let probes=0;const {d,log}=deps(async function*(){yield {text:'پاسخ فوری.',approved:true}},
+ {ready:async()=>++probes===1?{ready:false,code:'voice_timeout'}:{ready:true},readinessRetryDelayMs:50});
+ const c=new VoiceConversation(d);c.start();const p=c.submit('سوال من');await wait(5);assert.ok(log.includes('text:پاسخ فوری.'));assert.ok(!log.some(x=>x.startsWith('synth:')));assert.equal(await p,true);
+});
+test('no readiness probe or GPU while waiting for the user to utter',async()=>{
+ let probes=0,synth=0;const {d}=deps(async function*(){yield {text:'سلام.',approved:true}},
+ {ready:async()=>{probes++;return {ready:true}},synthesize:async t=>{synth++;return new Blob([t]);}});
+ const c=new VoiceConversation(d);c.start();await wait(5);assert.equal(probes,0);assert.equal(synth,0);
+ assert.equal(await c.submit('   '),false);assert.equal(probes,0);assert.equal(synth,0);
+});
+for(const hz of [8000,16000,22050,24000,44100,48000]){
+ test('variable microphone rate '+hz+' accepts speech and preserves thinking pause',()=>{
+  const d=new TurnDetector();const f=(v)=>new Float32Array(Math.round(hz/100)).fill(v);
+  for(let i=0;i<30;i++)d.update(f(.08),hz);
+  assert.equal(d.speaking,true);
+  for(let i=0;i<120;i++)assert.notEqual(d.update(f(0),hz),'speech-end');
+  for(let i=0;i<20;i++)d.update(f(.05),hz);
+  let ends=0;for(let i=0;i<160;i++)if(d.update(f(0),hz)==='speech-end')ends++;
+  assert.equal(ends,1);
+ });
+}

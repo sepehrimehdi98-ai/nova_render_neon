@@ -8,6 +8,8 @@ const KNOWN={
  stage_expired:'زمان آزمایش صوت به پایان رسیده است.',
  voice_unconfigured:'سرویس صوتی هنوز متصل نیست.',
  voice_busy:'سرویس صوتی مشغول است؛ متن پاسخ حفظ شده است.',
+ voice_budget_exhausted:'سقف مجاز تولید صدا تکمیل شد؛ متن پاسخ در دسترس است.',
+ voice_budget_unavailable:'کنترل مصرف صدا موقتاً در دسترس نیست؛ متن پاسخ حفظ شده است.',
  invalid_text:'این بخش برای خواندن صوتی مناسب نیست.',
  voice_unavailable:'خواندن صوتی موقتاً در دسترس نیست.',
  invalid_audio:'پاسخ صوتی معتبر نیست.'
@@ -15,14 +17,13 @@ const KNOWN={
 // Read only a small, known structured error, never pass provider text or credentials through.
 async function upstreamError(response){
  if(response.status===401||response.status===403)return err(503,'اتصال امن سرویس صوتی برقرار نیست.','voice_auth');
- if(response.status===429)return err(429,KNOWN.voice_busy,'voice_busy');
- let code='voice_unavailable';
+ let code=response.status===429?'voice_busy':'voice_unavailable';
  if(response.headers.get('content-type')?.split(';')[0]==='application/json'&&response.body){
   try{const chunks=[];let total=0;for await(const chunk of response.body){total+=chunk.byteLength;if(total>2048)break;chunks.push(Buffer.from(chunk));}
    if(total<=2048){const v=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(typeof v.error==='string'&&Object.hasOwn(KNOWN,v.error))code=v.error;}
   }catch{}
  }
- return err(code==='voice_busy'?429:503,KNOWN[code],code);
+ return err(code==='voice_busy'||code==='voice_budget_exhausted'?429:503,KNOWN[code],code);
 }
 function config(env=process.env){
  if(env.NOVA_VOICE_ENABLED!=='true')return null;

@@ -1,7 +1,8 @@
 import {usableTranscript,voiceSegments,completedSpeechPrefix} from './voice-turn.ts';
+import {voiceReadyWithRecovery,type CheckReady} from './voice-readiness.ts';
 export type VoicePhase='idle'|'listening'|'transcribing'|'thinking'|'preparing_audio'|'speaking'|'unavailable'|'stopped';
 export type VoiceAnswerPart={text:string;approved:boolean};
-export type VoiceDependencies={ready?:(signal:AbortSignal)=>Promise<boolean>;answer:(question:string,signal:AbortSignal)=>AsyncIterable<VoiceAnswerPart>;synthesize:(text:string,signal:AbortSignal)=>Promise<Blob>;play:(audio:Blob,signal:AbortSignal)=>Promise<void>;phase:(p:VoicePhase)=>void;onAnswer:(t:string)=>void;onSpoken?:(t:string)=>void;onError:(message:string)=>void;onAudioError?:(message:string)=>void};
+export type VoiceDependencies={ready?:CheckReady; readinessRetryDelayMs?:number;answer:(question:string,signal:AbortSignal)=>AsyncIterable<VoiceAnswerPart>;synthesize:(text:string,signal:AbortSignal)=>Promise<Blob>;play:(audio:Blob,signal:AbortSignal)=>Promise<void>;phase:(p:VoicePhase)=>void;onAnswer:(t:string)=>void;onSpoken?:(t:string)=>void;onError:(message:string)=>void;onAudioError?:(message:string)=>void};
 const cancelled=(s:AbortSignal)=>{if(s.aborted)throw new DOMException('Cancelled','AbortError');};
 /** Playback queue owns a single request/turn. New microphone activity invalidates all stale outputs. */
 export class VoiceConversation {
@@ -31,7 +32,7 @@ export class VoiceConversation {
   async submit(question:string){
     if(!this.enabled||!usableTranscript(question))return false;
     this.active?.abort();const id=++this.generation,controller=new AbortController();this.active=controller;
-    const signal=controller.signal;const readiness=this.audioEnabled&&this.deps.ready?this.deps.ready(signal).catch(()=>false):Promise.resolve(this.audioEnabled);this.lastAnswer='';this.deps.onSpoken?.('');this.deps.phase('thinking');
+    const signal=controller.signal;const readiness=this.audioEnabled&&this.deps.ready?voiceReadyWithRecovery(this.deps.ready,signal,this.deps.readinessRetryDelayMs):Promise.resolve(this.audioEnabled);this.lastAnswer='';this.deps.onSpoken?.('');this.deps.phase('thinking');
     let full='',buffer='',queued=0,audioFailed=false,playbackFailed=false,playing=false,omitted=false;
     let synthTail:Promise<unknown>=Promise.resolve(),playTail:Promise<void>=Promise.resolve(),olderPlay:Promise<void>=Promise.resolve();
     const audioNotice=(message:string)=>{if(id===this.generation&&!signal.aborted)(this.deps.onAudioError||this.deps.onError)(message);};

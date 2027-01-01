@@ -1,0 +1,66 @@
+{
+  "turns": [
+    {
+      "q": "قانون دوم نیوتن را توضیح بده",
+      "ok": true,
+      "answer": "نیروی خالص برابر است با جرم ضرب در شتاب."
+    },
+    {
+      "q": "اگر جرم دو و نیرو شش باشد شتاب چقدر است؟",
+      "ok": true,
+      "answer": "شتاب سه متر بر ثانیه مربع است."
+    },
+    {
+      "q": "با دو برابر شدن جرم شتاب چه تغییری می‌کند؟",
+      "ok": true,
+      "answer": "شتاب نصف می‌شود و ۱٫۵ متر بر ثانیه مربع می‌شود."
+    }
+  ],
+  "audio": [
+    157484,
+    126764,
+    241964
+  ],
+  "health": [
+    {
+      "ready": false,
+      "code": "voice_timeout"
+    },
+    {
+      "ready": true,
+      "code": "ready"
+    },
+    {
+      "ready": true,
+      "code": "ready"
+    },
+    {
+      "ready": true,
+      "code": "ready"
+    }
+  ],
+  "peak": 1,
+  "errors": [],
+  "phase": [
+    "listening",
+    "thinking",
+    "preparing_audio",
+    "speaking",
+    "preparing_audio",
+    "listening",
+    "thinking",
+    "preparing_audio",
+    "speaking",
+    "preparing_audio",
+    "listening",
+    "thinking",
+    "preparing_audio",
+    "speaking",
+    "preparing_audio",
+    "listening",
+    "stopped"
+  ],
+  "actualGpuCalls": 0,
+  "actualRecordedWaveforms": true,
+  "physicalMicrophone": false
+}

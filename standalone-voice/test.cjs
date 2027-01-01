@@ -299,3 +299,11 @@ test('selective mass vowel hint changes only spoken scientific context',async()=
  const{speechText}=await import('./server/voice-speech-text.mjs');assert.equal(speechText('جرم این جسم، دو کیلوگرم است.'),'جِرم این جسم، دو کیلوگرم است.');assert.equal(speechText('جرم کیفری با جرم جسم متفاوت است.'),'جرم کیفری با جِرم جسم متفاوت است.');
 });
 test('science-only mass hint does not globally replace crime terms',async()=>{const{speechText}=await import('./server/voice-speech-text.mjs');assert.equal(speechText('قانون دوم نیوتن رابطهٔ نیرو، جرم و شتاب را توضیح می‌دهد.'),'قانون دوم نیوتن رابطهٔ نیرو، جِرم و شتاب را توضیح می‌دهد.');assert.equal(speechText('جرم کیفری با شتاب ارتباط ندارد.'),'جرم کیفری با شتاب ارتباط ندارد.');});
+test('durable quota exhausted is exposed as finite typed voice error without retry',async()=>{
+ const v=require('./server/voice-worker.js'),cfg=v.config(env);let hits=0;
+ await assert.rejects(v.synthesize(cfg,'سلام',{fetcher:async()=>{hits++;return new Response(JSON.stringify({error:'voice_budget_exhausted'}),{status:429,headers:{'content-type':'application/json'}})}}),e=>e.status===429&&e.voiceCode==='voice_budget_exhausted');assert.equal(hits,1);
+});
+test('failed durable quota check cannot be bypassed via readiness',async()=>{
+ const v=require('./server/voice-worker.js'),cfg={...v.config(env),healthUrl:'https://voice.example.com/healthz'};let hits=0;
+ for(const code of ['voice_budget_exhausted','voice_budget_unavailable']){const result=await v.ready(cfg,{fetcher:async()=>{hits++;return new Response(JSON.stringify({ready:false,voice:'chatterbox-persian',code}),{headers:{'content-type':'application/json'}})}});assert.deepEqual(result,{ready:false,code});}assert.equal(hits,2);
+});
