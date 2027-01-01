@@ -4,3 +4,10 @@
 
 .nvoice-loading{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;padding:8px 10px;background:#f4f8f4;border-radius:10px;font-size:11px;color:#365b45}
 .nvoice-loading span{flex:1 1 160px;min-width:0}.nvoice-loading progress{height:7px;min-width:60px;flex:1;accent-color:#1e704b}.nvoice-loading small{white-space:nowrap;direction:ltr}
+
+/* Nova signature: dedicated stable field, never an overlay. */
+.nvoice-particle-field{position:relative;overflow:hidden;isolation:isolate;width:100%;height:100px;margin:9px 0 2px;border-radius:13px;background:radial-gradient(ellipse at 32% 50%,#143b47 0%,transparent 58%),radial-gradient(ellipse at 72% 45%,#2b2447 0%,transparent 58%),#101e2b;border:1px solid #253b4a;box-shadow:inset 0 1px 14px #07131d65;pointer-events:none}
+.nvoice-particle-field canvas{display:block;width:100%;height:100%}
+.nvoice-particle-field[data-motion-phase="idle"],.nvoice-particle-field[data-motion-phase="stopped"],.nvoice-particle-field[data-motion-phase="unavailable"]{height:60px;background:radial-gradient(ellipse at 50% 50%,#24434b 0%,#132633 78%)}
+@media(max-width:520px){.nvoice-particle-field{height:82px;margin-top:8px}.nvoice-particle-field[data-motion-phase="idle"],.nvoice-particle-field[data-motion-phase="stopped"],.nvoice-particle-field[data-motion-phase="unavailable"]{height:48px}}
+@media(prefers-reduced-motion:reduce){.nvoice-particle-field{transition:none}}

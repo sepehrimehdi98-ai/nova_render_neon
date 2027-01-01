@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {motionTarget,easeMotion,particleFrame} from './particle-motion.ts';
+test('listening and speaking react to measured level; non-audio phases ignore stale samples',()=>{
+ for(const phase of ['listening','speaking']){
+  assert.equal(motionTarget({phase,level:0}).energy,0);
+  assert.ok(motionTarget({phase,level:.8}).energy>motionTarget({phase,level:.2}).energy);
+  assert.equal(motionTarget({phase,level:NaN}).energy,0);
+  assert.equal(motionTarget({phase,level:2}).energy,1);
+ }
+ for(const phase of ['idle','thinking','preparing_audio','transcribing','loading','stopped','unavailable'])assert.equal(motionTarget({phase,level:1}).energy,0);
+});
+test('listening and playback travel in opposite directions and processing has distinct loop',()=>{
+ assert.equal(motionTarget({phase:'listening',level:0}).direction,-1);
+ assert.equal(motionTarget({phase:'speaking',level:0}).direction,1);
+ assert.ok(motionTarget({phase:'thinking',level:0}).loop>motionTarget({phase:'preparing_audio',level:0}).loop);
+});
+test('smooth attack and release; no abrupt amplitude step',()=>{
+ const calm=motionTarget({phase:'listening',level:0}),peak=motionTarget({phase:'speaking',level:1});
+ const next=easeMotion(calm,peak,33);
+ assert.ok(next.energy>0&&next.energy<1);
+ assert.ok(easeMotion(next,calm,33).energy<next.energy);
+});
+test('bounded geometry and particle cost in mobile and desktop states',()=>{
+ for(const w of [250,320,360,600,1000])for(const h of [72,98,120])for(const phase of ['idle','listening','thinking','preparing_audio','speaking','stopped','unavailable'])for(const level of [0,.5,1]){
+  const points=particleFrame(w,h,8.2,motionTarget({phase,level}));
+  assert.ok(points.length<=360&&points.length>=200);
+  assert.ok(points.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.x<=w&&p.y>=0&&p.y<=h&&p.alpha<=1&&p.r>0));
+ }
+});
+test('genuine level changes the wave geometry and no-level remains subdued',()=>{
+ const quiet=particleFrame(600,120,1,motionTarget({phase:'speaking',level:0}));
+ const loud=particleFrame(600,120,1,motionTarget({phase:'speaking',level:1}));
+ const extent=p=>Math.max(...p.map(a=>a.y))-Math.min(...p.map(a=>a.y));
+ assert.ok(extent(loud)>extent(quiet)*2);
+ assert.notDeepEqual(quiet,loud);
+});
