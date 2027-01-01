@@ -20,3 +20,13 @@ test('new explicit unrelated concept remains new',()=>{assert.equal(followKind('
 test('live observed water predicate corrected without changing scientific meaning',()=>assert.equal(preferSpokenVocabulary(bad,opts),'آب داخل کاسه روی میز کم‌کم کمتر می‌شود چون مولکول‌های آب از سطح به هوا می‌روند.'));
 test('valid gradual change, quoted material, translation and written responses unchanged',()=>{for(const t of ['آب کم‌کم می‌شود بخار.','آب کم‌کم کمتر می‌شود چون مولکول‌های آب از سطح به هوا می‌روند.','نمک کم‌کم می‌شود چون مولکول‌های آب از سطح به هوا می‌روند.','«'+bad+'»'])assert.equal(preferSpokenVocabulary(t,opts),t);assert.equal(preferSpokenVocabulary(bad,{...opts,voice:false}),bad);assert.equal(preferSpokenVocabulary(bad,{...opts,question:'این جمله را ترجمه کن'}),bad);});
 test('bare example without formatting and English follow-up remain supported',()=>{assert.equal(followKind('مثال بزن'),'bare');assert.equal(followKind('another example'),'bare');});
+
+test('live weather phrase fixes missing ezafe without changing the scientific claim',()=>{
+ const input='در هوا گرم‌تر، تبخیر آب سریع‌تر می‌شود.';
+ const ctx={...opts,question:'اگر هوا گرم‌تر باشد، تبخیر آب چه تغییری می‌کند؟'};
+ assert.equal(preferSpokenVocabulary(input,ctx),'در هوای گرم‌تر، تبخیر آب سریع‌تر می‌شود.');
+ assert.equal(preferSpokenVocabulary('در هوای گرم‌تر، تبخیر آب سریع‌تر می‌شود.',ctx),'در هوای گرم‌تر، تبخیر آب سریع‌تر می‌شود.');
+ assert.equal(preferSpokenVocabulary('در هوا گرم‌تر شود و باد بوزد.',ctx),'در هوا گرم‌تر شود و باد بوزد.');
+ assert.equal(preferSpokenVocabulary(input,{...ctx,voice:false}),input);
+ assert.equal(preferSpokenVocabulary(input,{...ctx,question:'این جمله را ترجمه کن'}),input);
+});
