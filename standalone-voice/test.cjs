@@ -136,3 +136,9 @@ test('bounded GPU test code enables only a private authorized trial session',asy
   assert.equal(requests.filter(x=>x.url.includes('voice.example')).length,1);
  });
 });
+test('versioned Persian model uses immutable caching and exposes correct byte length',async()=>{
+ const fs=require('node:fs'),path=require('node:path'),os=require('node:os');const dir=fs.mkdtempSync(path.join(os.tmpdir(),'nova-model-http-'));fs.mkdirSync(path.join(dir,'nova-voice'));fs.writeFileSync(path.join(dir,'nova-voice/persian-0.42.tar.gz'),Buffer.alloc(64));
+ const app=createServer({env:{},rootDir:dir});app.listen(0,'127.0.0.1');await new Promise(r=>app.once('listening',r));const url='http://127.0.0.1:'+app.address().port;
+ try{const r=await fetch(url+'/nova-voice/persian-0.42.tar.gz',{method:'HEAD'});assert.equal(r.status,200);assert.equal(r.headers.get('content-length'),'64');assert.match(r.headers.get('cache-control'),/immutable/);}
+ finally{app.closeAllConnections();await new Promise(r=>app.close(r));fs.rmSync(dir,{recursive:true,force:true});}
+});
