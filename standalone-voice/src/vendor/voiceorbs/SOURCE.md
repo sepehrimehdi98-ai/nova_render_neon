@@ -1,0 +1,2 @@
+# VoiceOrbs Aura Field
+MIT, Copyright 2026 Alexis Munoz. Pinned upstream 8b2799917734f52c9293a489e08982ca5b0187e9, https://github.com/amunozdev/voiceorbs/tree/8b2799917734f52c9293a489e08982ca5b0187e9. Exact shader, state table, colors and motion constants retained. Nova adaptation: DPR cap 1.5, actual frame telemetry, idle/stopped stop-after-settle at speed=0. Wrapper uses measured existing device RMS, no separate audio path. Full MIT license also distributed in public/licenses.

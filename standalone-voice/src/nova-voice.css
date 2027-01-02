@@ -58,3 +58,11 @@
 @media(max-height:700px){.nvoice-active .nvoice-particle-field{height:clamp(130px,25dvh,220px)}.nvoice-active .nvoice-transcript,.nvoice-active .nvoice-spoken{max-height:60px}.nvoice-active .nvoice-row{gap:7px}}
 @media(max-height:520px){.nvoice-active .nvoice-particle-field{height:clamp(100px,23dvh,140px)}.nvoice-active .nvoice-transcript,.nvoice-active .nvoice-spoken{max-height:44px;margin-top:4px;padding-block:4px}.nvoice-active .nvoice-ident strong{font-size:16px}.nvoice-active .nvoice-icon,.nvoice-active .nvoice-stop{height:44px;width:44px;min-width:44px}.nvoice-active .nvoice-row{gap:5px}}
 @media(prefers-reduced-motion:reduce){.nvoice-active .nvoice-ident strong::before,.nvoice-active .nvoice-icon,.nvoice-active .nvoice-stop{transition:none}}
+
+/* VoiceOrbs Aura Field: exact reference square canvas inside the existing white workspace. */
+.nvoice-particle-field{display:flex;align-items:center;justify-content:center}
+.nvoice-particle-field>div{flex:none}
+.nvoice-active .nvoice-particle-field{height:clamp(170px,38dvh,340px)}
+@media(max-width:599px){.nvoice-active .nvoice-particle-field{height:min(282px,34dvh)}}
+@media(max-height:700px){.nvoice-active .nvoice-particle-field{height:clamp(130px,25dvh,220px)}}
+@media(max-height:520px){.nvoice-active .nvoice-particle-field{height:clamp(100px,29dvh,140px)}}

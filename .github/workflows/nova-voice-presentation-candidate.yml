@@ -44,6 +44,7 @@ jobs:
       - run: node --experimental-transform-types --test speech-sync-regressions.mjs
       - run: node --experimental-transform-types --test continuity-resilience.mjs
       - run: node --experimental-transform-types --test src/particle-motion.test.mjs
+      - run: node --experimental-transform-types --test src/aura-bridge.test.mjs
       - name: Retain private verified build for browser rehearsal
         uses: actions/upload-artifact@v4
         with:
