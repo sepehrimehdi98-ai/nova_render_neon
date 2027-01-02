@@ -48,7 +48,7 @@ fs.mkdirSync(out,{recursive:true});
  [s,'student-planner','/planner','.planner-page'],
  [t,'teacher-home','/?course='+bio.c,'.app-shell'],
  [t,'teacher-builder','/?page=lessons&course='+bio.c+'&newLesson=1','.lesson-studio'],
- [t,'teacher-exams','/?page=exams&course='+bio.c','.nova-exam-list'],
+ [t,'teacher-exams','/?page=exams&course='+bio.c,'.nova-exam-list'],
  [t,'teacher-assistant','/?page=assistant&course='+bio.c,'.teacher-assistant-full'],
  [a,'admin-home','/?course='+bio.c,'.admin-live-main'],
  [a,'admin-course','/?page=courses&course='+bio.c,'.admin-course-summary'],
