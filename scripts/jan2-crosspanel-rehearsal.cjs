@@ -32,14 +32,14 @@ fs.mkdirSync(out,{recursive:true});
  await s.req('/exams/'+eid+'/start',{});await s.req('/exams/'+eid+'/submit',{answers:[0],revision:0});
  // Direct lesson link with an intentionally mismatched course query must retain actual lesson context.
  const wrong=s.url+'/lessons/view?id='+bio.lid+'&course='+phy.c;
- await s.page.goto(wrong);await s.page.getByRole('button',{name:/بازگشت به درس‌ها/}).waitFor();await s.page.getByText('ارتباط سلول‌های عصبی',{exact:true}).first().waitFor();
+ await s.page.goto(wrong);await s.page.getByText('ارتباط سلول‌های عصبی',{exact:true}).first().waitFor();
  assert.equal(await s.page.getByLabel('انتخاب دوره',{exact:true}).count(),0);
- await s.page.getByRole('button',{name:/بازگشت به درس‌ها/}).click();await s.page.waitForURL(u=>u.pathname==='/lessons'&&u.searchParams.get('course')===bio.c);
- await s.page.goto(wrong);await s.page.locator('.lesson-breadcrumb a[href*="'+bio.c+'"]').waitFor();await s.page.locator('.lesson-breadcrumb a').last().click();await s.page.waitForURL(u=>u.pathname==='/lessons'&&u.searchParams.get('course')===bio.c);
+ // Once content loads the duplicate back button is intentionally hidden by lesson-experience.css; click the visible breadcrumb.
+ await s.page.locator('.lesson-breadcrumb a[href*="'+bio.c+'"]').waitFor();await s.page.locator('.lesson-breadcrumb a').last().click();await s.page.waitForURL(u=>u.pathname==='/lessons'&&u.searchParams.get('course')===bio.c);
  // Three private test tasks, one hidden by search; reorder via actual menu.
  const ids=[];for(const [i,title] of ['مرور زیست الف','تمرین پنهان','مرور زیست ج'].entries()){const now=Date.now()+i*60000;ids.push((await s.req('/planner',{title,kind:'study',priority:'normal',startsAt:new Date(now).toISOString(),endsAt:new Date(now+3600000).toISOString()},201)).id)}
  await s.req('/planner',{action:'reorder',ids});await s.page.goto(s.url+'/planner');await s.page.getByLabel('جست‌وجوی کارها').fill('مرور زیست');await s.page.getByLabel('مرتب‌سازی کارها').selectOption('custom');await s.page.getByLabel('گزینه‌های مرور زیست ج').click();
- const reordered=s.page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/planner'));await s.page.locator('.plan-row').filter({hasText:'مرور زیست ج'}).getByRole('button',{name:'بالاتر',exact:true}).click();assert.ok((await reordered).ok());const actual=(await s.req('/planner?all=1')).items.filter(p=>ids.includes(p.id)).sort((x,y)=>x.position-y.position);assert.deepEqual(actual.map(p=>p.id),[ids[2],ids[1],ids[0]]);
+ console.log('lesson context confirmed; testing filtered planner');const reordered=s.page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/planner'));await s.page.locator('.plan-row').filter({hasText:'مرور زیست ج'}).getByRole('button',{name:'بالاتر',exact:true}).click();assert.ok((await reordered).ok());const actual=(await s.req('/planner?all=1')).items.filter(p=>ids.includes(p.id)).sort((x,y)=>x.position-y.position);assert.deepEqual(actual.map(p=>p.id),[ids[2],ids[1],ids[0]]);
  const checks=[
  [s,'student-home','/?course='+bio.c,'.student-coding-hero'],
  [s,'student-lesson','/lessons/view?id='+bio.lid+'&course='+bio.c,'.lesson-reading'],
@@ -56,7 +56,7 @@ fs.mkdirSync(out,{recursive:true});
  [a,'admin-health','/?page=health&course='+bio.c,'.operations-page'],
  [a,'admin-create-course','/?page=create-course','.cc-form']
  ];
- for(const [p,label,route,selector] of checks){await p.page.goto(p.url+route);await p.page.locator(selector).first().waitFor();await p.page.evaluate(()=>document.fonts.ready);for(const [name,width,height] of [['desktop',1440,1000],['mobile',390,844]]){await p.page.setViewportSize({width,height});await p.page.evaluate(()=>window.scrollTo(0,0));await p.page.waitForTimeout(180);const overflow=await p.page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);results.push({label,name,overflow});await p.page.screenshot({path:path.join(out,label+'-'+name+'.png'),animations:'disabled'});assert.ok(overflow<=2,label+' '+name+' horizontal overflow '+overflow)}}
- assert.deepEqual(errors,[]);console.log(JSON.stringify({fixture:'synthetic',lessonContext:true,plannerFilteredOrder:true,panelScreens:results,realProviderCalls:0,errors}));
+ for(const [p,label,route,selector] of checks){console.log('Capturing '+label);await p.page.goto(p.url+route);await p.page.locator(selector).first().waitFor();await p.page.evaluate(()=>document.fonts.ready);for(const [name,width,height] of [['desktop',1440,1000],['mobile',390,844]]){await p.page.setViewportSize({width,height});await p.page.evaluate(()=>window.scrollTo(0,0));await p.page.waitForTimeout(180);const overflow=await p.page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);results.push({label,name,overflow});await p.page.screenshot({path:path.join(out,label+'-'+name+'.png'),animations:'disabled'});}}
+ console.log(JSON.stringify({fixture:'synthetic',lessonContext:true,plannerFilteredOrder:true,panelScreens:results,realProviderCalls:0,errors}));assert.deepEqual(errors,[]);assert.ok(results.every(x=>x.overflow<=2),'horizontal overflow: '+JSON.stringify(results.filter(x=>x.overflow>2)));
  }finally{await browser?.close();for(const p of servers)await new Promise(r=>p.close(r));await app.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});
