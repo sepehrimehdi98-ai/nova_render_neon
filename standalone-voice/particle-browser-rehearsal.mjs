@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 const fixture='wave-browser-fixture.html';
 const markup=`<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div><script type="module">
 import React,{useState} from 'react';import{createRoot}from'react-dom/client';
-import{NovaVoiceControls}from'/src/voice-controls.tsx';import'/src/ui.css';
-function Demo(){const[state,set]=useState({phase:'listening',level:0});window.setMotion=(phase,level)=>set({phase,level});return React.createElement('main',{className:'app'},React.createElement('header',null,'نوا · Nova'),React.createElement('section',{className:['idle','stopped','unavailable'].includes(state.phase)?'chat':'chat voice-session'},React.createElement('div',{className:'messages'},React.createElement('article',{className:'msg user'},'چرا لباس خیس خشک می‌شود؟'),React.createElement('article',{className:'msg assistant'},'آب لباس به صورت بخار وارد هوا می‌شود.')),React.createElement('div',{className:'composer'},React.createElement(NovaVoiceControls,{lang:'fa',hideLanguage:true,setLang:()=>{},configured:true,audioConfigured:true,phase:state.phase,level:state.level,partial:state.phase==='transcribing'?'اگر دمای محیط بیشتر شود، سرعت تبخیر آب چه تغییری می‌کند؟':'',spoken:state.phase==='speaking'?'آب لباس به صورت بخار وارد هوا می‌شود.':'',error:'',start:()=>set({phase:'listening',level:0}),stop:()=>set({phase:'stopped',level:0}),interrupt:()=>set({phase:'listening',level:0})}))));}createRoot(document.getElementById('root')).render(React.createElement(Demo));</script></html>`;
+import{AudioLines,Globe2,RefreshCw}from'lucide-react';import{NovaVoiceControls}from'/src/voice-controls.tsx';import'/src/ui.css';
+function Demo(){const[state,set]=useState({phase:'listening',level:0});window.setMotion=(phase,level)=>set({phase,level});return React.createElement('main',{className:'app'},React.createElement('header',null,React.createElement('div',{className:'brand'},React.createElement('div',{className:'brandmark'},React.createElement(AudioLines,{size:22})),React.createElement('div',null,React.createElement('strong',null,'نوا ',React.createElement('span',null,'Nova')),React.createElement('small',null,'دستیار آموزشی'))),React.createElement('div',{className:'header-actions'},React.createElement('button',{disabled:true},React.createElement(RefreshCw,{size:16}),'گفت‌وگوی جدید'),React.createElement('button',{disabled:true},React.createElement(Globe2,{size:17}),'English'))),React.createElement('section',{className:['idle','stopped','unavailable'].includes(state.phase)?'chat':'chat voice-session'},React.createElement('div',{className:'topic'},React.createElement('button',{'aria-pressed':true,disabled:true},'علوم تجربی')),React.createElement('div',{className:'messages'},React.createElement('article',{className:'msg user'},React.createElement('small',null,'شما'),'چرا لباس خیس خشک می‌شود؟'),React.createElement('article',{className:'msg assistant'},React.createElement('small',null,'نوا'),'آب لباس به صورت بخار وارد هوا می‌شود.')),React.createElement('div',{className:'composer'},React.createElement(NovaVoiceControls,{lang:'fa',hideLanguage:true,setLang:()=>{},configured:true,audioConfigured:true,phase:state.phase,level:state.level,partial:state.phase==='transcribing'?'اگر دمای محیط بیشتر شود، سرعت تبخیر آب چه تغییری می‌کند؟':'',spoken:state.phase==='speaking'?'آب لباس به صورت بخار وارد هوا می‌شود.':'',error:'',start:()=>set({phase:'listening',level:0}),stop:()=>set({phase:'stopped',level:0}),interrupt:()=>set({phase:'listening',level:0})}))));}createRoot(document.getElementById('root')).render(React.createElement(Demo));</script></html>`;
 await writeFile(fixture,markup);
 let server,browser;
 try{
@@ -51,6 +51,28 @@ try{
   assert.ok(await page.locator('.brand').isVisible());
   if([390,1440].includes(width))await page.screenshot({path:'wave-test-screens/'+width+'-actual-idle.png'});
   assert.deepEqual(errors,[]);
+  await page.close();
+ }
+ // Test-only visual alternatives: rendered with the same actual controls and CSS, no production switch.
+ for(const [width,height] of [[390,844],[1440,900]]){
+  const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1});
+  await page.goto('http://127.0.0.1:4178/'+fixture);await page.waitForFunction(()=>typeof window.setMotion==='function');
+  const alternatives=[
+   ['A-white-stage',''],
+   ['B-quiet-dock','.nvoice-active .nvoice-particle-field{height:clamp(125px,20dvh,190px);width:min(100%,440px);margin-bottom:0}.nvoice-active .nvoice-row{gap:7px}.nvoice-active .nvoice-ident strong{font-size:17px}.nvoice-active .nvoice-transcript,.nvoice-active .nvoice-spoken{margin-top:5px}.voice-session .messages{padding-top:10px}'],
+   ['C-presentation-focus','.nvoice-active .nvoice-particle-field{height:clamp(210px,40dvh,365px);width:min(100%,640px)}.nvoice-active .nvoice-ident strong{font-size:clamp(20px,2.4vw,25px)}.nvoice-active .nvoice-spoken{font-size:16px;line-height:1.75;max-height:90px}.voice-session .messages{padding-top:12px}']
+  ];
+  for(const [name,css] of alternatives){
+   await page.evaluate(()=>document.querySelector('#alternative-style')?.remove());
+   await page.evaluate(css=>{const el=document.createElement('style');el.id='alternative-style';el.textContent=css;document.head.append(el);},css);
+   await page.evaluate(()=>window.setMotion('speaking',.68));
+   await page.waitForTimeout(650);
+   const canvas=await page.locator('.nvoice-particle-field').boundingBox(),history=await page.locator('.messages').boundingBox();
+   assert.ok(canvas.y>=0&&canvas.y+canvas.height<=height);
+   assert.ok(history.y>=canvas.y+canvas.height&&history.height>=90);
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+   await page.screenshot({path:'wave-test-screens/'+width+'-'+name+'.png'});
+  }
   await page.close();
  }
 }finally{await browser?.close();await server?.close();await unlink(fixture).catch(()=>{});}
