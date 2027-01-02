@@ -16,7 +16,7 @@ export function mountGarden(canvas:HTMLCanvasElement,mode:Mode){
  renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
  const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(52,1,.5,400);
  const white=mode==='white';scene.background=new THREE.Color(white?0xffffff:0x0a0a0f);
- const count=canvas.clientWidth<420?14000:24000;
+ const count=mode==='original'?(canvas.clientWidth<420?24000:100000):24000;
  const field=createParticleInstancedField(count,count);scene.add(field.mesh);
  const palette=parsePalette(white?'#123458,#007f82,#148d8c,#613ac6':'aurora')!;
  palette.forEach((c,i)=>uniform(field.material,'uPal'+i).value.setRGB(...c));
@@ -35,13 +35,13 @@ export function mountGarden(canvas:HTMLCanvasElement,mode:Mode){
   const w=Math.min(620,canvas.clientWidth),h=Math.min(390,canvas.clientHeight);
   if(canvas.width!==w||canvas.height!==h){renderer.setSize(w,h,false);composer?.setSize(w,h);}
   camera.aspect=w/h;
-  const orbit=t*.05+.22;camera.position.set(Math.cos(orbit),.94+Math.sin(orbit*.7)*.06,Math.sin(orbit)).normalize().multiplyScalar(Math.max(112,56/(Math.tan(THREE.MathUtils.degToRad(26))*camera.aspect)));
+  const orbit=t*.05+.22;camera.position.set(Math.cos(orbit),.62+Math.sin(orbit*.7)*.06,Math.sin(orbit)).normalize().multiplyScalar(Math.max(120,55/(Math.tan(THREE.MathUtils.degToRad(26))*camera.aspect)));
   camera.lookAt(target);camera.updateProjectionMatrix();camera.getWorldPosition(eye);
   const processing=phase==='thinking'?.29:phase==='preparing_audio'?.15:0;
-  applyInstancedLiveUniforms(field.material,{u_time:t,u_audioRMS:energy,u_colorShift:phase==='speaking'?.45:phase==='thinking'?.7:0,u_density:1+energy*.35,u_coherence:.88-processing,u_spectralCentroid:0,u_dominantFreq:0,u_beat:0},{dispersion:.7+energy*.045,particleSize:(white?1.5:1.55)+energy*.42,flowSpeed:1},eye);
+  applyInstancedLiveUniforms(field.material,{u_time:t,u_audioRMS:energy,u_colorShift:phase==='speaking'?.45:phase==='thinking'?.7:0,u_density:1+energy*.35,u_coherence:.88-processing,u_spectralCentroid:0,u_dominantFreq:0,u_beat:0},{dispersion:.7+energy*.045,particleSize:(mode==='original'?.6:1.5)+energy*.42,flowSpeed:1},eye);
   backdrop?.setOrbit(orbit);if(composer)composer.render();else renderer.render(scene,camera);
   frames++;if(now-previous>1000){canvas.dataset.fps=(frames*1000/(now-previous)).toFixed(1);frames=0;previous=now;}
-  canvas.dataset.energy=energy.toFixed(3);canvas.dataset.frames=String(Number(canvas.dataset.frames??0)+1);frame=requestAnimationFrame(animate);
+  canvas.dataset.energy=energy.toFixed(3);canvas.dataset.frames=String(Number(canvas.dataset.frames??0)+1);if(Number(canvas.dataset.frames??0)<3)frame=requestAnimationFrame(animate);
  };frame=requestAnimationFrame(animate);
  return {set,dispose(){alive=false;cancelAnimationFrame(frame);field.dispose();backdrop?.dispose();composer?.dispose();renderer.dispose();}};
 }
