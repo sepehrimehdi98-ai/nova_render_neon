@@ -45,3 +45,46 @@ test('speech begins only after decoder and source start, never on a failed or ca
   events.length=0;ctx=make();t=c.submit('چرا لباس خشک می‌شود؟');await until(()=>resolveDecode);c.interrupt();resolveDecode({duration:1});await t;await wait(10);assert(!events.includes('actual-start'));assert(!events.includes('highlight'));assert.equal(events.at(-1),'listening');
  }finally{c.stop();globalThis.requestAnimationFrame=oldRAF;globalThis.cancelAnimationFrame=oldCAF;}
 });
+
+import {VoiceInputGate} from './src/voice-input-gate.ts';
+import {VoiceTurnManager} from './src/voice-turn-manager.ts';
+const quietWait=ms=>new Promise(r=>setTimeout(r,ms));
+const quietUntil=async predicate=>{for(let i=0;i<200&&!predicate();i++)await quietWait(5);assert.ok(predicate());};
+const quietFrame=(a,playing=false,playback='')=>({samples:new Float32Array(1600).fill(a),rate:16000,playing,playback});
+test('second sustained utterance while old answer pending blocks obsolete synthesis; final speech replaces old turn',async()=>{
+ const gate=new VoiceInputGate(),synths=[],texts=[],plays=[];let releaseAnswer,phrase='سؤال دوم',next,phase='';
+ const c=new VoiceConversation({waitForQuiet:s=>gate.wait(s),answer:async function*(q){if(q==='سؤال اول')await new Promise(r=>releaseAnswer=r);yield{text:'پاسخ '+q+' کامل است.',approved:true};},synthesize:async t=>{synths.push(t);return new Blob([t]);},play:async b=>{plays.push(await b.text())},phase:p=>phase=p,onAnswer:t=>texts.push(t),onError:e=>assert.fail(e)});
+ const m=new VoiceTurnManager(async()=>({push:async()=>({partial:phrase}),finish:async()=>({text:phrase}),close(){}}),{activity:v=>gate.update(v),partial(){},bargeIn:()=>c.interrupt(),utterance:q=>{next=c.submit(q)},error:e=>assert.fail(e)});
+ try{c.start();const old=c.submit('سؤال اول');await quietUntil(()=>releaseAnswer);
+  for(let i=0;i<5;i++)m.push(quietFrame(.08));await m.idle();releaseAnswer();await quietUntil(()=>texts.length===1);await quietWait(10);
+  assert.deepEqual(synths,[]);assert.deepEqual(plays,[]);
+  for(let i=0;i<17;i++)m.push(quietFrame(0));await m.idle();assert.ok(next);assert.equal(await old,false);assert.equal(await next,true);
+  assert.equal(synths.length,1);assert.match(synths[0],/سؤال دوم/);assert.deepEqual(plays,synths);assert.equal(phase,'listening');
+ }finally{m.stop();c.stop();}
+});
+test('speech during WAV decode prevents previous source start, late audio is canceled by finalized next utterance',async()=>{
+ const {playInContext}=await import('./src/voice-playback.ts');const gate=new VoiceInputGate(),started=[],spoken=[];let decoders=[],source,phase='',next,phrase='سؤال دوم';
+ const oldRAF=globalThis.requestAnimationFrame,oldCAF=globalThis.cancelAnimationFrame;globalThis.requestAnimationFrame=()=>1;globalThis.cancelAnimationFrame=()=>{};
+ const ctx={state:'running',destination:{},decodeAudioData:()=>new Promise(resolve=>decoders.push(resolve)),createBufferSource(){source={connect(){},disconnect(){},start(){started.push(phase)},stop(){},onended:null};return source;},createAnalyser(){return {fftSize:256,connect(){},disconnect(){},getFloatTimeDomainData(){}}}};
+ const c=new VoiceConversation({waitForQuiet:s=>gate.wait(s),playbackSignalsStart:true,answer:async function*(q){yield{text:'پاسخ '+q+' کامل است.',approved:true};},synthesize:async t=>new Blob([t]),play:(b,s,onStarted)=>playInContext(ctx,b,s,undefined,onStarted,sig=>gate.wait(sig)),phase:p=>phase=p,onAnswer(){},onSpoken:t=>{if(t)spoken.push(t)},onError:e=>assert.fail(e)});
+ const m=new VoiceTurnManager(async()=>({push:async()=>({partial:phrase}),finish:async()=>({text:phrase}),close(){}}),{activity:v=>gate.update(v),partial(){},bargeIn:()=>c.interrupt(),utterance:q=>{next=c.submit(q)},error:e=>assert.fail(e)});
+ try{c.start();const old=c.submit('سؤال اول');await quietUntil(()=>decoders.length===1);for(let i=0;i<5;i++)m.push(quietFrame(.08));await m.idle();decoders[0]({duration:1});await quietWait(10);assert.equal(started.length,0);assert.equal(spoken.length,0);
+  for(let i=0;i<17;i++)m.push(quietFrame(0));await m.idle();assert.equal(await old,false);await quietUntil(()=>decoders.length===2);decoders[1]({duration:1});await quietUntil(()=>started.length===1);source.onended();assert.equal(await next,true);assert.equal(spoken.length,1);assert.match(spoken[0],/سؤال دوم/);assert.equal(phase,'listening');
+ }finally{m.stop();c.stop();globalThis.requestAnimationFrame=oldRAF;globalThis.cancelAnimationFrame=oldCAF;}
+});
+test('speech gate never interrupts playback directly, releases on silence or short invalid recognition',async()=>{
+ const gate=new VoiceInputGate();let utterances=0,barges=0,opened=false;const m=new VoiceTurnManager(async()=>({push:async()=>({partial:'آ'}),finish:async()=>({text:'آ'}),close(){}}),{activity:v=>gate.update(v),partial(){},bargeIn(){barges++},utterance(){utterances++},error:e=>assert.fail(e)});
+ try{for(let i=0;i<6;i++)m.push(quietFrame(.08,true,'پاسخ جاری'));await m.idle();const p=gate.wait(new AbortController().signal).then(()=>opened=true);await quietWait(5);assert.equal(opened,false);
+  for(let i=0;i<20;i++)m.push(quietFrame(0,true,'پاسخ جاری'));await m.idle();await p;assert.equal(utterances,0);assert.equal(barges,0);assert.equal(opened,true);
+ }finally{m.stop();}
+});
+test('quiet wait cancellation and repeated activity cannot release a stale or still-speaking turn',async()=>{
+ const gate=new VoiceInputGate();const ctrl=new AbortController();gate.update(true);const p=gate.wait(ctrl.signal);ctrl.abort();await assert.rejects(p,{name:'AbortError'});
+ let resolved=false;const q=gate.wait(new AbortController().signal).then(()=>resolved=true);gate.update(false);gate.update(true);await quietWait(1);assert.equal(resolved,false);gate.update(false);await q;assert.equal(resolved,true);
+});
+
+test('unresolved speech candidate cannot hang indefinitely or synthesize after speech deadline',async()=>{
+ const gate=new VoiceInputGate();gate.update(true);let n=0,phase='',answer='';const notices=[];
+ const c=new VoiceConversation({waitForQuiet:s=>gate.wait(s),speechDeadlineMs:15,answer:async function*(q){yield{text:'پاسخ '+q+' کامل است.',approved:true};},synthesize:async t=>{n++;return new Blob([t]);},play:async()=>{},phase:p=>phase=p,onAnswer:t=>answer=t,onError:e=>assert.fail(e),onAudioError:e=>notices.push(e)});
+ try{c.start();assert.equal(await c.submit('سؤال اول'),true);assert.match(answer,/اول/);assert.equal(n,0);assert.equal(phase,'listening');assert.equal(notices.length,1);gate.update(false);await quietWait(10);assert.equal(n,0);assert.equal(await c.submit('سؤال دوم'),true);assert.equal(n,1);assert.equal(phase,'listening');}finally{c.stop();}
+});

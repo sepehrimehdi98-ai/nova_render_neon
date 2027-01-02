@@ -3,7 +3,7 @@ import {voiceReadyWithRecovery,type CheckReady} from './voice-readiness.ts';
 import {bounded,linked} from './voice-deadline.ts';
 export type VoicePhase='idle'|'listening'|'transcribing'|'thinking'|'preparing_audio'|'speaking'|'unavailable'|'stopped';
 export type VoiceAnswerPart={text:string;approved:boolean};
-export type VoiceDependencies={playbackSignalsStart?:boolean;ready?:CheckReady; readinessRetryDelayMs?:number;readinessDeadlineMs?:number;answerIdleDeadlineMs?:number;answerTotalDeadlineMs?:number;speechDeadlineMs?:number;playbackDeadlineMs?:number;answer:(question:string,signal:AbortSignal)=>AsyncIterable<VoiceAnswerPart>;synthesize:(text:string,signal:AbortSignal)=>Promise<Blob>;play:(audio:Blob,signal:AbortSignal,onStarted?:()=>void)=>Promise<void>;phase:(p:VoicePhase)=>void;onAnswer:(t:string)=>void;onSpoken?:(t:string)=>void;onError:(message:string)=>void;onAudioError?:(message:string)=>void};
+export type VoiceDependencies={waitForQuiet?:(signal:AbortSignal)=>Promise<void>;playbackSignalsStart?:boolean;ready?:CheckReady; readinessRetryDelayMs?:number;readinessDeadlineMs?:number;answerIdleDeadlineMs?:number;answerTotalDeadlineMs?:number;speechDeadlineMs?:number;playbackDeadlineMs?:number;answer:(question:string,signal:AbortSignal)=>AsyncIterable<VoiceAnswerPart>;synthesize:(text:string,signal:AbortSignal)=>Promise<Blob>;play:(audio:Blob,signal:AbortSignal,onStarted?:()=>void)=>Promise<void>;phase:(p:VoicePhase)=>void;onAnswer:(t:string)=>void;onSpoken?:(t:string)=>void;onError:(message:string)=>void;onAudioError?:(message:string)=>void};
 const cancelled=(s:AbortSignal)=>{if(s.aborted)throw new DOMException('Cancelled','AbortError');};
 /** Playback queue owns a single request/turn. New microphone activity invalidates all stale outputs. */
 export class VoiceConversation {
@@ -48,7 +48,7 @@ export class VoiceConversation {
         try{
           // Timeout the UI wait, not the underlying exclusive lease. A stalled
           // worker cannot silently overlap a newer generation.
-          const pending=this.exclusive('synthLease',operation.controller.signal,()=>this.deps.synthesize(segment,operation.controller.signal));
+          const pending=this.exclusive('synthLease',operation.controller.signal,async()=>{if(this.deps.waitForQuiet)await this.deps.waitForQuiet(operation.controller.signal);cancelled(operation.controller.signal);return this.deps.synthesize(segment,operation.controller.signal);});
           return await bounded(pending,signal,this.deps.speechDeadlineMs??80000,'آماده‌سازی صدا بیش از حد طول کشید؛ متن پاسخ حفظ شده است.',()=>operation.controller.abort());
         }catch(e){if(!signal.aborted){audioFailed=true;audioNotice(e instanceof Error&&e.message?e.message:'پخش صوت در دسترس نیست؛ متن پاسخ حفظ شده است.');}return undefined;}finally{operation.close();}
       }).catch(()=>undefined);

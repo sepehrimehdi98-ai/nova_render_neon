@@ -2,7 +2,7 @@ import {TurnDetector,endpointHint,usableTranscript,resemblesPlayback} from './vo
 import {bounded} from './voice-deadline.ts';
 export type Rec={push:(samples:Float32Array)=>Promise<{text?:string;partial?:string}>;finish:()=>Promise<{text?:string}>;close:()=>void};
 export type Frame={samples:Float32Array;rate:number;playing:boolean;playback:string};
-export type TurnCallbacks={partial:(t:string)=>void;utterance:(t:string)=>void;bargeIn:()=>void;error:(m:string)=>void};
+export type TurnCallbacks={activity?:(active:boolean)=>void;partial:(t:string)=>void;utterance:(t:string)=>void;bargeIn:()=>void;error:(m:string)=>void};
 /** Serial audio-time processing: no frame is discarded during final result/recreation.
  * Capture candidates are never allowed to interrupt playback before final ASR confirmation. */
 export class VoiceTurnManager{
@@ -42,7 +42,7 @@ export class VoiceTurnManager{
   if(!this.speaking){
     this.remember(frame,ms);
     if(event!=='speech-start')return;
-    this.speaking=true;this.parts=[];this.partialText='';this.stableMs=0;this.echoText=[];this.overlapped=false;
+    this.speaking=true;this.cb.activity?.(true);this.parts=[];this.partialText='';this.stableMs=0;this.echoText=[];this.overlapped=false;
     for(const f of this.ring){if(f.playing){this.overlapped=true;this.addEcho(f.playback);}}
     if(this.tailMs>0){this.overlapped=true;this.addEcho(this.tailText);}
     const rec=await bounded(this.create().then(r=>{if(this.closed||this.lifecycle.signal.aborted){r.close();throw new DOMException('Cancelled','AbortError');}return r;}),this.lifecycle.signal,this.recognitionDeadlineMs,'تشخیص‌دهنده آماده نشد.');if(this.closed){rec.close();return;}this.rec=rec;
@@ -61,9 +61,9 @@ export class VoiceTurnManager{
   // Clear all per-turn state before dispatching. Buffered next-turn frames remain intact.
   const interrupted=this.overlapped&&!echo;this.parts=[];this.partialText='';this.stableMs=0;this.speaking=false;this.echoText=[];this.overlapped=false;this.ring=[];this.ringMs=0;
   this.cb.partial('');
-  if(usableTranscript(text)&&!echo){if(interrupted)this.cb.bargeIn();this.cb.utterance(text);}
+  try{if(usableTranscript(text)&&!echo){if(interrupted)this.cb.bargeIn();this.cb.utterance(text);}}finally{this.cb.activity?.(false);}
  }
- stop(){if(this.closed)return;this.closed=true;this.lifecycle.abort();this.detector.reset();this.ring=[];this.ringMs=0;const r=this.rec;this.rec=undefined;void this.queue.finally(()=>r?.close()).catch(()=>{});}
+ stop(){if(this.closed)return;this.closed=true;if(this.speaking){this.speaking=false;this.cb.activity?.(false);}this.lifecycle.abort();this.detector.reset();this.ring=[];this.ringMs=0;const r=this.rec;this.rec=undefined;void this.queue.finally(()=>r?.close()).catch(()=>{});}
  async idle(){await this.queue;}
 }
 

@@ -9,13 +9,15 @@ function waitAudio<T>(work:Promise<T>,signal:AbortSignal,ms:number,message:strin
     work.then(v=>complete(null,v),()=>complete(Error(message)));if(signal.aborted)cancel();
   });
 }
-export async function playInContext(context:AudioContext,blob:Blob,signal:AbortSignal,onLevel?:(level:number)=>void,onStarted?:()=>void){
+export async function playInContext(context:AudioContext,blob:Blob,signal:AbortSignal,onLevel?:(level:number)=>void,onStarted?:()=>void,beforeStart?:(signal:AbortSignal)=>Promise<void>){
   if(signal.aborted)return;
   if(context.state!=='running')await waitAudio(context.resume(),signal,2500,'پخش صوت در مرورگر فعال نشد؛ متن پاسخ حفظ شده است.');
   if(signal.aborted)return;
   const decoded=await waitAudio(blob.arrayBuffer().then(b=>context.decodeAudioData(b)),signal,5000,'فایل صوتی قابل پخش نیست؛ متن پاسخ حفظ شده است.');
   if(signal.aborted)return;
   if(!Number.isFinite(decoded.duration)||decoded.duration<=0||decoded.duration>60.1)throw Error('فایل صوتی قابل پخش نیست؛ متن پاسخ حفظ شده است.');
+  if(beforeStart)await beforeStart(signal);
+  if(signal.aborted)return;
   await new Promise<void>((resolve,reject)=>{
     const source=context.createBufferSource(),analyser=context.createAnalyser();source.buffer=decoded;analyser.fftSize=256;source.connect(analyser);analyser.connect(context.destination);
     const samples=new Float32Array(analyser.fftSize);let done=false,frame=0;let watchdog:ReturnType<typeof setTimeout>;
