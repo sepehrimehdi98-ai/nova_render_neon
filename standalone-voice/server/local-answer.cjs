@@ -99,7 +99,7 @@ function localAnswer(question,history=[],voice=false){
  if(/[0-9]/.test(q)||complicated.test(q))return null;
  if(ex.test(q)){if(!explicit.length&&ctx.kind==='new')return null;return result(routeExample(c,history,lang),c);}
  const exactTerm=c.aliases.some(a=>q===norm(a));
- const simpleFollow=ctx.kind==='bare'&&/توضیح|ساده|بیشتر|نفهمیدم|متوجه نشدم|یعنی چه|یعنی چی|به انگلیسی|به فارسی|explain|what do you mean|say it in/u.test(q);
+ const simpleFollow=ctx.kind==='bare'&&/توضیح|ساده|بیشتر|ادامه|continue|نفهمیدم|متوجه نشدم|یعنی چه|یعنی چی|به انگلیسی|به فارسی|explain|what do you mean|say it in/u.test(q);
  if(simpleFollow&&!/به انگلیسی|به فارسی|say it in/u.test(q)){return result(routeExample(c,history,lang),c);}
  if(exactTerm||def.test(q)||simpleFollow){const answer=voice&&lang==='fa'&&c.aliases[0]==='سیناپس'?'سیناپس محل ارتباط یک نورون با سلول دیگر است. پیام عصبی در این محل منتقل می‌شود.':c[lang];return result(answer,c);}
  return null;
