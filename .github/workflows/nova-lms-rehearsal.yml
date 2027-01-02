@@ -1,0 +1,49 @@
+name: Nova isolated LMS rehearsal
+on:
+  push:
+    branches: ['stage/lms-rehearsal-20270102']
+permissions:
+  contents: read
+jobs:
+  simulation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      DATABASE_URL: ''
+      OPENROUTER_API_KEY: ''
+      OPENAI_API_KEY: ''
+      NOVA_BROWSER_TOOLS: ${{ github.workspace }}/.qa-browser/node_modules
+      NOVA_WORKFLOW_SCREENSHOTS: ${{ github.workspace }}/qa-screens/workflow
+      NOVA_LEAGUE_QA_SCREENSHOTS: ${{ github.workspace }}/qa-screens/league
+      NOVA_SCREENSHOTS: ${{ github.workspace }}/qa-screens/catalog
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --prefix backend
+      - run: npm ci --prefix frontend
+      - name: Run backend synthetic tests
+        run: npm --prefix backend test
+      - name: Build all panel entry points
+        run: npm run build:portals
+      - name: Prepare browser
+        run: |
+          npm install --prefix .qa-browser --no-audit --no-fund playwright@1.58.2
+          .qa-browser/node_modules/.bin/playwright install --with-deps chromium
+          echo "NOVA_CHROMIUM_PATH=$(node -p "require('./.qa-browser/node_modules/playwright').chromium.executablePath()")" >> "$GITHUB_ENV"
+          mkdir -p qa-screens/workflow qa-screens/league qa-screens/catalog
+      - name: Lesson publishing and role journey
+        run: node scripts/publishing-workflow-browser-check.cjs
+      - name: League, exam reports and responsive panels
+        if: always() && env.NOVA_CHROMIUM_PATH != ''
+        run: node scripts/course-league-browser-check.cjs
+      - name: Resilience, keyboard, report and error paths
+        if: always() && env.NOVA_CHROMIUM_PATH != ''
+        run: node scripts/resilience-browser-check.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nova-lms-rehearsal-screens
+          path: qa-screens/
+          retention-days: 7
