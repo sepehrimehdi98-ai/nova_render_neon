@@ -1,0 +1,49 @@
+name: Private Voice Garden browser-device test build
+on:
+  push:
+    branches: [stage/voice-garden-device-test-20270102]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: standalone-voice
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: nova-voice-garden-gallery
+          repository: sepehrimehdi98-ai/nova_render_neon
+          run-id: 53269522564
+          github-token: ${{ github.token }}
+          path: standalone-voice/garden-previous
+      - run: pip install pillow numpy
+      - run: python garden-device-preview/crop.py
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false playwright@1.58.2 three@0.170.0
+      - run: npx --no-install vite build garden-device-preview --base ./ --outDir ../garden-device-dist
+      - run: npx --no-install playwright install --with-deps chromium
+      - run: node garden-device-preview/smoke.mjs
+      - run: |
+          mkdir -p garden-device-package/dist garden-device-package/source/garden-gallery-src garden-device-package/source/garden-device-preview
+          cp -R garden-device-dist/. garden-device-package/dist/
+          cp garden-gallery-src/{ParticleField.ts,palettes.ts,Backdrop.ts,LICENSE} garden-device-package/source/garden-gallery-src/
+          cp garden-device-preview/{index.html,app.ts,adapter.ts,aurora-static.png} garden-device-package/source/garden-device-preview/
+          cp garden-gallery-src/LICENSE garden-device-package/dist/LICENSE-Voice-Garden.txt
+          cp node_modules/three/LICENSE garden-device-package/dist/LICENSE-Three.txt
+          printf 'Private device preview. Serve dist/ using a static server. No microphone, audio, external models, data collection or remote network requests. MIT Voice Garden source pinned 9f25c2985c312a07feda4b5f2c288b0b69c52808; Three.js 0.170.0 (MIT).\n' > garden-device-package/README.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nova-voice-garden-device-preview
+          path: standalone-voice/garden-device-package/
+          retention-days: 1
