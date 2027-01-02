@@ -2,25 +2,26 @@ import {writeFile,unlink,mkdir} from 'node:fs/promises';
 import {createServer} from 'vite';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
+import {watchPage} from './browser-diagnostics.mjs';
 const fixture='wave-browser-fixture.html';
 const markup=`<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div><script type="module">
 import React,{useState} from 'react';import{createRoot}from'react-dom/client';
 import{AudioLines,Globe2,RefreshCw}from'lucide-react';import{NovaVoiceControls}from'/src/voice-controls.tsx';import'/src/ui.css';
 function Demo(){const[state,set]=useState({phase:'listening',level:0});window.setMotion=(phase,level)=>set({phase,level});return React.createElement('main',{className:'app'},React.createElement('header',null,React.createElement('div',{className:'brand'},React.createElement('div',{className:'brandmark'},React.createElement(AudioLines,{size:22})),React.createElement('div',null,React.createElement('strong',null,'نوا ',React.createElement('span',null,'Nova')),React.createElement('small',null,'دستیار آموزشی'))),React.createElement('div',{className:'header-actions'},React.createElement('button',{disabled:true},React.createElement(RefreshCw,{size:16}),'گفت‌وگوی جدید'),React.createElement('button',{disabled:true},React.createElement(Globe2,{size:17}),'English'))),React.createElement('section',{className:['idle','stopped','unavailable'].includes(state.phase)?'chat':'chat voice-session'},React.createElement('div',{className:'topic'},React.createElement('button',{'aria-pressed':true,disabled:true},'علوم تجربی')),React.createElement('div',{className:'messages'},React.createElement('article',{className:'msg user'},React.createElement('small',null,'شما'),'چرا لباس خیس خشک می‌شود؟'),React.createElement('article',{className:'msg assistant'},React.createElement('small',null,'نوا'),'آب لباس به صورت بخار وارد هوا می‌شود.')),React.createElement('div',{className:'composer'},React.createElement(NovaVoiceControls,{lang:'fa',hideLanguage:true,setLang:()=>{},configured:true,audioConfigured:true,phase:state.phase,level:state.level,partial:state.phase==='transcribing'?'اگر دمای محیط بیشتر شود، سرعت تبخیر آب چه تغییری می‌کند؟':'',spoken:state.phase==='speaking'?'آب لباس به صورت بخار وارد هوا می‌شود.':'',error:'',start:()=>set({phase:'listening',level:0}),stop:()=>set({phase:'stopped',level:0}),interrupt:()=>set({phase:'listening',level:0})}))));}createRoot(document.getElementById('root')).render(React.createElement(Demo));</script></html>`;
 await writeFile(fixture,markup);
-let server,browser;
+let server,browser,currentPage,currentContext='startup';const diagnostics=[];
 try{
  server=await createServer({server:{host:'127.0.0.1',port:4178,strictPort:true}});await server.listen();
  browser=await chromium.launch({args:['--no-sandbox']});
  await mkdir('wave-test-screens',{recursive:true});
  for(const [width,height] of [[360,640],[360,780],[390,844],[768,1024],[844,390],[1440,900]]){
   const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1});
-  const errors=[];page.on('pageerror',e=>errors.push(String(e)));
-  await page.goto('http://127.0.0.1:4178/'+fixture);await page.waitForFunction(()=>typeof window.setMotion==='function');
+  currentPage=page;currentContext=width+'x'+height+' fixture';const guard=watchPage(page,currentContext,diagnostics);
+  await guard.run(()=>page.goto('http://127.0.0.1:4178/'+fixture));await guard.run(()=>page.waitForFunction(()=>typeof window.setMotion==='function',undefined,{timeout:12000}));
   const field=page.locator('.nvoice-particle-field'),canvas=field.locator('canvas');
   for(const phase of ['loading','listening','transcribing','thinking','preparing_audio','speaking','idle','unavailable']){
    await page.evaluate(ph=>window.setMotion(ph,.8),phase);
-   await page.waitForFunction(ph=>document.querySelector('.nvoice-particle-field')?.dataset.motionPhase===ph,phase);
+   await guard.run(()=>page.waitForFunction(ph=>document.querySelector('.nvoice-particle-field')?.dataset.motionPhase===ph,phase,{timeout:12000}));
    await page.waitForTimeout(800);
    const box=await canvas.boundingBox(),row=await page.locator('.nvoice-row').boundingBox();
    assert.ok(box.width>=45&&box.height>=45&&box.x>=0&&box.x+box.width<=width); if(!['idle','unavailable','stopped'].includes(phase))assert.ok(box.width>180);
@@ -40,23 +41,23 @@ try{
   await page.emulateMedia({reducedMotion:'reduce'});await page.getByRole('button',{name:'شروع گفت‌وگوی صوتی'}).click();
   await page.waitForTimeout(180);const reduced=await canvas.evaluate(c=>c.toDataURL());await page.waitForTimeout(210);assert.equal(reduced,await canvas.evaluate(c=>c.toDataURL()));
   await page.emulateMedia({reducedMotion:'no-preference'});await page.waitForTimeout(250);assert.notEqual(reduced,await canvas.evaluate(c=>c.toDataURL()));
-  assert.deepEqual(errors,[]);console.log(width+'x'+height+' actual controls: eight states, responsive, stop, interrupt, reduced motion PASS');
+  guard.assertClean();console.log(width+'x'+height+' actual controls: eight states, responsive, stop, interrupt, reduced motion PASS');
   // Verify the actual app entry point with a controlled authorized server status, never activate GPU or mic.
   await page.route('**/api/status',route=>route.fulfill({json:{chatConfigured:true,onlineConfigured:true,localConfigured:true,voiceConfigured:true,authorized:true}}));
-  await page.goto('http://127.0.0.1:4178/');
-  await page.getByRole('button',{name:'شروع گفت‌وگوی صوتی'}).waitFor();
-  await page.waitForFunction(()=>!document.querySelector('.nvoice-start')?.disabled);
+  currentContext=width+'x'+height+' actual app';await guard.run(()=>page.goto('http://127.0.0.1:4178/'));
+  await guard.run(()=>page.getByRole('button',{name:'شروع گفت‌وگوی صوتی'}).waitFor({timeout:12000}));
+  await guard.run(()=>page.waitForFunction(()=>!document.querySelector('.nvoice-start')?.disabled,undefined,{timeout:12000}));
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   assert.ok(await page.getByRole('button',{name:'شروع گفت‌وگوی صوتی'}).isEnabled());
   assert.ok(await page.locator('.brand').isVisible());
   if([390,1440].includes(width))await page.screenshot({path:'wave-test-screens/'+width+'-actual-idle.png'});
-  assert.deepEqual(errors,[]);
-  await page.close();
+  guard.assertClean();guard.close();await page.close();
  }
  // Test-only visual alternatives: rendered with the same actual controls and CSS, no production switch.
  for(const [width,height] of [[390,844],[1440,900]]){
   const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1});
-  await page.goto('http://127.0.0.1:4178/'+fixture);await page.waitForFunction(()=>typeof window.setMotion==='function');
+  currentPage=page;currentContext=width+'x'+height+' alternative';const guard=watchPage(page,currentContext,diagnostics);
+  await guard.run(()=>page.goto('http://127.0.0.1:4178/'+fixture));await guard.run(()=>page.waitForFunction(()=>typeof window.setMotion==='function',undefined,{timeout:12000}));
   const alternatives=[
    ['A-white-stage',''],
    ['B-quiet-dock','.nvoice-active .nvoice-particle-field{height:clamp(125px,20dvh,190px);width:min(100%,440px);margin-bottom:0}.nvoice-active .nvoice-row{gap:7px}.nvoice-active .nvoice-ident strong{font-size:17px}.nvoice-active .nvoice-transcript,.nvoice-active .nvoice-spoken{margin-top:5px}.voice-session .messages{padding-top:10px}'],
@@ -73,6 +74,12 @@ try{
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    await page.screenshot({path:'wave-test-screens/'+width+'-'+name+'.png'});
   }
-  await page.close();
+  guard.assertClean();guard.close();await page.close();
  }
+ await writeFile('wave-test-screens/browser-diagnostics.json',JSON.stringify({result:'pass',errors:diagnostics},null,2));
+}catch(e){
+ await mkdir('wave-test-screens',{recursive:true});
+ await writeFile('wave-test-screens/browser-diagnostics.json',JSON.stringify({result:'failed',context:currentContext,error:String(e).slice(0,1000),errors:diagnostics},null,2));
+ if(currentPage&&!currentPage.isClosed())await currentPage.screenshot({path:'wave-test-screens/failure.png',timeout:3000}).catch(()=>{});
+ throw e;
 }finally{await browser?.close();await server?.close();await unlink(fixture).catch(()=>{});}

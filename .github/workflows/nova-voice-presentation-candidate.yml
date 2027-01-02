@@ -1,12 +1,15 @@
 name: Verify standalone Nova presentation candidate
 on:
   push:
-    branches: [stage/voice-conversation-release-20270101, stage/voice-pause-presentation-20270101, stage/voice-sentence-sync-20270101, stage/voice-grammar-presentation-20270101, stage/voice-resilience-presentation-20270101, stage/voice-motion-sync-20270102, stage/voice-integrated-20270102, stage/voice-detail-polish-20270102, stage/voice-cold-readiness-20270102, stage/voice-input-gate-20270102]
+    branches: [stage/voice-conversation-release-20270101, stage/voice-pause-presentation-20270101, stage/voice-sentence-sync-20270101, stage/voice-grammar-presentation-20270101, stage/voice-resilience-presentation-20270101, stage/voice-motion-sync-20270102, stage/voice-integrated-20270102, stage/voice-detail-polish-20270102, stage/voice-cold-readiness-20270102, stage/voice-input-gate-20270102, stage/voice-ci-hardening-20270102]
 permissions:
   contents: read
+concurrency:
+  group: nova-voice-ci-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     defaults:
       run:
@@ -15,16 +18,25 @@ jobs:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version: '24.24.0'
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
-      - run: npm ci
+          python-version: '3.11.18'
+      - name: Validate fixture syntax and manifests before dependencies
+        run: |
+          set -o pipefail
+          mkdir -p ci-diagnostics
+          node ../scripts/ci-preflight.cjs . | tee ci-diagnostics/preflight.json
+      - name: Install locked dependencies
+        run: |
+          set -o pipefail
+          npm ci --no-audit --no-fund 2>&1 | tee ci-diagnostics/npm-ci.log
       - name: Build with pinned Persian Vosk model and real frontend assets
         run: npm run build
       - name: TypeScript validation
         run: npx --no-install tsc --noEmit --target es2022 --module esnext --moduleResolution bundler --jsx react-jsx --allowImportingTsExtensions --skipLibCheck --types vite/client --lib DOM,ES2022 src/main.tsx
       - run: npm test
+      - run: node --test browser-diagnostics.test.mjs
       - run: npm run test:voice
       - run: node --experimental-transform-types --test presentation-scenarios.mjs
       - run: node --test presentation-live-regressions.cjs
@@ -39,6 +51,13 @@ jobs:
           path: standalone-voice/dist/
           retention-days: 1
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nova-voice-verification-diagnostics
+          path: standalone-voice/ci-diagnostics/
+          retention-days: 7
+          if-no-files-found: warn
 
   browser-motion:
     runs-on: ubuntu-24.04
@@ -50,17 +69,59 @@ jobs:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
-      - run: npm ci
+          node-version: '24.24.0'
+      - name: Validate fixture syntax and manifests before dependencies
+        run: |
+          set -o pipefail
+          mkdir -p ci-diagnostics
+          node ../scripts/ci-preflight.cjs . | tee ci-diagnostics/preflight.json
+      - name: Install locked dependencies
+        run: |
+          set -o pipefail
+          npm ci --no-audit --no-fund 2>&1 | tee ci-diagnostics/npm-ci.log
       - run: npm install --no-save --package-lock=false playwright@1.58.2
       - run: npx --no-install playwright install --with-deps chromium
       - name: Prepare the same Persian fonts as the production build
         run: mkdir -p public && cp -R ../frontend/public/fonts public/fonts
-      - run: node particle-browser-rehearsal.mjs
+      - name: Actual browser fixture including page-error guard
+        run: |
+          set -o pipefail
+          node particle-browser-rehearsal.mjs 2>&1 | tee ci-diagnostics/browser.log
+      - name: Require actual browser evidence
+        run: |
+          test -s wave-test-screens/390-actual-idle.png
+          test -s wave-test-screens/1440-speaking.png
+          node -e "if(require('./wave-test-screens/browser-diagnostics.json').result!=='pass')process.exit(1)"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: nova-wave-browser-screens
           path: standalone-voice/wave-test-screens/
-          retention-days: 1
+          retention-days: 7
           if-no-files-found: warn
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nova-voice-browser-diagnostics
+          path: standalone-voice/ci-diagnostics/
+          retention-days: 7
+          if-no-files-found: warn
+
+  candidate-gate:
+    needs: [verify, browser-motion]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require both real build/tests and browser geometry checks
+        env:
+          VERIFY: ${{ needs.verify.result }}
+          BROWSER: ${{ needs.browser-motion.result }}
+        run: |
+          echo "verify=$VERIFY browser=$BROWSER"
+          if [ "$VERIFY" != success ] || [ "$BROWSER" != success ]; then
+            echo "::error::Candidate blocked. Open the failing job and download its diagnostic artifacts; do not retry an abandoned branch."
+            exit 1
+          fi
+          echo "Candidate verified. Deployment is separate and requires an authorized release."
