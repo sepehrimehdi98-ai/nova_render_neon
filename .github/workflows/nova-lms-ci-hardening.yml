@@ -1,7 +1,7 @@
 name: Nova LMS isolated build and role smoke gate
 on:
   push:
-    branches: [stage/lms-ci-hardening-20270102]
+    branches: [main, 'stage/lms-release-*']
 permissions:
   contents: read
 concurrency:
