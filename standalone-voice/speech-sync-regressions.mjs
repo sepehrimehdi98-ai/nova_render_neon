@@ -130,3 +130,24 @@ test('interrupt during long answer playback cancels queued stale audio and keeps
  c.start();try{const old=c.submit('سؤال اول');await ready;c.interrupt();assert.equal(await old,false);assert.equal(await c.submit('سؤال دوم'),true);assert.equal(phase,'listening');assert.equal(peak,1);assert.equal(played.length,4);assert.match(played[0],/سؤال اول/);assert.ok(played.slice(1).every(t=>t.includes('سؤال دوم')));assert.deepEqual(spoken,played);
  }finally{c.stop();}
 });
+
+test('playback failure immediately cancels prefetched synthesis while the text stream continues', async()=>{
+ let releaseText,releaseFailedPlay,secondStarted=false,secondAborted=false,finished=false,phase='',answer='';
+ const notices=[],errors=[],played=[],synths=[];
+ const textGate=new Promise(r=>releaseText=r),playGate=new Promise(r=>releaseFailedPlay=r);
+ const c=new VoiceConversation({
+ answer:async function*(q){if(q==='سؤال اول'){yield{text:'جمله اول کامل است. جمله دوم کامل است. ',approved:true};await textGate;yield{text:'جمله سوم کامل است.',approved:true};}else yield{text:'پاسخ جدید کامل است.',approved:true};},
+ synthesize:async(t,s)=>{synths.push(t);if(t.startsWith('جمله دوم')){secondStarted=true;await new Promise(r=>{if(s.aborted){secondAborted=true;r();}else s.addEventListener('abort',()=>{secondAborted=true;r();},{once:true});});}return new Blob([t]);},
+ play:async b=>{const t=await b.text();played.push(t);if(t.startsWith('جمله اول')){await playGate;throw Error('decode failed');}},
+ phase:p=>phase=p,onAnswer:t=>answer=t,onError:e=>errors.push(e),onAudioError:e=>notices.push(e)
+ });
+ c.start();const pending=c.submit('سؤال اول').then(r=>{finished=true;return r;});
+ try{
+  await flowUntil(()=>secondStarted&&played.length===1);releaseFailedPlay();
+  await flowUntil(()=>notices.length===1);await flowPause(20);
+  assert.equal(secondAborted,true,'failed playback must cancel prefetched synthesis immediately, not after text completion');
+  assert.equal(finished,false);assert.equal(phase,'thinking');
+  releaseText();assert.equal(await pending,true);assert.match(answer,/جمله سوم/);assert.equal(phase,'listening');
+  assert.equal(await c.submit('سؤال دوم'),true);assert.deepEqual(played,['جمله اول کامل است.','پاسخ جدید کامل است.']);assert.equal(synths.length,3);assert.deepEqual(errors,[]);assert.equal(notices.length,1);
+ }finally{releaseText();releaseFailedPlay();c.stop();await pending;}
+});

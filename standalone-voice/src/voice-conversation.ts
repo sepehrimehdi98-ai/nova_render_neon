@@ -65,8 +65,11 @@ export class VoiceConversation {
         finally{waitSpent+=performance.now()-began;}
         if(!wav||playbackFailed||audioSignal.aborted||id!==this.generation)return;
         const playback=linked(audioSignal);
-        try{const pending=this.exclusive('playLease',playback.controller.signal,async()=>{cancelled(playback.controller.signal);const started=()=>{if(playback.controller.signal.aborted||signal.aborted||id!==this.generation||playing)return;playing=true;this.deps.onSpoken?.(segment);this.deps.phase('speaking');};if(!this.deps.playbackSignalsStart)started();await this.deps.play(wav,playback.controller.signal,started);});await bounded(pending,audioSignal,this.deps.playbackDeadlineMs??70000,'پخش صوت متوقف شد؛ متن پاسخ حفظ شده است.',()=>playback.controller.abort());}catch(e){if(!signal.aborted){audioFailed=true;playbackFailed=true;audioNotice(e instanceof Error&&e.message?e.message:'پخش صوت در دسترس نیست؛ متن پاسخ حفظ شده است.');}}
-        finally{playback.close();playing=false;if(id===this.generation&&!signal.aborted){this.deps.onSpoken?.('');this.deps.phase('preparing_audio');}}
+        try{const pending=this.exclusive('playLease',playback.controller.signal,async()=>{cancelled(playback.controller.signal);const started=()=>{if(playback.controller.signal.aborted||signal.aborted||id!==this.generation||playing)return;playing=true;this.deps.onSpoken?.(segment);this.deps.phase('speaking');};if(!this.deps.playbackSignalsStart)started();await this.deps.play(wav,playback.controller.signal,started);});await bounded(pending,audioSignal,this.deps.playbackDeadlineMs??70000,'پخش صوت متوقف شد؛ متن پاسخ حفظ شده است.',()=>playback.controller.abort());}catch(e){if(!signal.aborted){audioFailed=true;playbackFailed=true;audioNotice(e instanceof Error&&e.message?e.message:'پخش صوت در دسترس نیست؛ متن پاسخ حفظ شده است.');
+          // No subsequent audio can play after a failed decoder/output. Stop
+          // the one-ahead request now, without canceling the verified text.
+          audioLifecycle.controller.abort();}}
+        finally{playback.close();playing=false;if(id===this.generation&&!signal.aborted){this.deps.onSpoken?.('');if(!audioFailed)this.deps.phase('preparing_audio');else if(!streamDone)this.deps.phase('thinking');}}
       });
     };
     const queuePlan=(text:string)=>{if(speechPrefixEnded)return;const plan=planVoiceSegments(text);for(const segment of plan.segments)enqueue(segment);if(plan.omitted){omitted=true;speechPrefixEnded=true;}};
