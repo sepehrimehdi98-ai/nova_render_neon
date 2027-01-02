@@ -58,3 +58,9 @@
 @media(max-height:700px){.nvoice-active .nvoice-particle-field{height:clamp(130px,25dvh,220px)}.nvoice-active .nvoice-transcript,.nvoice-active .nvoice-spoken{max-height:60px}.nvoice-active .nvoice-row{gap:7px}}
 @media(max-height:520px){.nvoice-active .nvoice-particle-field{height:clamp(100px,23dvh,140px)}.nvoice-active .nvoice-transcript,.nvoice-active .nvoice-spoken{max-height:44px;margin-top:4px;padding-block:4px}.nvoice-active .nvoice-ident strong{font-size:16px}.nvoice-active .nvoice-icon,.nvoice-active .nvoice-stop{height:44px;width:44px;min-width:44px}.nvoice-active .nvoice-row{gap:5px}}
 @media(prefers-reduced-motion:reduce){.nvoice-active .nvoice-ident strong::before,.nvoice-active .nvoice-icon,.nvoice-active .nvoice-stop{transition:none}}
+
+/* Aurora: official MIT AuraFX shader; static fallback never opens a microphone. */
+.nvoice-particle-field canvas,.nvoice-particle-field::before{mask-image:radial-gradient(ellipse 50% 46% at center,#000 26%,rgba(0,0,0,.92) 56%,transparent 100%);-webkit-mask-image:radial-gradient(ellipse 50% 46% at center,#000 26%,rgba(0,0,0,.92) 56%,transparent 100%)}
+.nvoice-particle-field::before{content:"";position:absolute;inset:0;display:none;background:radial-gradient(ellipse at 29% 56%,rgba(17,123,129,.64),transparent 61%),radial-gradient(ellipse at 69% 38%,rgba(86,86,188,.56),transparent 65%)}
+.nvoice-particle-field[data-renderer="fallback"]::before,.nvoice-particle-field[data-aura-context-lost="true"]::before,.nvoice-particle-field[data-aura-failed]::before{display:block}
+.nvoice-particle-field[data-aura-context-lost="true"] canvas,.nvoice-particle-field[data-aura-failed] canvas{visibility:hidden}

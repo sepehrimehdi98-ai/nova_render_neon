@@ -11,17 +11,22 @@ await writeFile(fixture,markup);
 let server,browser;
 try{
  server=await createServer({server:{host:'127.0.0.1',port:4178,strictPort:true}});await server.listen();
- browser=await chromium.launch({args:['--no-sandbox']});
+ browser=await chromium.launch({args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
  await mkdir('wave-test-screens',{recursive:true});
  for(const [width,height] of [[360,640],[360,780],[390,844],[768,1024],[844,390],[1440,900]]){
   const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1});
   const errors=[];page.on('pageerror',e=>errors.push(String(e)));
   await page.goto('http://127.0.0.1:4178/'+fixture);await page.waitForFunction(()=>typeof window.setMotion==='function');
   const field=page.locator('.nvoice-particle-field'),canvas=field.locator('canvas');
+  await field.waitFor(); await page.waitForFunction(()=>document.querySelector('.nvoice-particle-field')?.dataset.renderer==='aurora');
+  const pixels=()=>canvas.evaluate(c=>{const{data}=c.getContext('2d').getImageData(0,0,c.width,c.height);let n=0,center=0;for(let y=0;y<c.height;y++)for(let x=0;x<c.width;x++){const i=(y*c.width+x)*4;let r=data[i],g=data[i+1],b=data[i+2];if(data[i+3]>35&&Math.max(r,g,b)-Math.min(r,g,b)>15){n++;if(x>c.width*.25&&x<c.width*.75&&y>c.height*.25&&y<c.height*.75)center++;}}return {n,center,area:c.width*c.height};});
+  const intensity=()=>field.evaluate(e=>Number(e.dataset.auroraIntensity));
   for(const phase of ['loading','listening','transcribing','thinking','preparing_audio','speaking','idle','unavailable']){
    await page.evaluate(ph=>window.setMotion(ph,.8),phase);
    await page.waitForFunction(ph=>document.querySelector('.nvoice-particle-field')?.dataset.motionPhase===ph,phase);
    await page.waitForTimeout(800);
+   const color=await pixels();assert.ok(color.n>color.area*.025&&color.center>30,`${phase}: actual shader nonblank ${JSON.stringify(color)}`);console.log(width,phase,JSON.stringify(color));
+   const visibleImage=await field.screenshot();const vp=await page.evaluate(async data=>{const img=new Image();img.src='data:image/png;base64,'+data;await img.decode();const c=document.createElement('canvas');c.width=img.width;c.height=img.height;const ctx=c.getContext('2d');ctx.drawImage(img,0,0);const px=ctx.getImageData(0,0,c.width,c.height).data;let colored=0;for(let i=0;i<px.length;i+=4){if(Math.max(px[i],px[i+1],px[i+2])-Math.min(px[i],px[i+1],px[i+2])>12)colored++;}return {colored,area:c.width*c.height};},visibleImage.toString('base64'));assert.ok(vp.colored>Math.max(12,vp.area*.012),phase+' visible pixels '+JSON.stringify(vp));
    const box=await canvas.boundingBox(),row=await page.locator('.nvoice-row').boundingBox();
    assert.ok(box.width>=45&&box.height>=45&&box.x>=0&&box.x+box.width<=width); if(!['idle','unavailable','stopped'].includes(phase))assert.ok(box.width>180);
    assert.ok(box.y>=0&&box.y+box.height<=height); if(!['idle','unavailable','stopped'].includes(phase)){assert.ok(box.height>=(height<520?95:140)&&box.y+box.height<=row.y+2);const msg=await page.locator('.messages').boundingBox();assert.ok(msg.height>=(height<520?42:90)&&msg.y>=row.y+row.height); const label=page.locator('.nvoice-ident strong');assert.ok(await label.evaluate(e=>parseFloat(getComputedStyle(e).fontSize)>=16&&e.scrollWidth<=e.clientWidth+1)); const controls=await page.locator('.nvoice-stop').boundingBox();assert.ok(controls.width>=44&&controls.height>=44);assert.equal(await field.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(255, 255, 255)');}
@@ -29,11 +34,10 @@ try{
    if([390,1440].includes(width))await page.screenshot({path:'wave-test-screens/'+width+'-'+phase+'.png'});
   }
   await page.evaluate(()=>window.setMotion('speaking',0));await page.waitForTimeout(500);
-  const extent=()=>canvas.evaluate(c=>{const ctx=c.getContext('2d'),{data}=ctx.getImageData(0,0,c.width,c.height);let lo=c.height,hi=0;for(let y=0;y<c.height;y++){for(let x=0;x<c.width;x++){if(data[(y*c.width+x)*4+3]>50){lo=Math.min(lo,y);hi=Math.max(hi,y);break;}}}return hi-lo;});
-  const quiet=await extent();await page.evaluate(()=>window.setMotion('speaking',1));await page.waitForTimeout(135);
-  const loud=await extent();assert.ok(loud>quiet*1.6,`audio onset: ${quiet}→${loud}`);
-  await page.evaluate(()=>window.setMotion('speaking',0));await page.waitForTimeout(450);assert.ok(await extent()<loud*.75);
-  console.log('measured canvas extent: '+quiet+'→'+loud+'px within 135ms before release');
+  const quiet=await intensity();const quietPixels=await pixels();await page.evaluate(()=>window.setMotion('speaking',1));await page.waitForTimeout(240);
+  const loud=await intensity(), loudPixels=await pixels();assert.ok(loud>quiet+.65,`audio onset: ${quiet}→${loud}`);assert.ok(loudPixels.n>loudPixels.area*.025&&loudPixels.center>30);
+  await page.evaluate(()=>window.setMotion('speaking',0));await page.waitForTimeout(650);assert.ok(await intensity()<loud-.5);
+  console.log('actual shader energy: '+quiet+'→'+loud+'; colored pixels '+quietPixels.n+'→'+loudPixels.n);
   await page.getByRole('button',{name:'توقف پاسخ صوتی'}).click();await page.waitForFunction(()=>document.querySelector('.nvoice')?.dataset.phase==='listening');
   await page.getByRole('button',{name:'پایان گفت‌وگو'}).click();await page.waitForFunction(()=>document.querySelector('.nvoice')?.dataset.phase==='stopped');
   await page.waitForTimeout(160);const still=await canvas.evaluate(c=>c.toDataURL());await page.waitForTimeout(220);assert.equal(still,await canvas.evaluate(c=>c.toDataURL()));
@@ -53,26 +57,6 @@ try{
   assert.deepEqual(errors,[]);
   await page.close();
  }
- // Test-only visual alternatives: rendered with the same actual controls and CSS, no production switch.
- for(const [width,height] of [[390,844],[1440,900]]){
-  const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1});
-  await page.goto('http://127.0.0.1:4178/'+fixture);await page.waitForFunction(()=>typeof window.setMotion==='function');
-  const alternatives=[
-   ['A-white-stage',''],
-   ['B-quiet-dock','.nvoice-active .nvoice-particle-field{height:clamp(125px,20dvh,190px);width:min(100%,440px);margin-bottom:0}.nvoice-active .nvoice-row{gap:7px}.nvoice-active .nvoice-ident strong{font-size:17px}.nvoice-active .nvoice-transcript,.nvoice-active .nvoice-spoken{margin-top:5px}.voice-session .messages{padding-top:10px}'],
-   ['C-presentation-focus','.nvoice-active .nvoice-particle-field{height:clamp(210px,40dvh,365px);width:min(100%,640px)}.nvoice-active .nvoice-ident strong{font-size:clamp(20px,2.4vw,25px)}.nvoice-active .nvoice-spoken{font-size:16px;line-height:1.75;max-height:90px}.voice-session .messages{padding-top:12px}']
-  ];
-  for(const [name,css] of alternatives){
-   await page.evaluate(()=>document.querySelector('#alternative-style')?.remove());
-   await page.evaluate(css=>{const el=document.createElement('style');el.id='alternative-style';el.textContent=css;document.head.append(el);},css);
-   await page.evaluate(()=>window.setMotion('speaking',.68));
-   await page.waitForTimeout(650);
-   const canvas=await page.locator('.nvoice-particle-field').boundingBox(),history=await page.locator('.messages').boundingBox();
-   assert.ok(canvas.y>=0&&canvas.y+canvas.height<=height);
-   assert.ok(history.y>=canvas.y+canvas.height&&history.height>=90);
-   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-   await page.screenshot({path:'wave-test-screens/'+width+'-'+name+'.png'});
-  }
-  await page.close();
- }
+ // No-WebGL browser, actual controls remain usable with graceful static fallback.
+ const fp=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1});await fp.addInitScript(()=>{const orig=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(t,...a){return t==='webgl2'?null:orig.call(this,t,...a);};});await fp.goto('http://127.0.0.1:4178/'+fixture);await fp.waitForFunction(()=>document.querySelector('.nvoice-particle-field')?.dataset.renderer==='fallback');assert.equal(await fp.locator('.nvoice-particle-field').evaluate(e=>getComputedStyle(e,'::before').display),'block');assert.ok(await fp.getByRole('button',{name:'پایان گفت‌وگو'}).isEnabled());await fp.screenshot({path:'wave-test-screens/390-fallback.png'});await fp.close();
 }finally{await browser?.close();await server?.close();await unlink(fixture).catch(()=>{});}
