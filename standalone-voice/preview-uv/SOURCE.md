@@ -1,0 +1,5 @@
+# Original UV / AuraFX Aurora previews
+
+[imuvrays1/voice-orb](https://github.com/imuvrays1/voice-orb/tree/d3663a50b3793b0d9039e75e710d49c1507c5014), MIT copyright 2026 UV. Full license retained. Only changed original absolute aliases to local relative imports, preserving renderer, component, fluid and shaders. Actual Silk and Halftone variants, high-contrast palette and default fluid=0.7; Silk light uses original API parameter fluid=0.
+[aura-fx](https://github.com/stas4000/aura-fx/tree/464b3de894b27be4e0a1af2fcd0399c8847302a5), MIT copyright 2026 Bles Software. Actual Aurora shader, dark teal/indigo palette and soft edge mask for white Nova background. Shader internals unchanged, state/level adapter preserves clock continuity.
+Controlled level reference only (not real microphone/audio, identical synthetic normalized level replicated into four UV bands). No provider calls; no live deployment. Screenshot pixel audit rejects blank/fallback-hidden canvases. Metrics measure browser scheduling and UV onFrame callbacks under software Chromium, not phone GPU or live speech.
