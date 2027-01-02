@@ -1,0 +1,31 @@
+name: Render licensed open-source Nova voice visualizer gallery
+on:
+  push:
+    branches: [stage/voice-open-source-gallery-20270102]
+permissions:
+  contents: read
+jobs:
+  gallery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: standalone-voice
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false playwright@1.58.2
+      - run: npx --no-install playwright install --with-deps chromium
+      - run: mkdir -p public && cp -R ../frontend/public/fonts public/fonts
+      - run: node voiceorbs-gallery-preview.mjs
+      - run: cp preview-voiceorbs/LICENSE orb-gallery-output/VoiceOrbs-LICENSE.txt && cp preview-voiceorbs/SOURCE.md orb-gallery-output/VoiceOrbs-SOURCE.md
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nova-open-source-voice-gallery
+          path: standalone-voice/orb-gallery-output/
+          retention-days: 1
+          if-no-files-found: warn
