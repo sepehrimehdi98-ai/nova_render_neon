@@ -13,6 +13,7 @@ import {Copy,RotateCcw} from 'lucide-react';
 import './assistant-polish.css';
 import ChatPurpose from '../../ChatPurpose';
 import {api,ApiError,type Row} from '../../../src/live/api';
+import {createReadScope} from '../../../src/live/read-queue';
 import {formatConsultResult} from '../../consult';
 import {verifiedJobAnswer,mergePolledAnswer} from '../../assistant-job-result';
 import {aiFailureMessage} from '../../ai-failure';
@@ -80,10 +81,10 @@ export default function AssistantPage() {
   useEffect(()=>{
     if(!courseId||!threadId)return;
     try{sessionStorage.setItem('nova-student-thread:'+userId+':'+courseId,threadId)}catch{}
-    let live=true,initial=true,timer:ReturnType<typeof setTimeout>;
+    let live=true,initial=true,timer:ReturnType<typeof setTimeout>;const scope=createReadScope();
     const reconnect=(e:unknown,again:()=>void)=>{if(!live)return;const message=(e as Error).message;if(readError.current!==message){readError.current=message;setNotice(message)}if(e instanceof ApiError&&[403,404].includes(e.status)){setTyping(false);setWork(null);setThreadId('');setMessages([]);return}setTyping(true);setWork(previous=>({status:'reconnecting',createdAt:previous?.createdAt}));timer=setTimeout(again,3000)};
     async function read(){try{
-      const observed=messageRevision.current;const r=await api('/courses/'+courseId+'/student-chats/'+threadId);if(!live||observed!==messageRevision.current)return;if(readError.current)setNotice('');readError.current='';
+      const observed=messageRevision.current;const r=await scope.read(signal=>api('/courses/'+courseId+'/student-chats/'+threadId,undefined,signal));if(!live||observed!==messageRevision.current)return;if(readError.current)setNotice('');readError.current='';
       if(initial){const last=r.turns.at(-1);setDocuments((last?.context.documents||[]).map((d:Row)=>({...d,courseId})));if(last&&last.status!=='blocked')setLessonId(last.context.lessonId||'');initial=false}
       const next:Message[]=[];
       for(const [turnIndex,turn] of r.turns.entries()){
@@ -98,7 +99,7 @@ export default function AssistantPage() {
       if(pending){setWork({status:aiWorkState(pending.status,pending.result),createdAt:pending.createdAt});timer=setTimeout(()=>poll(pending.jobId),900)}else if(!posting.current)setWork(null);
     }catch(e){reconnect(e,()=>void read())}}
     async function poll(jobId:string){if(!live)return;try{
-      const r=await api('/courses/'+courseId+'/ai/jobs?jobId='+encodeURIComponent(jobId));if(!live)return;if(readError.current)setNotice('');readError.current='';const j=r.jobs.find((row:Row)=>row.id===jobId);
+      const r=await scope.read(signal=>api('/courses/'+courseId+'/ai/jobs?jobId='+encodeURIComponent(jobId),undefined,signal));if(!live)return;if(readError.current)setNotice('');readError.current='';const j=r.jobs.find((row:Row)=>row.id===jobId);
       if(j&&['queued','running'].includes(j.status)){setWork({status:aiWorkState(j.status,j.result_json),createdAt:j.created_at});timer=setTimeout(()=>poll(jobId),Date.now()-Date.parse(j.created_at)<8000?650:1200);return;}
       const ownSubmission=submittedJob.current?.jobId===jobId&&submittedJob.current.threadId===threadId&&submittedJob.current.courseId===courseId;
       if(ownSubmission)submittedJob.current=null;
@@ -116,7 +117,7 @@ export default function AssistantPage() {
     }catch(e){reconnect(e,()=>void poll(jobId))}}
     const submitted=submittedJob.current;
     if(submitted?.courseId===courseId&&submitted.threadId===threadId){initial=false;void poll(submitted.jobId)}else if(inlineThread.current?.courseId===courseId&&inlineThread.current.threadId===threadId){inlineThread.current=null;initial=false;}else void read();
-    return()=>{live=false;clearTimeout(timer)}
+    return()=>{live=false;scope.close();clearTimeout(timer)}
   },[courseId,threadId,threadRefresh]);
   async function newChat(){if(typing||!courseId)return;setTyping(true);setWork({status:'reading',createdAt:new Date().toISOString()});try{const t=await api('/courses/'+courseId+'/student-chats',{});setMessages([]);setThreadId(t.id);setInput('');setSidebar(false);setNotice('');await refreshThreads();inputRef.current?.focus()}catch(e){setNotice((e as Error).message)}finally{setTyping(false);setWork(null)}}
   function restoreRetry(message:Message){

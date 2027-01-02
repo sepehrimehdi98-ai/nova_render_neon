@@ -1,0 +1,26 @@
+name: Nova AI scoped polling cancellation (isolated)
+on:
+  push:
+    branches: [stage/ai-poll-cancellation-20270102]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Test queues, scopes and committed answer guards
+        run: node --test frontend/test/read-queue.test.mjs frontend/test/assistant-job-result.test.mjs
+      - name: Install pinned frontend dependencies
+        working-directory: frontend
+        run: npm ci --no-audit --no-fund
+      - name: Typecheck
+        working-directory: frontend
+        run: npm run typecheck
+      - name: Build all portals
+        working-directory: frontend
+        run: npm run build:student && npm run build:teacher && npm run build:admin

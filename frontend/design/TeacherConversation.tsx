@@ -11,6 +11,7 @@ import {useEffect,useRef,useState} from 'react';
 import {Plus,MessageSquare,Sparkles,FileText,Link2,BookOpen,RefreshCw} from 'lucide-react';
 import {useSession} from '../src/live/shared';
 import {api,ApiError,type Row} from '../src/live/api';
+import {createReadScope} from '../src/live/read-queue';
 import SourceComposer,{type ComposerMessage} from './SourceComposer';
 import {downloadDocument} from './document-attachments';
 import {verifiedJobAnswer} from './assistant-job-result';
@@ -20,12 +21,12 @@ export default function TeacherConversation({course,lessonId='',onContextChange}
  const pending=jobs.some(j=>j.status==='queued'||j.status==='running');
  useEffect(()=>{
   if(!thread){setMessages([]);setJobs([]);setSyncing(false);return}
-  let live=true,timer:ReturnType<typeof setTimeout>,inFlight=false;
+  let live=true,timer:ReturnType<typeof setTimeout>,inFlight=false;const scope=createReadScope();
   const refresh=async()=>{if(!live||inFlight)return;inFlight=true;let delay=30000;
    try{if(document.visibilityState==='visible'){
     const active=activeJob.current;
     if(active?.threadId===thread){
-     const r=await api('/courses/'+course+'/ai/jobs?jobId='+encodeURIComponent(active.id));if(!live)return;
+     const r=await scope.read(signal=>api('/courses/'+course+'/ai/jobs?jobId='+encodeURIComponent(active.id),undefined,signal));if(!live)return;
      const job=r.jobs.find((j:Row)=>j.id===active.id);if(!job)throw Error('وضعیت درخواست هنوز در دسترس نیست.');
      setJobs(previous=>[...previous.filter(j=>j.id!==job.id),job]);setSyncing(false);
      if(['queued','running'].includes(job.status)){delay=Date.now()-Date.parse(job.created_at)<8000?650:1200;}
@@ -33,17 +34,17 @@ export default function TeacherConversation({course,lessonId='',onContextChange}
       activeJob.current=null;const answer=verifiedJobAnswer(job,job.id,thread);
       if(answer){const turnKey=active.turnKey||JSON.parse(job.input_json||'{}').teacherTurnId;
        setMessages(previous=>previous.some(m=>m.role==='assistant'&&JSON.parse(m.context_json||'{}').turnKey===turnKey&&turnKey)?previous:[...previous,{id:job.id+'-assistant',role:'assistant',body:answer.result.answer,context_json:JSON.stringify({...answer.result,turnKey}),mode:answer.result.mode||'online',created_at:new Date().toISOString()}]);}
-      else if(!['blocked','failed'].includes(job.status)){const full=await api('/courses/'+course+'/conversations/'+thread);if(live){setMessages(full.messages);setJobs(full.jobs);}}
+      else if(!['blocked','failed'].includes(job.status)){const full=await scope.read(signal=>api('/courses/'+course+'/conversations/'+thread,undefined,signal));if(live){setMessages(full.messages);setJobs(full.jobs);}}
      }
     }else{
-     const r=await api('/courses/'+course+'/conversations/'+thread);if(!live)return;setMessages(r.messages);setJobs(r.jobs);setSyncing(false);
+     const r=await scope.read(signal=>api('/courses/'+course+'/conversations/'+thread,undefined,signal));if(!live)return;setMessages(r.messages);setJobs(r.jobs);setSyncing(false);
      const job=r.jobs.find((j:Row)=>['queued','running'].includes(j.status));if(job){activeJob.current={id:job.id,threadId:thread,turnKey:JSON.parse(job.input_json||'{}').teacherTurnId};delay=650;}
     }
     if(readError.current)setError('');readError.current='';
    }}catch(e){const message=(e as Error).message;if(live){if(e instanceof ApiError&&[403,404].includes(e.status)){setSyncing(false);setThread('');setMessages([]);setJobs([]);activeJob.current=null}else{setSyncing(true);delay=3000}if(readError.current!==message){readError.current=message;setError(message)}}}
    finally{inFlight=false;if(live)timer=setTimeout(()=>void refresh(),delay)}
   };
-  if(skipHistory.current===thread){skipHistory.current='';timer=setTimeout(()=>void refresh(),30000)}else void refresh();return()=>{live=false;clearTimeout(timer)};
+  if(skipHistory.current===thread){skipHistory.current='';timer=setTimeout(()=>void refresh(),30000)}else void refresh();return()=>{live=false;scope.close();clearTimeout(timer)};
  },[thread,course,refreshVersion]);
  useEffect(()=>{if(area.current)area.current.scrollTop=area.current.scrollHeight},[messages.length,jobs.map(j=>j.status).join(',')]);
  useEffect(()=>{for(const job of jobs)if(job.status==='blocked'&&sentJobs.current.delete(job.id))setError(aiFailureMessage(JSON.parse(job.result_json||'{}')));else if(job.status==='completed')sentJobs.current.delete(job.id)},[jobs]);
