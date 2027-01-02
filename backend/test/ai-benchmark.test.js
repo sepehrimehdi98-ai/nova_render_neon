@@ -36,6 +36,8 @@ test('projectile benchmark explicitly requests both quantities, validates positi
  assert.match(CASES[0].question,/سرعت.*شتاب/);
  assert.equal(oracle('projectile','خیر، در بالاترین نقطه شتاب برابر با شتاب گرانش (g) به سمت پایین است.'),false);
  assert.equal(oracle('projectile','سرعت صفر است و شتاب برابر با g رو به پایین است.'),true);
+ assert.equal(oracle('projectile','سرعت آن صفر است و شتاب برابر با g، به سمت پایین است.'),true);
+ assert.equal(oracle('projectile','سرعت آن صفر نیست و شتاب گرانش رو به پایین است.'),false);
  assert.equal(oracle('projectile','سرعت جسم صفر نیست و شتاب گرانش رو به پایین است.'),false);
  assert.equal(oracle('projectile','سرعت جسم صفر است؛ شتاب رو به بالا و برابر با g است.'),false);
  assert.equal(oracle('projectile','سرعت صفر است؛ شتاب جسم صفر است و گرانش رو به پایین است.'),false);
