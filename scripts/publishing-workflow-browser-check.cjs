@@ -14,7 +14,7 @@ const root=path.resolve(__dirname,'..');
  try{
   for(const role of ['admin','teacher','student'])await api(role,'/login',{demoRole:role});const users=(await api('admin','/users')).users,teacher=users.find(u=>u.role==='teacher'),student=users.find(u=>u.role==='student');
   browser=await browserType.launch(engine==='chromium'?{executablePath:process.env.NOVA_CHROMIUM_PATH||'/tmp/chromium',args:['--no-sandbox','--disable-dev-shm-usage','--no-zygote'],headless:true}:{headless:true});
-  const {page:a,url:au}=await ui('admin');await a.goto(au+'/?page=create-course');await a.getByLabel('عنوان دوره').fill('دورهٔ بررسی انتشار');await a.getByLabel('توضیح کوتاه دوره').fill('دورهٔ جداگانه برای آزمون مسیر انتشار');await a.getByLabel('توضیحات کامل دوره').fill('محتوای آزمایشی؛ اطلاعات کاربران واقعی نیست.');
+  const {page:a,url:au}=await ui('admin');await a.goto(au+'/?page=create-course');await a.getByLabel('عنوان دوره').fill('دورهٔ بررسی انتشار');await a.getByLabel('موضوع',{exact:true}).fill('برنامه‌نویسی');await a.getByLabel('توضیح کوتاه دوره').fill('دورهٔ جداگانه برای آزمون مسیر انتشار');await a.getByLabel('توضیحات کامل دوره').fill('محتوای آزمایشی؛ اطلاعات کاربران واقعی نیست.');
   const draft=await posted(a,'/admin/course-setup',()=>a.getByRole('button',{name:'ذخیره و ادامه',exact:true}).click()),cid=draft.id;
   assert.ok(cid);await a.getByLabel('دبیر اصلی').selectOption(teacher.id);await posted(a,'/admin/course-setup',()=>a.getByRole('button',{name:'ذخیره و ادامه',exact:true}).click());
   await a.getByRole('button',{name:'افزودن مبحث',exact:true}).click();await a.getByLabel('عنوان مبحث').fill('فصل اول — متغیرها');await a.getByLabel('توضیحات',{exact:true}).fill('تعریف و مثال');await posted(a,'/admin/course-setup',()=>a.getByRole('button',{name:'ذخیره و ادامه',exact:true}).click());
@@ -23,8 +23,14 @@ const root=path.resolve(__dirname,'..');
   const saved=await api('admin','/admin/course-setup/'+cid);assert.deepEqual(saved.teacherIds,[teacher.id]);assert.deepEqual(saved.studentIds,[student.id]);assert.equal(saved.modules.length,1);assert.equal((await api('student','/courses')).courses.some(c=>c.id===cid),false);
   await api('admin','/courses/'+cid+'/status',{status:'published'},400);await api('teacher','/courses/'+cid+'/status',{status:'published'},403);
   const {page:t,url:tu}=await ui('teacher');await t.goto(tu+'/?page=lessons&course='+cid);await t.getByRole('button',{name:'افزودن درس',exact:true}).click();await t.locator('.lesson-studio').waitFor();await t.getByLabel('نام درس',{exact:true}).fill('درس بررسی متغیرها');
-  // A new course has no approved video. Remove the sample video and its completion requirement.
-  for(const button of await t.locator('.studio-block').filter({has:t.getByText('ویدیو آموزشی',{exact:true})}).getByRole('button',{name:/حذف/}).all())await button.click();
+  // The current lesson builder starts with a blank neutral lesson, not a Python template.
+  await t.getByLabel('متن بلوک درس‌نامه',{exact:true}).fill('متغیر نام یک مقدار است.');
+  await t.locator('.studio-library-item').filter({hasText:'تمرین عملی'}).click();
+  await t.locator('textarea[aria-label^="صورت تمرین "]').fill('دو نمونه از متغیرها بنویسید.');
+  await t.locator('.studio-advanced>summary').click();
+  await t.getByLabel('پرسش آزمون درس',{exact:true}).fill('متغیر چیست؟');
+  await t.getByLabel('پاسخ درست',{exact:true}).fill('نام یک مقدار');
+  await t.getByLabel('گزینه دیگر',{exact:true}).fill('نوع نمودار');
   await t.getByLabel('تأیید مشاهده ویدیو',{exact:true}).uncheck();await t.getByLabel('فصل درس',{exact:true}).selectOption(saved.modules[0].id);
   const created=await posted(t,'/courses/'+cid+'/lessons',()=>t.getByRole('button',{name:'ذخیره پیش‌نویس',exact:true}).first().click()),lid=created.id;assert.ok(lid);await t.locator('.studio-notice').filter({hasText:'پیش‌نویس ذخیره شد'}).waitFor();
   await t.getByRole('button',{name:'ثبت و انتشار درس',exact:true}).click();await t.locator('.studio-notice').filter({hasText:'درس منتشر شد'}).waitFor();assert.equal((await api('teacher','/courses/'+cid)).lessons.find(l=>l.id===lid).status,'published');

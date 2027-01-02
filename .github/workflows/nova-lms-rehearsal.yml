@@ -25,6 +25,10 @@ jobs:
       - run: npm ci --prefix frontend
       - name: Run backend synthetic tests
         run: npm --prefix backend test
+      - name: Added regressions
+        run: |
+          node --test backend/test/local-apex-why.test.js
+          node --experimental-transform-types --test frontend/test/planner-order.test.mjs
       - name: Build all panel entry points
         run: npm run build:portals
       - name: Prepare browser
@@ -41,6 +45,9 @@ jobs:
       - name: Resilience, keyboard, report and error paths
         if: always() && env.NOVA_CHROMIUM_PATH != ''
         run: node scripts/resilience-browser-check.cjs
+      - name: Multidisciplinary panel screenshots and real navigation checks
+        if: always() && env.NOVA_CHROMIUM_PATH != ''
+        run: node scripts/jan2-crosspanel-rehearsal.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

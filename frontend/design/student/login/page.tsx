@@ -8,69 +8,6 @@ import { useRouter } from '../navigation'
 import { FormEvent, useState } from 'react'
 import { Icon, Logo } from '../nova-ui'
 
-const codeLines = [
-  {
-    n: '01',
-    code: (
-      <>
-        <span className="text-[#c792ea]">class</span>{' '}
-        <span className="text-[#82aaff]">Student</span>:
-      </>
-    ),
-  },
-  {
-    n: '02',
-    code: (
-      <>
-        <span className="text-[#c792ea]">def</span> <span className="text-[#82aaff]">__init__</span>
-        (self, name):
-      </>
-    ),
-  },
-  { n: '03', code: <>self.name = name</> },
-  { n: '04', code: <>self.skills = []</> },
-  { n: '05', code: <></> },
-  {
-    n: '06',
-    code: (
-      <>
-        <span className="text-[#c792ea]">def</span> <span className="text-[#82aaff]">learn</span>
-        (self, skill):
-      </>
-    ),
-  },
-  { n: '07', code: <>self.skills.append(skill)</> },
-  {
-    n: '08',
-    code: (
-      <>
-        <span className="text-[#f78c6c]">print</span>(
-        <span className="text-[#c3e88d]">
-          f&quot;{'{'}skill{'}'} یاد گرفتم!&quot;
-        </span>
-        )
-      </>
-    ),
-  },
-  { n: '09', code: <></> },
-  {
-    n: '10',
-    code: (
-      <>
-        arian = Student(<span className="text-[#c3e88d]">&quot;آرین&quot;</span>)
-      </>
-    ),
-  },
-  {
-    n: '11',
-    code: (
-      <>
-        arian.learn(<span className="text-[#c3e88d]">&quot;Python&quot;</span>)
-      </>
-    ),
-  },
-]
-
 export default function LoginPage() {
   const router = useRouter()
   const [phone, setPhone] = useState('')
@@ -195,7 +132,7 @@ export default function LoginPage() {
             <i className="size-2 rounded-full bg-[#b7f536]" />
             محیط یادگیری فعال
           </span>
-          <span>nova.py</span>
+          <span>Novā</span>
         </div>
         <div className="relative z-10 mx-auto my-auto w-full max-w-[620px]">
           <div className="mb-10">
@@ -204,40 +141,15 @@ export default function LoginPage() {
               هر روز یک مهارت تازه
             </span>
             <h2 className="mt-5 max-w-[500px] text-[31px] font-black leading-[1.55]">
-              آینده با یک خط کد شروع می‌شود.
+              هر سؤال، آغاز یک یادگیری تازه است.
             </h2>
             <p className="mt-3 max-w-[470px] text-[11px] leading-7 text-[#bdaed9]">
-              در نووا، برنامه‌نویسی را با تمرین‌های واقعی و همراهی یک دستیار هوشمند یاد می‌گیری.
+              درس، تمرین، آزمون و یک دستیار هوشمند، همراه مسیر یادگیری تو هستند.
             </p>
           </div>
-          <div
-            className="float-slow overflow-hidden rounded-[24px] border border-white/10 bg-[#121c27]/95 shadow-[0_30px_70px_rgba(0,0,0,.28)]"
-            dir="ltr"
-          >
-            <div className="flex h-12 items-center gap-2 border-b border-white/10 px-4">
-              <i className="size-2.5 rounded-full bg-[#ff6b67]" />
-              <i className="size-2.5 rounded-full bg-[#f3c44f]" />
-              <i className="size-2.5 rounded-full bg-[#5ed38d]" />
-              <span className="ml-4 text-[9px] text-[#778793]">student.py</span>
-              <span className="ml-auto rounded-md bg-[#233443] px-2 py-1 text-[8px] text-[#87a0ae]">
-                Python 3.12
-              </span>
-            </div>
-            <div className="p-5 font-mono text-[11px] leading-7 text-[#d7e3e7]">
-              {codeLines.map((line, index) => (
-                <div key={line.n} className="login-code-line flex">
-                  <span className="mr-5 w-5 select-none text-right text-[#4d5d68]">{line.n}</span>
-                  <code className={`${[2, 3, 6, 7].includes(index) ? 'pl-5' : ''}`}>
-                    {line.code}
-                  </code>
-                </div>
-              ))}
-              <div className="mt-4 flex border-t border-white/10 pt-4">
-                <span className="mr-5 w-5 text-right text-[#4d5d68]">›</span>
-                <span className="text-[#b7f536]">Python یاد گرفتم!</span>
-                <i className="code-cursor ml-1 h-4 w-1.5 bg-[#b7f536]" />
-              </div>
-            </div>
+          <div className="overflow-hidden rounded-[24px] border border-white/10 bg-[#121c27]/95 p-6 shadow-[0_30px_70px_rgba(0,0,0,.28)]" dir="rtl">
+            <div className="mb-5 text-sm font-bold text-[#d8ccee]">مسیر یادگیری تو</div>
+            <div className="grid gap-3">{['درس را مطالعه کن','با مثال و تمرین یاد بگیر','از یار درس سؤال بپرس','پیشرفتت را دنبال کن'].map((step,i)=><div className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/5 px-4 py-4 text-sm text-[#d7e3e7]" key={step}><span className="grid size-8 shrink-0 place-items-center rounded-lg border border-white/10 text-[#b7f536]">{(i+1).toLocaleString('fa-IR')}</span>{step}</div>)}</div>
           </div>
           <div className="mt-7 flex items-center gap-4">
             <div className="flex -space-x-2 space-x-reverse">
@@ -251,9 +163,9 @@ export default function LoginPage() {
               ))}
             </div>
             <p className="text-[9px] text-[#bcaed5]">
-              <b className="text-white">+۲,۵۰۰ دانش‌آموز</b>
+              <b className="text-white">یادگیری در مسیر خودت</b>
               <br />
-              همین حالا در حال یادگیری‌اند
+              از علوم و زبان تا برنامه‌نویسی
             </p>
           </div>
         </div>

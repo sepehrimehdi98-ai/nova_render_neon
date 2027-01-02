@@ -329,7 +329,7 @@ const screenshot=async(loc,name)=>{if(process.env.NOVA_LEAGUE_QA_SCREENSHOTS)awa
   await personalCourse.selectOption(f.python);
   await student.page.locator('.nleague-rank-grid').getByText('۸۶',{exact:true}).waitFor();
   await student.page.getByRole('link',{name:'مشاهدهٔ آزمون‌های این دوره'}).click();
-  const mid=student.page.locator('.nl-exam-card').filter({has:student.page.getByRole('heading',{name:'میان‌ترم',exact:true})});
+  const mid=student.page.locator('.student-exam-card').filter({has:student.page.getByRole('heading',{name:'میان‌ترم',exact:true})});
   await mid.getByRole('button',{name:'مشاهده نتیجه',exact:true}).click();
   const report=student.page.getByRole('region',{name:'مرور پاسخ‌برگ',exact:true});
   await report.waitFor();await student.page.locator('.nexam-weight').getByText(/تأثیر ۴۰/).waitFor();await sweep(student.page,'important-exam-result','.nexam-outcome');await student.page.setViewportSize({width:390,height:900});await report.getByRole('button',{name:'غلط',exact:true}).click();
@@ -345,7 +345,7 @@ const screenshot=async(loc,name)=>{if(process.env.NOVA_LEAGUE_QA_SCREENSHOTS)awa
   await student.req('/exams/'+ongoing+'/start',{});
   await student.page.reload();
   const filterBar=student.page.getByRole('group',{name:'دسته‌بندی آزمون‌های من'});
-  const cards=student.page.locator('.nl-exam-card');
+  const cards=student.page.locator('.student-exam-card');
   const waitingCard=cards.filter({has:student.page.getByRole('heading',{name:'آزمون مبحث فهرست‌ها',exact:true})});
   const ongoingCard=cards.filter({has:student.page.getByRole('heading',{name:'آزمون مبحث رشته‌ها',exact:true})});
   await waitingCard.getByRole('button',{name:'مشاهده و شروع',exact:true}).waitFor();
@@ -358,7 +358,7 @@ const screenshot=async(loc,name)=>{if(process.env.NOVA_LEAGUE_QA_SCREENSHOTS)awa
   const upcomingCard=cards.filter({has:student.page.getByRole('heading',{name:'آزمون تابع‌ها',exact:true})});
   await upcomingCard.getByRole('button',{name:'مشاهده جزئیات',exact:true}).click();
   const upcomingDialog=student.page.getByRole('dialog',{name:'مشخصات آزمون پیش از شروع'});
-  assert.equal(await upcomingDialog.getByRole('button',{name:'تأیید و شروع آزمون',exact:true}).isEnabled(),false);
+  assert.equal(await upcomingDialog.getByRole('button',{name:'هنوز آغاز نشده',exact:true}).isEnabled(),false);
   await upcomingDialog.getByRole('button',{name:/بستن/}).click();
   await student.page.reload();
   await filterBar.getByRole('button',{name:'پیش‌رو',exact:true,pressed:true}).waitFor();
@@ -369,7 +369,7 @@ const screenshot=async(loc,name)=>{if(process.env.NOVA_LEAGUE_QA_SCREENSHOTS)awa
   assert.equal(await waitingCard.count(),0);
   assert.equal(await cards.count(),4);
   await sweep(student.page,'student-exam-list','.nova-exam-list');
-  const regular=student.page.locator('.nl-exam-card').filter({has:student.page.getByRole('heading',{name:'تمرین کلاسی',exact:true})});
+  const regular=student.page.locator('.student-exam-card').filter({has:student.page.getByRole('heading',{name:'تمرین کلاسی',exact:true})});
   await regular.getByRole('button',{name:'مشاهده نتیجه',exact:true}).click();
   await student.page.getByRole('region',{name:'کارنامه تفصیلی آزمون',exact:true}).waitFor();
   assert.equal(await student.page.getByRole('region',{name:'مرور پاسخ‌برگ',exact:true}).count(),0);

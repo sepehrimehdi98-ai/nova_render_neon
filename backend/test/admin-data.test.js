@@ -16,3 +16,5 @@ test('saved administrative reports read actual writes, paginate and exclude priv
  await call('admin','/admin/data',{},405);
  }finally{await app.close()}
 });
+
+test('legacy lesson data does not leak or crash admin reports, and empty concurrent pages terminate',async()=>{const {adminDataRoutes}=require('../lib/platform/admin-data');for(const draft_json of ['{broken','{}','null','[]',JSON.stringify({title:{$private:'hidden'},blocks:'bad'}),JSON.stringify({title:'نام معتبر',blocks:[{body:'hidden'}]})]){const rows=[{id:'legacy',draft_json}];const run=(items)=>adminDataRoutes({q:{one:async()=>({n:101}),all:async()=>items},u:{role:'admin'},route:'/admin/data',req:{method:'GET'},url:new URL('http://localhost/admin/data?dataset=lessons&offset=100'),send:(_r,status,body)=>({status,body}),fail:(s,m)=>{throw Error(s+m)}});const result=await run(rows);assert.equal(result.status,200);assert.equal(result.body.records[0].id,'legacy');assert.ok(!JSON.stringify(result.body).includes('hidden'));assert.equal(result.body.records[0].block_count,draft_json.includes('نام معتبر')?1:null);const empty=await run([]);assert.equal(empty.body.nextOffset,null);}});

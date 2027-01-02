@@ -15,7 +15,7 @@ async function adminDataRoutes({q,u,route,req,url,send,res,fail}){
  const raw=url.searchParams.get('offset')||'0';if(!/^\d{1,9}$/.test(raw))fail(400,'صفحه گزارش معتبر نیست.');const offset=Number(raw),limit=100;
  const counts={};for(const [name,r]of Object.entries(reports))counts[name]=Number((await q.one('SELECT COUNT(*) AS n FROM '+r.from)).n);
  const rows=await q.all('SELECT '+report.select+' FROM '+report.from+' ORDER BY '+report.order+' LIMIT ? OFFSET ?',[limit,offset]);
- const records=rows.map(({draft_json,...row})=>{if(!draft_json)return row;const doc=JSON.parse(draft_json);return {...row,title:doc.title,block_count:doc.blocks.length}});
- return send(res,200,{schema:'nova-admin-report-v1',dataset,storage:q.postgres?'postgresql':'sqlite-local',generatedAt:new Date().toISOString(),counts,records,total:counts[dataset],offset,limit,nextOffset:offset+records.length<counts[dataset]?offset+records.length:null,scope:'administrative-metadata; excludes private notes, messages, passwords, keys and sessions'});
+ const records=rows.map(({draft_json,...row})=>{if(!draft_json)return row;try{const doc=JSON.parse(draft_json);if(!doc||typeof doc!=='object'||Array.isArray(doc))return {...row,title:null,block_count:null};return {...row,title:typeof doc.title==='string'?doc.title:null,block_count:Array.isArray(doc.blocks)?doc.blocks.length:null}}catch{return {...row,title:null,block_count:null}}});
+ return send(res,200,{schema:'nova-admin-report-v1',dataset,storage:q.postgres?'postgresql':'sqlite-local',generatedAt:new Date().toISOString(),counts,records,total:counts[dataset],offset,limit,nextOffset:records.length>0&&offset+records.length<counts[dataset]?offset+records.length:null,scope:'administrative-metadata; excludes private notes, messages, passwords, keys and sessions'});
 }
 module.exports={adminDataRoutes};

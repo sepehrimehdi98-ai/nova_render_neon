@@ -16,18 +16,20 @@ function answerPublic({question,history,classify,norm,resolvePrior}){
  // recognized topic + ordinary request words, or these checked exact questions.
  const clean=s=>s.replace(/(?:^| )(?:لطفا|یک|یه|مثال|مثالی|بزن|بده|بگو|چیه|چیست|چطور|چگونه|چرا|تعریف|کن|توضیح|دهید|ده|ساده|مختصر|کوتاه|است|هست|در|از|و|بین|فرق|تفاوت|مقایسه|چه|می|شود|میشود|یعنی|درباره)(?= |$)/gu,' ').replace(/\s+/g,' ').trim();
  const vertical=/^(?:آیا |ایا )?(?:در (?:بالاترین نقطه|اوج) پرتاب عمودی(?: رو به بالا)? (?:شتاب|شتاب جسم) (?:صفر است|چقدر است|چیست)|(?:شتاب|شتاب جسم) (?:در بالاترین نقطه|در اوج) پرتاب عمودی(?: رو به بالا)? (?:صفر است|چقدر است|چیست))$/u.test(query);
+ const apexWhy=/^(?:چرا )(?:(?:در اوج|در بالاترین نقطه) (?:حرکت پرتابی|پرتاب عمودی|پرتابه) شتاب(?: جسم)? صفر (?:است|نیست)|شتاب(?: جسم)? (?:در اوج|در بالاترین نقطه) (?:حرکت پرتابی|پرتاب عمودی|پرتابه) صفر (?:است|نیست))$/u.test(query);
  const metal=/^چرا (?:فلز|فلزها|فلز ها|فلزات) گرما را بهتر از چوب منتقل (?:می کنند|میکنند|می کند|میکند)(?: در دو جمله)?$/u.test(query);
  const matched=cards.filter(c=>metal?c.id==='conduction':c.topics.some(t=>(' '+query+' ').includes(' '+norm(t)+' ')));
  if(matched.length!==1)return null;
  const card=matched[0];
  const residual=clean(card.topics.reduce((v,t)=>v.replace(new RegExp('(^| )'+norm(t)+'(?= |$)','gu'),' '),query));
  const scenario=card.id==='projectile'&&(/^(?:آیا |ایا )?(?:در اوج|در بالاترین نقطه) (?:حرکت پرتابی|پرتاب عمودی|پرتابه) (?:شتاب|سرعت|سرعت عمودی|مؤلفه عمودی سرعت|مولفه عمودی سرعت) (?:صفر است|چقدر است|چیست)$/u.test(query)||/^(?:آیا |ایا )?(?:شتاب|سرعت|سرعت عمودی|مؤلفه عمودی سرعت|مولفه عمودی سرعت) (?:در اوج|در بالاترین نقطه)(?: حرکت پرتابی| پرتاب عمودی| پرتابه)? (?:صفر است|چقدر است|چیست)$/u.test(query))||card.id==='heat-capacity'&&/^(?:آیا |ایا )?گرمای ویژه به جرم(?: نمونه)? وابسته (?:است|هست)$/u.test(query);
- if(residual&&!scenario&&!vertical&&!metal)return null;
+ if(residual&&!scenario&&!vertical&&!metal&&!apexWhy)return null;
  // Only reviewed Persian text. Explicitly avoid English request and mixed
  // language queries beyond technical notation to preserve language correctness.
  if(require('./chat-input').responseLanguage(question)!=='Persian')return null;
  let answer;
  if(vertical&&!intent.follow)answer='در بالاترین نقطهٔ پرتاب عمودی سرعتِ جسم لحظه‌ای صفر می‌شود، اما شتاب آن صفر نیست. با صرف‌نظر از مقاومت هوا، شتاب همچنان رو به پایین و تقریباً برابر g است.';
+ else if(apexWhy&&!intent.follow)answer='در اوج پرتابه فقط مؤلفهٔ عمودی سرعت لحظه‌ای صفر می‌شود. بدون مقاومت هوا و در نزدیکی سطح زمین، گرانش همچنان برقرار است و شتاب تقریباً برابر g و رو به پایین است.';
  else if(metal&&!intent.follow)answer='در فلزها الکترون‌های آزاد به انتقال سریع‌تر انرژی گرمایی کمک می‌کنند، علاوه بر انتقال انرژی میان ذرات شبکه. چوب الکترون‌های آزاد مشابه فلز ندارد و معمولاً رسانندگی گرمایی بسیار کمتری دارد.';
  else if(scenario&&!intent.follow)answer=card.detail;
  else if(intent.follow){const choices=intent.example?[card.example]:[card.detail,card.example,card.rule];answer=choices.find(v=>!norm(priorAnswer).includes(norm(v)));}
@@ -36,3 +38,4 @@ function answerPublic({question,history,classify,norm,resolvePrior}){
  return {answer,basis:'sources',mode:'local-grounded',verification:'reviewed-public-reference',reason:'local_public_reference',sources:[{id:'public-reference:'+card.id,title:card.title,url:card.url,excerpt:answer}],needsTeacher:false,routing:{servedModel:'local-reference-engine',providerCalls:0}};
 }
 module.exports={answerPublic};
+
