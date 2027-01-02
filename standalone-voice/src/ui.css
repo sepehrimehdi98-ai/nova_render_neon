@@ -20,3 +20,21 @@ body{background:#fff}
 .voice-session .audio-notice,.voice-session .error{margin:4px 0;padding:5px 8px}
 @media(max-width:520px){.voice-session .composer{padding-inline:10px}.voice-session .messages{margin:0 8px;padding:12px 7px}.voice-session .topic{padding-top:7px}.voice-session .msg{font-size:13px}}
 @media(max-height:600px){.voice-session .composer .fine{display:none}.voice-session .messages{min-height:60px}}
+
+/* Accessible Persian reading rhythm and keyboard focus. */
+.brand strong,.welcome h1{letter-spacing:normal}
+.brand small{font-size:11px;color:#54685b}
+.header-actions button{min-height:44px}
+.topic button{min-height:36px;font-size:13px}
+.eyebrow,.examples small{color:#4d6957;font-size:12px}
+.examples button{font-size:13px;line-height:1.85}
+.msg small{font-size:12px;color:#526b5b}
+.gate p,.fine{color:#52685a}
+.gate form button{min-height:44px}
+.input:focus-within,.gate form:focus-within{border-color:#40805e;box-shadow:0 0 0 2px #dcece1}
+.voice-session .topic button[aria-pressed=true]{min-height:32px;font-size:12px}
+.voice-session .msg{font-size:15px;line-height:1.85}
+.voice-session .composer .fine{font-size:11px;line-height:1.65;margin:5px 0 7px}
+.voice-session .messages{scrollbar-width:thin;scrollbar-color:#c3d0c6 transparent}
+@media(max-width:520px){.header-actions button{font-size:11px;min-height:44px}.topic button{font-size:11px;min-height:34px}.voice-session .msg{font-size:14px}.voice-session .composer .fine{font-size:11px}.fine{font-size:11px}.voice-session .messages{gap:12px}}
+@media(max-height:520px){.voice-session .topic{padding-top:2px}.voice-session .messages{min-height:42px;padding-block:4px}.voice-session .composer .fine{display:none}}

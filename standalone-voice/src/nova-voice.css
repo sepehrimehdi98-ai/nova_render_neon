@@ -32,3 +32,29 @@
 .nvoice-active .nvoice-error{max-width:480px}
 @media(max-width:520px){.nvoice:not(.nvoice-active){grid-template-columns:52px minmax(0,1fr);column-gap:6px;padding:8px}.nvoice:not(.nvoice-active) .nvoice-particle-field{height:52px}.nvoice:not(.nvoice-active) .nvoice-ident{min-width:0;flex-basis:100px}.nvoice-active{padding-inline:6px}.nvoice-active .nvoice-particle-field{height:clamp(150px,33dvh,290px)}.nvoice-active .nvoice-row{gap:10px}.nvoice-active .nvoice-icon,.nvoice-active .nvoice-stop{width:46px;height:46px;min-width:46px}}
 @media(max-height:600px){.nvoice-active .nvoice-particle-field{height:clamp(110px,29dvh,230px)}.nvoice-active .nvoice-transcript,.nvoice-active .nvoice-spoken{max-height:54px}.nvoice-active .nvoice-row{gap:6px}}
+
+/* Conversation typography: Persian glyph spacing, legible state, stable control row. */
+.nvoice{--nv-muted:#53685b;color:#213e34;font-size:13px}
+.nvoice-ident strong,.nvoice-ident small{line-height:1.55;letter-spacing:normal}
+.nvoice-ident strong{font-size:14px}
+.nvoice-ident small{font-size:11px}
+.nvoice-start{min-height:44px;font-weight:600;white-space:nowrap}
+.nvoice-hint,.nvoice-error,.nvoice-loading{font-size:12px;line-height:1.75}
+.nvoice-active .nvoice-ident strong{display:flex;align-items:center;justify-content:center;gap:8px;font-size:clamp(18px,2.1vw,22px);line-height:1.55;letter-spacing:normal;font-weight:600}
+.nvoice-active .nvoice-ident strong::before{content:'';display:block;width:8px;height:8px;flex:0 0 8px;border-radius:50%;background:#7c8a83;transition:background-color 165ms ease;box-shadow:0 0 0 4px #f1f5f2}
+.nvoice-active[data-phase="listening"] .nvoice-ident strong::before{background:#228b76}
+.nvoice-active[data-phase="thinking"] .nvoice-ident strong::before{background:#8273be}
+.nvoice-active[data-phase="preparing_audio"] .nvoice-ident strong::before{background:#aa805f}
+.nvoice-active[data-phase="speaking"] .nvoice-ident strong::before{background:#228b76}
+.nvoice-active .nvoice-row{gap:12px}
+.nvoice-active .nvoice-icon,.nvoice-active .nvoice-stop{transition:background-color 140ms ease,box-shadow 140ms ease}
+.nvoice-active .nvoice-icon:not(:disabled):hover{background:#e8f0ea}
+.nvoice-active .nvoice-stop:hover{background:#2f5747}
+.nvoice-active .nvoice-status{font-size:12px;line-height:1.6}
+.nvoice-active .nvoice-transcript,.nvoice-active .nvoice-spoken{font-size:14px;line-height:1.85;max-height:88px;margin-top:8px;color:#294a3b;scrollbar-width:thin;scrollbar-color:#b9cbbf transparent}
+.nvoice-active .nvoice-transcript{background:#f6faf8}
+.nvoice-active .nvoice-spoken{background:#f0f7f3}
+@media(max-width:520px){.nvoice-active .nvoice-row{gap:9px}.nvoice-active .nvoice-particle-field{height:clamp(144px,29dvh,260px)}.nvoice-active .nvoice-transcript,.nvoice-active .nvoice-spoken{max-height:72px;font-size:14px}}
+@media(max-height:700px){.nvoice-active .nvoice-particle-field{height:clamp(130px,25dvh,220px)}.nvoice-active .nvoice-transcript,.nvoice-active .nvoice-spoken{max-height:60px}.nvoice-active .nvoice-row{gap:7px}}
+@media(max-height:520px){.nvoice-active .nvoice-particle-field{height:clamp(100px,23dvh,140px)}.nvoice-active .nvoice-transcript,.nvoice-active .nvoice-spoken{max-height:44px;margin-top:4px;padding-block:4px}.nvoice-active .nvoice-ident strong{font-size:16px}.nvoice-active .nvoice-icon,.nvoice-active .nvoice-stop{height:44px;width:44px;min-width:44px}.nvoice-active .nvoice-row{gap:5px}}
+@media(prefers-reduced-motion:reduce){.nvoice-active .nvoice-ident strong::before,.nvoice-active .nvoice-icon,.nvoice-active .nvoice-stop{transition:none}}

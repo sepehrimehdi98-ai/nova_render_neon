@@ -7,7 +7,7 @@ export function motionTarget({phase,level}:MotionInput):Shape{
  const energy=phase==='listening'||phase==='speaking'?Math.pow(clamp(level,0,1),.68):0;
  if(phase==='listening')return {energy,loop:0,direction:-1,spread:.14,opacity:.81,listen:1,speak:0};
  if(phase==='speaking')return {energy,loop:0,direction:1,spread:.28,opacity:.94,listen:0,speak:1};
- if(phase==='thinking'||phase==='preparing_audio')return {energy:0,loop:phase==='thinking'?1:.86,direction:0,spread:.17,opacity:.81,listen:0,speak:0};
+ if(phase==='thinking'||phase==='preparing_audio')return {energy:0,loop:phase==='thinking'?1:.86,direction:0,spread:phase==='thinking'?.17:.09,opacity:.81,listen:0,speak:0};
  if(phase==='loading'||phase==='transcribing')return {energy:0,loop:.65,direction:0,spread:.12,opacity:.65,listen:.12,speak:0};
  return {energy:0,loop:0,direction:0,spread:.06,opacity:.61,listen:0,speak:0};
 }
@@ -30,18 +30,18 @@ export function particleFrame(w:number,h:number,t:number,s:Shape,travel=t*.027*s
   // A: airy orb. B: organic inward and outward flow. C: regrouping constellation.
   const a=p.u*tau+t*.10,rr=Math.sqrt(p.v)*size*.43;
   const orbX=cx+Math.cos(a)*rr*(.84+.16*Math.sin(a*3+t*.34)),orbY=cy+Math.sin(a)*rr*(.87+.13*Math.cos(a*2-t*.25));
-  const flow=fract(p.u+travel),x=(flow-.5)*2,env=Math.pow(Math.max(0,1-x*x),.57),lane=(p.v-.5)*2;
+  const flow=fract(p.u+travel),side=p.b<.5?-1:1,x=side*flow,env=Math.pow(Math.max(0,1-x*x),.57),lane=(p.v-.5)*2;
   const listeningX=cx+x*span*.48, listeningY=cy+size*(Math.sin(x*4.25+t*.8)*.032+lane*(.022+.19*Math.pow(Math.abs(x),.9)))*(1+s.energy*.42)+Math.sin(p.a*tau+t*.55)*size*.012;
   const speakingX=cx+x*span*(.46+.035*s.energy);
   const speakingY=cy+size*(Math.sin(x*6.4-t*1.85+p.a*.9)+.34*Math.sin(x*10.4+t*1.1))*env*(.045+s.energy*.18)+lane*size*env*(.036+.077*s.energy);
   const cluster=i%5,angle=cluster*tau/5+t*.14;
-  const orbit=size*(.29+.038*Math.sin(t*.57+cluster*1.3));
-  const localAngle=p.a*tau-t*.38,localRadius=Math.sqrt(p.b)*size*(.071+.023*Math.sin(t*.63+cluster));
+  const orbit=size*(.20+s.spread*.53+.038*Math.sin(t*.57+cluster*1.3));
+  const localAngle=p.a*tau-t*.38,localRadius=Math.sqrt(p.b)*size*(.055+s.spread*.10+.023*Math.sin(t*.63+cluster));
   const clusterX=cx+Math.cos(angle)*orbit+Math.cos(localAngle)*localRadius,clusterY=cy+Math.sin(angle)*orbit*.86+Math.sin(localAngle)*localRadius;
   const motionX=orbX+(listeningX-orbX)*s.listen+(speakingX-orbX)*s.speak+(clusterX-orbX)*s.loop;
   const motionY=orbY+(listeningY-orbY)*s.listen+(speakingY-orbY)*s.speak+(clusterY-orbY)*s.loop;
   const radius=clamp(size*.00635*(.55+p.z*.8)*(1+.24*s.energy),.8,2.6);
-  return {x:clamp(motionX,3,w-3),y:clamp(motionY,3,h-3),r:radius,alpha:clamp(s.opacity*(.52+.48*p.c)*(.88+.12*Math.sin(t*.7+p.a*tau))*(1-clamp(s.listen+s.speak,0,1)*Math.pow(Math.abs(x),8)),0,1),color:colors[Math.min(colors.length-1,Math.floor(p.u*colors.length))],cluster};
+  return {x:clamp(motionX,3,w-3),y:clamp(motionY,3,h-3),r:radius,alpha:clamp(s.opacity*(.52+.48*p.c)*(.88+.12*Math.sin(t*.7+p.a*tau))*(1-clamp(s.listen+s.speak,0,1)*Math.max(Math.pow(Math.abs(x),8),.9*Math.pow(1-Math.abs(x),18))),0,1),color:colors[Math.min(colors.length-1,Math.floor(p.u*colors.length))],cluster};
  });
 }
 const isActive=(phase:string)=>!['idle','unavailable','stopped'].includes(phase);

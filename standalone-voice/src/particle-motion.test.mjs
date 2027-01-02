@@ -55,3 +55,15 @@ test('direction transition preserves particle positions at identical travel',()=
  const a=motionTarget({phase:'speaking',level:.6}),b={...a,direction:-1};
  assert.deepEqual(particleFrame(400,220,10,a,.22),particleFrame(400,220,10,b,.22));
 });
+
+test('audio particles travel inward and outward on both sides of the axis',()=>{
+ const s=motionTarget({phase:'speaking',level:.5}),before=particleFrame(600,280,2,s,.1),after=particleFrame(600,280,2,s,.14);
+ const away=before.filter((p,i)=>p.alpha>.3&&after[i].alpha>.3&&Math.abs(after[i].x-300)>Math.abs(p.x-300));
+ assert.ok(away.length>200);assert.ok(away.some(p=>p.x<300));assert.ok(away.some(p=>p.x>300));
+});
+test('preparing audio uses a smaller constellation than thinking',()=>{
+ const a=motionTarget({phase:'thinking',level:1}),b=motionTarget({phase:'preparing_audio',level:1});
+ assert.ok(b.spread<a.spread);assert.equal(b.energy,0);
+ const radius=points=>points.reduce((sum,p)=>sum+Math.hypot(p.x-300,p.y-137.2),0)/points.length;
+ assert.ok(radius(particleFrame(600,280,2,b))<radius(particleFrame(600,280,2,a)));
+});
