@@ -1,0 +1,33 @@
+name: Capture bounded Nova voice motion rehearsal
+on:
+  push:
+    branches: [stage/voice-motion-preview-20270102]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    defaults:
+      run:
+        working-directory: standalone-voice
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false playwright@1.58.2
+      - run: npx --no-install playwright install --with-deps chromium
+      - run: mkdir -p public && cp -R ../frontend/public/fonts public/fonts
+      - run: node particle-motion-preview.mjs
+      - name: Encode silent browser recording and validate dimensions
+        run: |
+          ffmpeg -y -i motion-preview/nova-motion-capture.webm -an -c:v libx264 -preset fast -crf 20 -pix_fmt yuv420p -movflags +faststart motion-preview/Nova-Voice-Motion-Rehearsal.mp4
+          ffprobe -v error -show_entries stream=codec_type,width,height -show_entries format=duration -of json motion-preview/Nova-Voice-Motion-Rehearsal.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nova-voice-motion-rehearsal
+          path: standalone-voice/motion-preview/Nova-Voice-Motion-Rehearsal.mp4
+          retention-days: 1
+          if-no-files-found: error
