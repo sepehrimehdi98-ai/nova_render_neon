@@ -1,7 +1,7 @@
 name: Nova isolated LMS rehearsal
 on:
   push:
-    branches: ['stage/lms-rehearsal-20270102']
+    branches: ['stage/lms-legacy-exercise-20270102']
 permissions:
   contents: read
 jobs:
@@ -28,7 +28,7 @@ jobs:
       - name: Added regressions
         run: |
           node --test backend/test/local-apex-why.test.js
-          node --experimental-transform-types --test frontend/test/planner-order.test.mjs
+          node --experimental-transform-types --test frontend/test/planner-order.test.mjs frontend/test/legacy-exercise.test.mjs
       - name: Build all panel entry points
         run: npm run build:portals
       - name: Prepare browser

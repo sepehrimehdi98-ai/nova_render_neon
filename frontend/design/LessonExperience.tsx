@@ -1,3 +1,4 @@
+import {legacyExerciseMode} from './legacy-exercise';
 import {publicVideoPage} from './public-video';
 import QuestionCard from '../src/live/QuestionCard';
 import AssessmentReport from '../src/live/AssessmentReport';
@@ -10,7 +11,7 @@ import {LessonCover} from './LessonCover';
 import LessonCode from './LessonCode';
 import type {Row} from '../src/live/api';
 import './lesson-experience.css';
-export function displayBlocks(doc:Row){const blocks=[...doc.blocks];if(!blocks.some(b=>b.kind==='exercise')&&doc.exercise?.prompt)blocks.push({id:'legacy-exercise',kind:'exercise',title:'تمرین عملی',body:doc.exercise.prompt,starter:doc.exercise.starter});if(!blocks.some(b=>b.kind==='summary')&&doc.metadata?.summary)blocks.push({id:'legacy-summary',kind:'summary',title:'جمع‌بندی درس',body:doc.metadata.summary});return [...blocks.filter(b=>b.kind!=='summary'),...blocks.filter(b=>b.kind==='summary')];}
+export function displayBlocks(doc:Row){const blocks=[...doc.blocks];if(!blocks.some(b=>b.kind==='exercise')&&doc.exercise?.prompt)blocks.push({id:'legacy-exercise',kind:'exercise',title:'تمرین عملی',body:doc.exercise.prompt,starter:doc.exercise.starter,answerMode:legacyExerciseMode(doc)});if(!blocks.some(b=>b.kind==='summary')&&doc.metadata?.summary)blocks.push({id:'legacy-summary',kind:'summary',title:'جمع‌بندی درس',body:doc.metadata.summary});return [...blocks.filter(b=>b.kind!=='summary'),...blocks.filter(b=>b.kind==='summary')];}
 const icons:Record<string,any>={audio:Mic,video:Video,code:Code2,exercise:ListChecks,note:Lightbulb,summary:Sparkles,explanation:BookOpen,mcq:ListChecks};
 function Practice({block,preview,saved,onPractice,onRead}:{block:Row;preview:boolean;saved?:Row;onPractice?:(code:string,block:Row)=>Promise<Row>;onRead:()=>void}){
  const isText=block.answerMode==='text';

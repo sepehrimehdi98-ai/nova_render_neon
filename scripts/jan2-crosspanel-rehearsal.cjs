@@ -20,14 +20,32 @@ fs.mkdirSync(out,{recursive:true});
   await req('/login',{demoRole:role});
  }
  const {student:s,teacher:t,admin:a}=portals;const users=(await a.req('/users')).users,tid=users.find(u=>u.role==='teacher').id,sid=users.find(u=>u.role==='student').id;
- async function course(title,lesson,paragraph,question,options){
+ async function course(title,lesson,paragraph,question,options,exercise={prompt:'یک مثال مرتبط بنویسید.'}){
   const c=(await a.req('/courses',{title},201)).id;
   for(const userId of [tid,sid])await a.req('/courses/'+c+'/members',{userId,active:true});
-  const lid=(await t.req('/courses/'+c+'/lessons',{title:lesson,completion:{video:false,practice:false,quiz:false},blocks:[{id:'sample',kind:'text',title:'درس‌نامه',body:paragraph},{id:'note',kind:'note',title:'نکته',body:'ابتدا مفهوم را با یک مثال واقعی بررسی کنید.'}],exercise:{prompt:'یک مثال مرتبط بنویسید.'},quiz:[{prompt:question,options,correct:0}]},201)).id;
+  const lid=(await t.req('/courses/'+c+'/lessons',{title:lesson,completion:{video:false,practice:false,quiz:false},blocks:[{id:'sample',kind:'text',title:'درس‌نامه',body:paragraph},{id:'note',kind:'note',title:'نکته',body:'ابتدا مفهوم را با یک مثال واقعی بررسی کنید.'}],exercise,quiz:[{prompt:question,options,correct:0}]},201)).id;
   await t.req('/lessons/'+lid+'/publish',{draftRev:1});await a.req('/courses/'+c+'/status',{status:'published'});return {c,lid};
  }
  const bio=await course('زیست‌شناسی — دستگاه عصبی','ارتباط سلول‌های عصبی','نورون‌ها پیام‌های عصبی را منتقل می‌کنند. در محل ارتباط دو سلول عصبی، انتقال پیام می‌تواند به کمک پیام‌رسان شیمیایی انجام شود.','نورون چه کاری انجام می‌دهد؟',['انتقال پیام عصبی','ساخت استخوان']);
  const phy=await course('فیزیک — حرکت','سرعت و شتاب','سرعت تغییر مکان در واحد زمان است. شتاب تغییر سرعت در واحد زمان را بیان می‌کند.','واحد شتاب چیست؟',['متر بر مجذور ثانیه','نیوتن']);
+ const py=await course('برنامه‌نویسی پایتون','نمونه چاپ','دستور چاپ متن','نتیجه چیست؟',['۴۲','۰'],{prompt:'عدد ۴۲ را چاپ کن.',starter:'print(42)'});
+ // Verify the actual rendered legacy exercise types and practice API in the isolated browser.
+ await s.page.goto(s.url+'/lessons/view?id='+bio.lid+'&course='+bio.c);
+ const answer=s.page.getByRole('textbox',{name:'پاسخ تمرین',exact:true});await answer.waitFor();
+ assert.equal(await s.page.locator('.le-exercise .lesson-code-box').count(),0);
+ await s.page.locator('.le-exercise').scrollIntoViewIfNeeded();
+ await s.page.locator('.le-exercise').screenshot({path:path.join(out,'student-legacy-biology-exercise-desktop.png'),animations:'disabled'});
+ await s.page.setViewportSize({width:390,height:844});await s.page.locator('.le-exercise').screenshot({path:path.join(out,'student-legacy-biology-exercise-mobile.png'),animations:'disabled'});
+ await answer.fill('نورون حسی پیام را از پوست به نخاع منتقل می‌کند.');
+ const practice=s.page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/practice'));
+ await s.page.locator('.le-exercise').getByRole('button',{name:'ثبت تمرین و دریافت بازخورد'}).click();assert.ok((await practice).ok());
+ await s.page.locator('.le-feedback').getByText('تمرین برای مدرس ثبت شد.',{exact:true}).waitFor();
+ await s.page.setViewportSize({width:1440,height:1000});
+ await s.page.goto(s.url+'/lessons/view?id='+py.lid+'&course='+py.c);
+ const codeEditor=s.page.locator('.le-exercise .lesson-code-box');await codeEditor.waitFor();
+ assert.equal(await s.page.getByRole('textbox',{name:'پاسخ تمرین',exact:true}).count(),0);
+ await s.page.locator('.le-exercise').screenshot({path:path.join(out,'student-legacy-python-exercise.png'),animations:'disabled'});
+ console.log('legacy exercise: biology text accepted; Python editor preserved');
  const eid=(await t.req('/courses/'+bio.c+'/exams',{title:'آزمون دستگاه عصبی',questions:[{prompt:'نورون چه کاری انجام می‌دهد؟',options:['انتقال پیام عصبی','ساخت استخوان'],correct:0,points:20,explanation:'نورون پیام عصبی را منتقل می‌کند.'}],opensAt:new Date(Date.now()-60000).toISOString(),closesAt:new Date(Date.now()+3600000).toISOString(),durationMinutes:30,passScore:70,showResults:true,status:'published'},201)).id;
  await s.req('/exams/'+eid+'/start',{});await s.req('/exams/'+eid+'/submit',{answers:[0],revision:0});
  // Direct lesson link with an intentionally mismatched course query must retain actual lesson context.
