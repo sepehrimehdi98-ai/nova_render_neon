@@ -3,7 +3,7 @@ import {voiceReadyWithRecovery,type CheckReady} from './voice-readiness.ts';
 import {bounded,linked} from './voice-deadline.ts';
 export type VoicePhase='idle'|'listening'|'transcribing'|'thinking'|'preparing_audio'|'speaking'|'unavailable'|'stopped';
 export type VoiceAnswerPart={text:string;approved:boolean};
-export type VoiceDependencies={ready?:CheckReady; readinessRetryDelayMs?:number;readinessDeadlineMs?:number;answerIdleDeadlineMs?:number;answerTotalDeadlineMs?:number;speechDeadlineMs?:number;playbackDeadlineMs?:number;answer:(question:string,signal:AbortSignal)=>AsyncIterable<VoiceAnswerPart>;synthesize:(text:string,signal:AbortSignal)=>Promise<Blob>;play:(audio:Blob,signal:AbortSignal)=>Promise<void>;phase:(p:VoicePhase)=>void;onAnswer:(t:string)=>void;onSpoken?:(t:string)=>void;onError:(message:string)=>void;onAudioError?:(message:string)=>void};
+export type VoiceDependencies={playbackSignalsStart?:boolean;ready?:CheckReady; readinessRetryDelayMs?:number;readinessDeadlineMs?:number;answerIdleDeadlineMs?:number;answerTotalDeadlineMs?:number;speechDeadlineMs?:number;playbackDeadlineMs?:number;answer:(question:string,signal:AbortSignal)=>AsyncIterable<VoiceAnswerPart>;synthesize:(text:string,signal:AbortSignal)=>Promise<Blob>;play:(audio:Blob,signal:AbortSignal,onStarted?:()=>void)=>Promise<void>;phase:(p:VoicePhase)=>void;onAnswer:(t:string)=>void;onSpoken?:(t:string)=>void;onError:(message:string)=>void;onAudioError?:(message:string)=>void};
 const cancelled=(s:AbortSignal)=>{if(s.aborted)throw new DOMException('Cancelled','AbortError');};
 /** Playback queue owns a single request/turn. New microphone activity invalidates all stale outputs. */
 export class VoiceConversation {
@@ -56,7 +56,7 @@ export class VoiceConversation {
       playTail=previousPlayback.then(async()=>{
         const wav=await audio;if(!wav||playbackFailed||signal.aborted||id!==this.generation)return;
         const playback=linked(signal);
-        try{const pending=this.exclusive('playLease',playback.controller.signal,async()=>{cancelled(playback.controller.signal);playing=true;this.deps.onSpoken?.(segment);this.deps.phase('speaking');await this.deps.play(wav,playback.controller.signal);});await bounded(pending,signal,this.deps.playbackDeadlineMs??70000,'پخش صوت متوقف شد؛ متن پاسخ حفظ شده است.',()=>playback.controller.abort());}catch(e){if(!signal.aborted){audioFailed=true;playbackFailed=true;audioNotice(e instanceof Error&&e.message?e.message:'پخش صوت در دسترس نیست؛ متن پاسخ حفظ شده است.');}}
+        try{const pending=this.exclusive('playLease',playback.controller.signal,async()=>{cancelled(playback.controller.signal);const started=()=>{if(playback.controller.signal.aborted||signal.aborted||id!==this.generation||playing)return;playing=true;this.deps.onSpoken?.(segment);this.deps.phase('speaking');};if(!this.deps.playbackSignalsStart)started();await this.deps.play(wav,playback.controller.signal,started);});await bounded(pending,signal,this.deps.playbackDeadlineMs??70000,'پخش صوت متوقف شد؛ متن پاسخ حفظ شده است.',()=>playback.controller.abort());}catch(e){if(!signal.aborted){audioFailed=true;playbackFailed=true;audioNotice(e instanceof Error&&e.message?e.message:'پخش صوت در دسترس نیست؛ متن پاسخ حفظ شده است.');}}
         finally{playback.close();playing=false;if(id===this.generation&&!signal.aborted){this.deps.onSpoken?.('');this.deps.phase('preparing_audio');}}
       });
     };

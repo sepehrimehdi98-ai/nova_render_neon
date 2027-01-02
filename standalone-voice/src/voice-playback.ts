@@ -9,7 +9,7 @@ function waitAudio<T>(work:Promise<T>,signal:AbortSignal,ms:number,message:strin
     work.then(v=>complete(null,v),()=>complete(Error(message)));if(signal.aborted)cancel();
   });
 }
-export async function playInContext(context:AudioContext,blob:Blob,signal:AbortSignal,onLevel?:(level:number)=>void){
+export async function playInContext(context:AudioContext,blob:Blob,signal:AbortSignal,onLevel?:(level:number)=>void,onStarted?:()=>void){
   if(signal.aborted)return;
   if(context.state!=='running')await waitAudio(context.resume(),signal,2500,'پخش صوت در مرورگر فعال نشد؛ متن پاسخ حفظ شده است.');
   if(signal.aborted)return;
@@ -23,6 +23,6 @@ export async function playInContext(context:AudioContext,blob:Blob,signal:AbortS
     const finish=(error?:Error)=>{if(done)return;done=true;clearTimeout(watchdog);cancelAnimationFrame(frame);signal.removeEventListener('abort',cancel);source.onended=null;source.disconnect();analyser.disconnect();onLevel?.(0);if(error)reject(error);else resolve();};
     const cancel=()=>{try{source.stop();}catch{}finish();};source.onended=()=>finish();signal.addEventListener('abort',cancel,{once:true});
     watchdog=setTimeout(()=>{source.onended=null;try{source.stop();}catch{}finish(Error('پخش صوت کامل نشد؛ متن پاسخ حفظ شده است.'));},Math.ceil(decoded.duration*1000)+2500);
-    try{if(signal.aborted)cancel();else{source.start();tick();}}catch{finish(Error('پخش صوت در مرورگر ممکن نشد؛ متن پاسخ حفظ شده است.'));}
+    try{if(signal.aborted)cancel();else{source.start();onStarted?.();tick();}}catch{finish(Error('پخش صوت در مرورگر ممکن نشد؛ متن پاسخ حفظ شده است.'));}
   });
 }
