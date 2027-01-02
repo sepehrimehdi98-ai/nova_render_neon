@@ -29,3 +29,19 @@ test('interruption clears the old spoken highlight and the next answer highlight
  c.start();const first=c.submit('پرسش نخست');await ready;c.interrupt();assert.equal(spoken.at(-1),'');answer='';cursor=0;
  assert.equal(await first,false);assert.equal(await c.submit('پرسش دوم'),true);assert.equal(spoken.at(-1),'');assert.equal(spoken.filter(Boolean).at(-1),'نتیجهٔ پرسش دوم کامل است.');assert.equal(phases.at(-1),'listening');c.stop();
 });
+
+test('speech begins only after decoder and source start, never on a failed or canceled decode', async()=>{
+ const {playInContext}=await import('./src/voice-playback.ts');const events=[];let resolveDecode,rejectDecode,source;
+ const make=()=>{resolveDecode=undefined;rejectDecode=undefined;source=undefined;return {state:'running',destination:{},decodeAudioData:()=>new Promise((resolve,reject)=>{resolveDecode=resolve;rejectDecode=reject}),createBufferSource(){source={connect(){},disconnect(){},start(){events.push('actual-start')},stop(){},onended:null};return source;},createAnalyser(){return {fftSize:256,connect(){},disconnect(){},getFloatTimeDomainData(){}}}}};
+ let ctx=make();const wait=ms=>new Promise(r=>setTimeout(r,ms));const until=async predicate=>{for(let i=0;i<200&&!predicate();i++)await wait(5);assert.ok(predicate(),'playback test event timed out')};
+ const oldRAF=globalThis.requestAnimationFrame,oldCAF=globalThis.cancelAnimationFrame;
+ globalThis.requestAnimationFrame=()=>1;globalThis.cancelAnimationFrame=()=>{};
+ const c=new VoiceConversation({playbackSignalsStart:true,answer:async function*(){yield {text:'آب به بخار تبدیل می‌شود.',approved:true}},synthesize:async()=>new Blob(['fake']),play:(b,s,onStarted)=>playInContext(ctx,b,s,undefined,onStarted),phase:p=>events.push(p),onAnswer:()=>events.push('text'),onSpoken:t=>events.push(t?'highlight':'clear'),onError:e=>events.push('error'),onAudioError:e=>events.push('audio-error')});
+ try{
+  c.start();let t=c.submit('تبخیر چیست؟');await until(()=>resolveDecode);
+  assert(!events.includes('speaking'));assert(!events.includes('highlight'));resolveDecode({duration:1});await until(()=>events.includes('speaking'));
+  assert(events.indexOf('actual-start')>=0&&events.indexOf('actual-start')<events.indexOf('speaking'));assert(events.indexOf('actual-start')<events.indexOf('highlight'));source.onended();await t;assert.equal(events.at(-1),'listening');
+  events.length=0;ctx=make();t=c.submit('پس چرا؟');await until(()=>rejectDecode);rejectDecode(Error('corrupt'));await t;assert(!events.includes('speaking'));assert(!events.includes('highlight'));assert(events.includes('audio-error'));assert.equal(events.at(-1),'listening');
+  events.length=0;ctx=make();t=c.submit('چرا لباس خشک می‌شود؟');await until(()=>resolveDecode);c.interrupt();resolveDecode({duration:1});await t;await wait(10);assert(!events.includes('actual-start'));assert(!events.includes('highlight'));assert.equal(events.at(-1),'listening');
+ }finally{c.stop();globalThis.requestAnimationFrame=oldRAF;globalThis.cancelAnimationFrame=oldCAF;}
+});
