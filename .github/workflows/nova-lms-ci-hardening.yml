@@ -1,0 +1,66 @@
+name: Nova LMS isolated build and role smoke gate
+on:
+  push:
+    branches: [stage/lms-ci-hardening-20270102]
+permissions:
+  contents: read
+concurrency:
+  group: nova-lms-cpu-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      NODE_ENV: development
+      DATABASE_URL: ''
+      OPENROUTER_API_KEY: ''
+      OPEN_AI_KEY: ''
+      OPENAI_API_KEY: ''
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.24.0'
+      - name: Validate fixture syntax and workflow before packages
+        run: |
+          set -o pipefail
+          mkdir -p ci-diagnostics
+          ruby -rpsych -e 'ARGV.each { |f| Psych.parse_file(f); puts "YAML verified: #{f}" }' .github/workflows/*.yml | tee ci-diagnostics/yaml.log
+          node scripts/ci-preflight.cjs scripts backend frontend | tee ci-diagnostics/preflight.json
+      - name: Install exact lockfiles without deployment or provider credentials
+        run: |
+          set -o pipefail
+          npm ci --no-audit --no-fund 2>&1 | tee ci-diagnostics/root-install.log
+          npm --prefix backend ci --no-audit --no-fund 2>&1 | tee ci-diagnostics/backend-install.log
+          npm --prefix frontend ci --no-audit --no-fund 2>&1 | tee ci-diagnostics/frontend-install.log
+      - name: Build all three role portals and shared backend static assets
+        run: |
+          set -o pipefail
+          npm run build 2>&1 | tee ci-diagnostics/build.log
+          npm run build:portals 2>&1 | tee ci-diagnostics/portal-build.log
+      - name: Run existing LMS automated tests
+        run: |
+          set -o pipefail
+          npm test 2>&1 | tee ci-diagnostics/tests.log
+      - name: Real browser role dashboard smoke test against isolated in-memory backend
+        run: |
+          set -o pipefail
+          npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.58.2
+          npx --no-install playwright install --with-deps chromium
+          node scripts/ci-lms-browser.mjs 2>&1 | tee ci-diagnostics/browser.log
+      - name: Candidate gate requires six actual screenshot checks
+        run: |
+          node -e "const r=require('./ci-diagnostics/lms-browser.json');if(r.result!=='pass'||r.results.length!==6)process.exit(1)"
+          for role in student teacher admin; do
+            test -s ci-diagnostics/lms-screens/$role-desktop.png
+            test -s ci-diagnostics/lms-screens/$role-mobile.png
+          done
+          echo "All three built portals checked; no deployment performed."
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nova-lms-ci-diagnostics
+          path: ci-diagnostics/
+          retention-days: 7
+          if-no-files-found: warn
