@@ -19,7 +19,7 @@ try{
  const result=await page.evaluate(async()=>{
   const seen=new Set(),began=performance.now();let ticks=0;
   // Controlled test levels, with short natural syllable peaks and phrase gaps. No audio or live user data.
-  function speech(t,offsets){return Math.min(.95,offsets.reduce((sum,c,i)=>sum+(.38+(i%3)*.17)*Math.exp(-((t-c)/(.09+(i%2)*.025))**2),0))}
+  function speech(t,offsets){return Math.min(.95,offsets.reduce((sum,c,i)=>sum+(.38+(i%3)*.17)*Math.exp(-Math.pow((t-c)/(.09+(i%2)*.025),2)),0))}
   return new Promise(resolve=>{
    function tick(now){
     const t=(now-began)/1000;let phase='listening',level=0;
