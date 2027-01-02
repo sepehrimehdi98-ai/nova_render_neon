@@ -4,7 +4,13 @@ await writeFile(fixture,markup);let server,browser;
 try{
  await mkdir('extended-orb-output',{recursive:true});await mkdir('extended-orb-recordings',{recursive:true});
  server=await createServer({server:{host:'127.0.0.1',port:4178,strictPort:true}});await server.listen();browser=await chromium.launch({args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader']});
- const results=[];
+ const results=[],visual=[];
+ async function verifyPixels(page,indicator,kind,phase,path){
+  const box=await indicator.boundingBox(),shot=await page.screenshot(path?{path}:{});
+  const sample=await page.evaluate(async({data,b})=>{const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0)),bitmap=await createImageBitmap(new Blob([bytes],{type:'image/png'}));const canvas=document.createElement('canvas'),x=Math.floor(b.x),y=Math.floor(b.y);canvas.width=Math.floor(b.width);canvas.height=Math.floor(b.height);const ctx=canvas.getContext('2d');ctx.drawImage(bitmap,x,y,canvas.width,canvas.height,0,0,canvas.width,canvas.height);const a=ctx.getImageData(0,0,canvas.width,canvas.height).data;let count=0,central=0;for(let i=0;i<a.length;i+=4){if(Math.min(a[i],a[i+1],a[i+2])<223&&Math.max(a[i],a[i+1],a[i+2])-Math.min(a[i],a[i+1],a[i+2])>15){count++;const p=i/4,px=p%canvas.width,py=Math.floor(p/canvas.width),dx=(px-canvas.width/2)/(canvas.width/2),dy=(py-canvas.height/2)/(canvas.height/2);if(Math.hypot(dx,dy)<.8)central++;}}return{count,central,width:canvas.width,height:canvas.height};},{data:shot.toString('base64'),b:box});
+  visual.push({kind,phase,...sample});console.log('VISIBLE '+JSON.stringify({kind,phase,...sample}));assert.ok(sample.count>=130&&sample.central>=60,kind+' '+phase+' empty or edge-only visual: '+JSON.stringify(sample));
+ }
+
  for(const kind of ['particles','aura','swarm','neural','dots']){
   const ctx=await browser.newContext({viewport:{width:390,height:844},deviceScaleFactor:1});
   const page=await ctx.newPage(),errors=[];page.on('pageerror',e=>errors.push(String(e)));
@@ -21,13 +27,14 @@ try{
     }requestAnimationFrame(tick);});
   });
   assert.deepEqual(result.phases,['listening','thinking','preparing_audio','speaking']);assert.ok(result.ticks>30);results.push({kind,...result});console.log('BENCHMARK '+JSON.stringify({kind,...result}));
-  if(['swarm','neural','dots'].includes(kind))for(const [p,l] of [['listening',.56],['thinking',0],['speaking',.72]]){
+  if(['swarm','neural','dots'].includes(kind))for(const [p,l,label] of [['listening',.56,'listening'],['thinking',0,'thinking'],['preparing_audio',0,'preparing_audio'],['speaking',.72,'speaking'],['listening',.28,'listening-return']]){
     await page.evaluate(([p,l])=>window.setPreview(p,l),[p,l]);await page.waitForTimeout(650);
-    const box=await indicator.boundingBox(),msg=await page.locator('.messages').boundingBox();assert.ok(box.x>=0&&box.x+box.width<=390&&box.y>=0&&box.y+box.height<=844&&msg.height>=80);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:'extended-orb-output/390-'+kind+'-'+p+'.png'});
+    const box=await indicator.boundingBox(),msg=await page.locator('.messages').boundingBox();assert.ok(box.x>=0&&box.x+box.width<=390&&box.y>=0&&box.y+box.height<=844&&msg.height>=80);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await verifyPixels(page,indicator,kind,label,'extended-orb-output/390-'+kind+'-'+label+'.png');
   }
+  if(kind==='swarm'){await page.evaluate(()=>window.setPreview('speaking',1));await page.waitForTimeout(5000);await verifyPixels(page,indicator,kind,'sustained-loud','extended-orb-output/390-swarm-sustained-loud.png');await page.evaluate(()=>window.setPreview('thinking',0));await page.waitForTimeout(1000);await verifyPixels(page,indicator,kind,'post-speech-thinking','extended-orb-output/390-swarm-post-speech-thinking.png');await page.evaluate(()=>window.setPreview('listening',0));await page.waitForTimeout(1000);await verifyPixels(page,indicator,kind,'post-speech-listening','extended-orb-output/390-swarm-post-speech-listening.png');}
   assert.deepEqual(errors,[]);await ctx.close();
  }
- await writeFile('extended-orb-output/benchmark.json',JSON.stringify(results,null,2)); 
+ await writeFile('extended-orb-output/benchmark.json',JSON.stringify(results,null,2));await writeFile('extended-orb-output/visual-content.json',JSON.stringify(visual,null,2)); 
  // Record only the new source options after an apples-to-apples unrecorded cadence test.
  for(const kind of ['swarm','neural','dots']){
   const ctx=await browser.newContext({viewport:{width:390,height:844},deviceScaleFactor:1,recordVideo:{dir:'extended-orb-recordings',size:{width:390,height:844}}});

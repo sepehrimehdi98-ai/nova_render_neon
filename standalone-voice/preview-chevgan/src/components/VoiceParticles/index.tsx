@@ -122,15 +122,15 @@ export function VoiceParticles({
                     const angle = Math.atan2(dy, dx);
 
                     // Spiral in
-                    const targetRadius = size*.20 + vol*size*.16;
-                    const force = (dist - targetRadius) * 0.05;
+                    const targetRadius = size*.20 + vol*size*.12;
+                    const force = (dist - targetRadius) * 0.14;
 
                     p.vx += Math.cos(angle) * -force * 0.1;
                     p.vy += Math.sin(angle) * -force * 0.1;
 
                     // Rotate
-                    p.vx += Math.sin(angle) * 2 * speed;
-                    p.vy += -Math.cos(angle) * 2 * speed;
+                    p.vx += Math.sin(angle) * 0.35 * speed;
+                    p.vy += -Math.cos(angle) * 0.35 * speed;
 
                     // Damping
                     p.vx *= 0.9;
@@ -145,8 +145,10 @@ export function VoiceParticles({
                     const dist = Math.sqrt(dx * dx + dy * dy);
                     const angle = Math.atan2(dy, dx);
 
-                    const pulseForce = vol * 15 * speed; // bounded outward travel within the Nova stage
-                    const returnForce = (dist - 100) * 0.05;
+                    // Same outward-force/restoring-force model as upstream, scaled to canvas size.
+                    // Equilibrium radius must remain within the canvas even under sustained speech.
+                    const pulseForce = vol * 1.8 * speed;
+                    const returnForce = (dist - size*.23) * 0.09;
 
                     p.vx += Math.cos(angle) * (pulseForce - returnForce) * 0.1;
                     p.vy += Math.sin(angle) * (pulseForce - returnForce) * 0.1;
@@ -167,6 +169,10 @@ export function VoiceParticles({
                     p.y = centerY + Math.sin(angle + 0.1 * speed) * (dx * dx + dy * dy) ** 0.5;
                 }
 
+                // Soft radial safety boundary: keep points visible on a finite white canvas.
+                // The original swirl, outward pulse and orbit remain unchanged in principle.
+                const ox=p.x-centerX,oy=p.y-centerY,rad=Math.hypot(ox,oy),maxRad=size*.40;
+                if(rad>maxRad){const nx=ox/rad,ny=oy/rad;p.x=centerX+nx*maxRad;p.y=centerY+ny*maxRad;const outward=p.vx*nx+p.vy*ny;if(outward>0){p.vx-=outward*nx*1.35;p.vy-=outward*ny*1.35;}}
                 // Draw particle
                 ctx.beginPath();
                 ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
