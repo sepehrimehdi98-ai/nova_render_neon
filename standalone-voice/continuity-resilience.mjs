@@ -126,3 +126,39 @@ test('integrated automatic voice session: real HTTP routes, ASR recovery, provid
   assert.equal(questions.length,4);assert.deepEqual(questions,[q1,q2,q3,q4]);
  }finally{m.stop();c.stop();app.closeAllConnections();await new Promise(r=>app.close(r))}
 });
+
+test('Modal cached timeout then 6.5s CPU cold probe recovers, text stays immediate, next turn warm; never duplicate synthesis', {timeout:30000}, async()=>{
+ const env={NOVA_DEMO_ACCESS_CODE:'cold-fixture-code-1234',NOVA_LOCAL_FALLBACK_ENABLED:'true',NOVA_CHAT_SESSION_TURNS:'20',NOVA_VOICE_ENABLED:'true',NOVA_VOICE_PROVIDER:'modal-stage',NOVA_VOICE_ORIGIN:'https://fixture.modal.run',NOVA_VOICE_SHARED_SECRET:'x'.repeat(48),NOVA_MODAL_PROXY_KEY:'fixture-proxy-key',NOVA_MODAL_PROXY_SECRET:'fixture-proxy-secret-1234'};
+ let probes=0,remoteAudio=0,readyCalls=0,phase='',answer='',plays=0;const errors=[],notices=[],durations=[];
+ const wait=ms=>new Promise(r=>setTimeout(r,ms));
+ const json=o=>new Response(JSON.stringify(o),{headers:{'content-type':'application/json'}});
+ const wav=()=>{const b=Buffer.alloc(4844);b.write('RIFF');b.writeUInt32LE(b.length-8,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(24000,24);b.writeUInt32LE(48000,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(4800,40);b.writeInt16LE(4096,44);return b;};
+ const app=createServer({env,upstreamFetch:async(url,opt)=>{
+   if(url===env.NOVA_VOICE_ORIGIN+'/healthz'){
+    assert.equal(opt.method,'GET');probes++;
+    if(probes===1)return json({ready:false,voice:'chatterbox-persian',code:'voice_timeout'});
+    await new Promise((resolve,reject)=>{const cancel=()=>{clearTimeout(timer);reject(Error('aborted'))};const timer=setTimeout(()=>{opt.signal.removeEventListener('abort',cancel);resolve()},6500);opt.signal.addEventListener('abort',cancel,{once:true})});
+    return json({ready:true,voice:'chatterbox-persian'});
+   }
+   assert.equal(url,env.NOVA_VOICE_ORIGIN+'/synthesize');remoteAudio++;return new Response(wav(),{headers:{'content-type':'audio/wav'}});
+ }});
+ app.listen(0,'127.0.0.1');await new Promise(r=>app.once('listening',r));const url='http://127.0.0.1:'+app.address().port;
+ const post=(path,data,cookie='',signal)=>fetch(url+path,{method:'POST',headers:{origin:url,'content-type':'application/json',cookie},body:JSON.stringify(data),signal});
+ let c;
+ try{
+  const cookie=(await post('/api/unlock',{code:env.NOVA_DEMO_ACCESS_CODE})).headers.get('set-cookie').split(';')[0];
+  const status=await(await fetch(url+'/api/status',{headers:{cookie}})).json();assert.equal(status.voiceReadinessDeadlineMs,13000);
+  const seed=await(await fetch(url+'/api/voice/ready',{headers:{cookie}})).json();assert.equal(seed.code,'voice_timeout');assert.equal(probes,1);
+  c=new VoiceConversation({readinessDeadlineMs:status.voiceReadinessDeadlineMs,
+   ready:async signal=>{readyCalls++;const began=performance.now();const body=await(await fetch(url+'/api/voice/ready',{headers:{cookie},signal})).json();durations.push(performance.now()-began);return body;},
+   answer:async function*(q,signal){const r=await post('/api/chat',{question:q,topic:'general',voice:true},cookie,signal);assert.equal(r.status,200);for(const block of (await r.text()).split('\n\n')){const e=block.match(/^event: (.+)$/m)?.[1],d=block.match(/^data: (.+)$/m)?.[1];if(e==='delta'&&d)yield{text:JSON.parse(d).text,approved:true};}},
+   synthesize:async(t,signal)=>{const r=await post('/api/synthesize',{text:t},cookie,signal);assert.equal(r.status,200);return r.blob();},play:async b=>{assert.equal(Buffer.from(await b.arrayBuffer()).toString('ascii',0,4),'RIFF');plays++;},
+   phase:p=>phase=p,onAnswer:t=>answer=t,onError:e=>errors.push(e),onAudioError:e=>notices.push(e)});
+  c.start();const pending=c.submit('تبخیر چیست؟');
+  // Local text should appear before the 3.2s retry backoff or slow probe completes.
+  for(let i=0;i<100&&!answer;i++)await wait(10);assert.match(answer,/بخار/);assert.equal(remoteAudio,0);assert.equal(probes,1);
+  assert.equal(await pending,true);assert.equal(probes,2);assert.equal(readyCalls,2);assert.equal(remoteAudio,1);assert.equal(plays,1);assert.equal(phase,'listening');assert.ok(durations[1]>=6400&&durations[1]<13000);
+  answer='';assert.equal(await c.submit('پس چرا لباس خیس خشک می‌شود؟'),true);assert.match(answer,/لباس/);assert.equal(probes,2);assert.equal(readyCalls,3);assert.equal(remoteAudio,2);assert.equal(plays,2);assert.equal(phase,'listening');assert.ok(durations[2]<1000);assert.deepEqual(errors,[]);assert.deepEqual(notices,[]);
+  console.log('CPU cold simulated readiness durations ms:',durations.map(Math.round));
+ }finally{c?.stop();app.closeAllConnections();await new Promise(r=>app.close(r))}
+});

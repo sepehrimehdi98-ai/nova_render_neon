@@ -32,24 +32,25 @@ function config(env=process.env){
  if(u.protocol!=='https:'||u.origin!==base||u.username||u.password||u.port||!u.hostname.includes('.')||/^(?:localhost|\d+\.\d+\.\d+\.\d+)$/.test(u.hostname)||!/^[A-Za-z0-9_-]{32,128}$/.test(key))throw err(503,'سرویس صوتی آماده نیست.');
  const provider=env.NOVA_VOICE_PROVIDER||'portable';
  if(!['portable','modal-stage'].includes(provider))throw err(503,'سرویس صوتی آماده نیست.');
- let modalHeaders={},timeout=12000;
+ let modalHeaders={},timeout=12000,healthTimeout=3000;
  if(provider==='modal-stage'){
   const proxyKey=env.NOVA_MODAL_PROXY_KEY||'',proxySecret=env.NOVA_MODAL_PROXY_SECRET||'';
   if(!u.hostname.endsWith('.modal.run')||!/^[A-Za-z0-9_-]{8,256}$/.test(proxyKey)||!/^[A-Za-z0-9_-]{16,256}$/.test(proxySecret))throw err(503,'سرویس صوتی آماده نیست.');
-  modalHeaders={'Modal-Key':proxyKey,'Modal-Secret':proxySecret};timeout=70000;
+  modalHeaders={'Modal-Key':proxyKey,'Modal-Secret':proxySecret};timeout=70000;healthTimeout=9000;
  }
- return {url:u.origin+'/synthesize',key,modalHeaders,timeout,...(provider==='modal-stage'||env.NOVA_VOICE_HEALTH_REQUIRED==='true'?{healthUrl:u.origin+'/healthz'}:{})};
+ return {url:u.origin+'/synthesize',key,modalHeaders,timeout,healthTimeout,...(provider==='modal-stage'||env.NOVA_VOICE_HEALTH_REQUIRED==='true'?{healthUrl:u.origin+'/healthz'}:{})};
 }
 // Readiness is an authenticated CPU-only health request, never synthesis or GPU warmup.
-async function ready(cfg,{fetcher=fetch,signal,timeout=3000}={}){
+async function ready(cfg,{fetcher=fetch,signal,timeout=cfg?.healthTimeout??3000}={}){
  if(!cfg)return {ready:false,code:'voice_unconfigured'};
  if(!cfg.healthUrl)return {ready:true,code:'configured_unprobed'};
- const c=new AbortController(),abort=()=>c.abort(),timer=setTimeout(abort,Math.min(3000,Math.max(1,timeout)));
+ const c=new AbortController(),abort=()=>c.abort(),timer=setTimeout(abort,Math.min(cfg.healthTimeout===9000?9000:3000,Math.max(1,timeout)));
  signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();
  try{
   const r=await fetcher(cfg.healthUrl,{method:'GET',redirect:'error',headers:{authorization:'Bearer '+cfg.key,accept:'application/json',...(cfg.modalHeaders||{})},signal:c.signal});
   if(r.status===401||r.status===403)return {ready:false,code:'voice_auth'};
-  if(!r.ok||r.headers.get('content-type')?.split(';')[0]!=='application/json'||!r.body)return {ready:false,code:'voice_unavailable'};
+  if(!r.ok){const failure=await upstreamError(r);return {ready:false,code:failure.voiceCode};}
+  if(r.headers.get('content-type')?.split(';')[0]!=='application/json'||!r.body)return {ready:false,code:'voice_unavailable'};
   const chunks=[];let total=0;for await(const chunk of r.body){total+=chunk.byteLength;if(total>1024){c.abort();return {ready:false,code:'voice_unavailable'};}chunks.push(Buffer.from(chunk));}
   const d=JSON.parse(Buffer.concat(chunks).toString('utf8'));
   if(d.ready===true&&d.voice==='chatterbox-persian')return {ready:true,code:'ready'};

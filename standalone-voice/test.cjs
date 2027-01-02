@@ -307,3 +307,15 @@ test('failed durable quota check cannot be bypassed via readiness',async()=>{
  const v=require('./server/voice-worker.js'),cfg={...v.config(env),healthUrl:'https://voice.example.com/healthz'};let hits=0;
  for(const code of ['voice_budget_exhausted','voice_budget_unavailable']){const result=await v.ready(cfg,{fetcher:async()=>{hits++;return new Response(JSON.stringify({ready:false,voice:'chatterbox-persian',code}),{headers:{'content-type':'application/json'}})}});assert.deepEqual(result,{ready:false,code});}assert.equal(hits,2);
 });
+
+test('readiness deadlines are provider-specific; HTTP quota and authentication failures are permanent', async()=>{
+ const v=require('./server/voice-worker.js');
+ const portable=v.config({...env,NOVA_VOICE_HEALTH_REQUIRED:'true'}),modal=v.config({...env,NOVA_VOICE_PROVIDER:'modal-stage',NOVA_VOICE_ORIGIN:'https://example.modal.run',NOVA_MODAL_PROXY_KEY:'a'.repeat(12),NOVA_MODAL_PROXY_SECRET:'b'.repeat(24)});
+ assert.equal(portable.healthTimeout,3000);assert.equal(modal.healthTimeout,9000);
+ for(const [status,body,code] of [[429,{error:'voice_budget_exhausted'},'voice_budget_exhausted'],[503,{error:'voice_budget_unavailable'},'voice_budget_unavailable'],[429,{},'voice_busy'],[401,{},'voice_auth']]){
+  let calls=0;assert.deepEqual(await v.ready(modal,{fetcher:async()=>{calls++;return new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json'}})}}),{ready:false,code});assert.equal(calls,1);
+ }
+ const waitAbort=(_,o)=>new Promise((resolve,reject)=>o.signal.addEventListener('abort',()=>reject(Error('aborted')),{once:true}));
+ const start=performance.now();assert.deepEqual(await v.ready(portable,{timeout:9000,fetcher:waitAbort}),{ready:false,code:'voice_timeout'});
+ const elapsed=performance.now()-start;assert.ok(elapsed>=2900&&elapsed<4500);
+});
