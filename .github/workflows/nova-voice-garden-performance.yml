@@ -1,0 +1,28 @@
+name: Voice Garden bounded browser performance
+on:
+  push:
+    branches: [stage/voice-garden-performance-20270102]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: standalone-voice
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false playwright@1.58.2 three@0.170.0
+      - run: npx --no-install playwright install --with-deps chromium
+      - run: node garden-performance.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nova-voice-garden-performance
+          path: standalone-voice/garden-screens/
+          retention-days: 1

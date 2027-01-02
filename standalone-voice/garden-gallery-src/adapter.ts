@@ -8,7 +8,7 @@ import {createParticleInstancedField,applyInstancedLiveUniforms,uniform} from '.
 import {parsePalette} from './palettes';
 import {Backdrop} from './Backdrop';
 type Mode='original'|'white'|'optical';
-export function mountGarden(canvas:HTMLCanvasElement,mode:Mode){
+export function mountGarden(canvas:HTMLCanvasElement,mode:Mode,{count:configuredCount=24000,dpr=.7,bench=false}={}){
  const context=canvas.getContext('webgl2',{alpha:false,antialias:false,preserveDrawingBuffer:true,powerPreference:'high-performance'});
  if(!context)throw new Error('WebGL2 unavailable');
  const renderer=new THREE.WebGLRenderer({canvas,context,alpha:false,antialias:false});
@@ -16,7 +16,7 @@ export function mountGarden(canvas:HTMLCanvasElement,mode:Mode){
  renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
  const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(52,1,.5,400);
  const white=mode==='white';scene.background=new THREE.Color(white?0xffffff:0x0a0a0f);
- const count=canvas.clientWidth<420?14000:24000;
+ const count=configuredCount;
  const field=createParticleInstancedField(count,count);scene.add(field.mesh);
  const palette=parsePalette(white?'#123458,#007f82,#148d8c,#613ac6':'aurora')!;
  palette.forEach((c,i)=>uniform(field.material,'uPal'+i).value.setRGB(...c));
@@ -27,21 +27,21 @@ export function mountGarden(canvas:HTMLCanvasElement,mode:Mode){
  if(composer&&pass){composer.addPass(new RenderPass(scene,camera));composer.addPass(new AfterimagePass(.8));composer.addPass(pass);composer.addPass(new OutputPass());}
  let backdrop:Backdrop|null=null;
  if(mode==='original'){backdrop=new Backdrop();backdrop.bake(renderer,canvas.clientWidth,canvas.clientHeight);scene.add(backdrop.mesh);}
- let t=0,last=0,energy=0,frame=0,alive=true,phase='listening',targetEnergy=0,previous=performance.now(),frames=0;
+ let t=0,last=0,energy=0,frame=0,alive=true,phase='listening',targetEnergy=0,previous=performance.now(),frames=0;let samples:number[]=[];let measure=false;let begin=0;
  const set=(p:string,l:number)=>{phase=p;targetEnergy=['listening','speaking'].includes(p)?Math.min(1,Math.max(0,l)):0;};
  const animate=(now:number)=>{
   if(!alive)return;const dt=last?Math.min(80,now-last):16;last=now;t+=dt/1000;
   energy+=(targetEnergy-energy)*(1-Math.exp(-dt/(targetEnergy>energy?48:125)));
-  const w=Math.min(620,canvas.clientWidth),h=Math.min(390,canvas.clientHeight);
+  const w=Math.max(2,Math.round(Math.min(620,canvas.clientWidth)*dpr)),h=Math.max(2,Math.round(Math.min(390,canvas.clientHeight)*dpr));
   if(canvas.width!==w||canvas.height!==h){renderer.setSize(w,h,false);composer?.setSize(w,h);}
   camera.aspect=w/h;
   const orbit=t*.05+.22;camera.position.set(Math.cos(orbit),.94+Math.sin(orbit*.7)*.06,Math.sin(orbit)).normalize().multiplyScalar(Math.max(112,56/(Math.tan(THREE.MathUtils.degToRad(26))*camera.aspect)));
   camera.lookAt(target);camera.updateProjectionMatrix();camera.getWorldPosition(eye);
   const processing=phase==='thinking'?.29:phase==='preparing_audio'?.15:0;
-  applyInstancedLiveUniforms(field.material,{u_time:t,u_audioRMS:energy,u_colorShift:phase==='speaking'?.45:phase==='thinking'?.7:0,u_density:1+energy*.35,u_coherence:.88-processing,u_spectralCentroid:0,u_dominantFreq:0,u_beat:0},{dispersion:.7+energy*.045,particleSize:(white?1.5:1.55)+energy*.42,flowSpeed:1},eye);
-  backdrop?.setOrbit(orbit);if(composer)composer.render();else renderer.render(scene,camera);
+  applyInstancedLiveUniforms(field.material,{u_time:t,u_audioRMS:energy,u_colorShift:phase==='speaking'?.45:phase==='thinking'?.7:0,u_density:1+energy*.35,u_coherence:.88-processing,u_spectralCentroid:0,u_dominantFreq:0,u_beat:0},{dispersion:.7+energy*.045,particleSize:(1.55*Math.pow(24000/count,.31))+energy*.42,flowSpeed:1},eye);
+  backdrop?.setOrbit(orbit);const start=performance.now();if(composer)composer.render();else renderer.render(scene,camera);if(bench&&measure){context.finish();samples.push(performance.now()-start);}
   frames++;if(now-previous>1000){canvas.dataset.fps=(frames*1000/(now-previous)).toFixed(1);frames=0;previous=now;}
   canvas.dataset.energy=energy.toFixed(3);canvas.dataset.frames=String(Number(canvas.dataset.frames??0)+1);frame=requestAnimationFrame(animate);
  };frame=requestAnimationFrame(animate);
- return {set,dispose(){alive=false;cancelAnimationFrame(frame);field.dispose();backdrop?.dispose();composer?.dispose();renderer.dispose();}};
+ return {set,startBenchmark(){samples=[];begin=performance.now();measure=true;},finishBenchmark(){measure=false;const elapsed=performance.now()-begin;const sorted=[...samples].sort((a,b)=>a-b);return {count,dpr,elapsed,frames:samples.length,actualFps:samples.length*1000/elapsed,p50:sorted[Math.floor(sorted.length*.5)]??0,p95:sorted[Math.floor(sorted.length*.95)]??0};},dispose(){alive=false;cancelAnimationFrame(frame);field.dispose();backdrop?.dispose();composer?.dispose();renderer.dispose();}};
 }
