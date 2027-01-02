@@ -1,0 +1,17 @@
+name: Nova benchmark oracle and phase timing (mocked only)
+on:
+  push:
+    branches: [stage/ai-benchmark-instrumentation-20270102]
+permissions:
+  contents: read
+jobs:
+  unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Run mocked benchmark only
+        run: node --test backend/test/ai-benchmark.test.js
