@@ -87,10 +87,16 @@ jobs:
         run: |
           set -o pipefail
           node particle-browser-rehearsal.mjs 2>&1 | tee ci-diagnostics/browser.log
+      - name: Twelve turns of actual browser WebAudio with controlled inputs
+        run: |
+          set -o pipefail
+          node long-flow-browser-rehearsal.mjs 2>&1 | tee ci-diagnostics/long-flow-browser.log
       - name: Require actual browser evidence
         run: |
           test -s wave-test-screens/390-actual-idle.png
           test -s wave-test-screens/1440-speaking.png
+          test -s wave-test-screens/long-flow-browser.json
+          node -e "const r=require('./wave-test-screens/long-flow-browser.json');if(r.result!=='pass'||r.turns.length!==12||r.maxPlay!==1||r.maxSynth!==1)process.exit(1)"
           node -e "if(require('./wave-test-screens/browser-diagnostics.json').result!=='pass')process.exit(1)"
       - uses: actions/upload-artifact@v4
         if: always()

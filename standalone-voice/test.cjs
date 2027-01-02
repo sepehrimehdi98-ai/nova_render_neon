@@ -319,3 +319,10 @@ test('readiness deadlines are provider-specific; HTTP quota and authentication f
  const start=performance.now();assert.deepEqual(await v.ready(portable,{timeout:9000,fetcher:waitAbort}),{ready:false,code:'voice_timeout'});
  const elapsed=performance.now()-start;assert.ok(elapsed>=2900&&elapsed<4500);
 });
+
+test('voice prompt requests coherent multi-sentence explanation rather than one fragment when learner asks for detail',async()=>withServer(env,async url=>{
+ requests=[];const u=await post(url,'/api/unlock',{code:env.NOVA_DEMO_ACCESS_CODE});const cookie=u.headers.get('set-cookie').split(';')[0];
+ const r=await post(url,'/api/chat',{question:'تبخیر را کامل و مرحله به مرحله توضیح بده.',topic:'general',voice:true},cookie);assert.equal(r.status,200);await r.text();
+ const body=JSON.parse(requests.find(x=>x.url.includes('openrouter')).opt.body);const prompt=body.messages[0].content;
+ assert.match(prompt,/three to five coherent complete sentences/);assert.match(prompt,/Continue the explanation across later turns/);assert.match(prompt,/Do not sacrifice scientific accuracy/);assert.equal(body.provider.max_price.request,0);
+}));

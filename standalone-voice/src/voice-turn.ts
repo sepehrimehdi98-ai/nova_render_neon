@@ -53,18 +53,17 @@ export function resemblesPlayback(text:string,answer:string){
 // Sentence segmentation for approved model text: split at natural breaks if possible;
 // preserve decimal points and avoid sending URL/citation/code abuse to TTS.
 export function planVoiceSegments(text:string,max=130):{segments:string[];omitted:boolean}{
-  let omitted=false;
+  let omitted=false,oversized=false;
   // Preserve complete spoken sentences and contiguous source spans. A hard
   // character cap remains below the gateway limit; do not sever units or
   // prepositional phrases merely to hit a fixed word count.
   const parts=text.split(/```/g).filter((_,i)=>i%2===0).flatMap(t=>t.replace(/\[([^\]]+)\]\(https?:\/\/[^)]+\)/g,'\n$1\n').split(/https?:\/\/\S+|\n/u));
   const sentences:string[]=[];
-  for(const part of parts){let words:string[]=[],invalid=false;for(const word of part.replace(/\s+/g,' ').trim().split(' ')){
+  collect:for(const part of parts){let words:string[]=[];for(const word of part.replace(/\s+/g,' ').trim().split(' ')){
     if(!word)continue;const terminal=/[.!؟؛!?]$/u.test(word);
-    if(word.length>max){omitted=true;invalid=true;words=[];if(terminal)invalid=false;continue;}
-    if(invalid){if(terminal)invalid=false;continue;}
+    if(word.length>max){oversized=true;break collect;}
     words.push(word);if(terminal){sentences.push(words.join(' '));words=[];}
-  }if(words.length&&!invalid)sentences.push(words.join(' '));}
+  }if(words.length)sentences.push(words.join(' '));}
   const clean=(w:string)=>w.replace(/[،,؛;:.!?؟]/gu,'');
   const weakEnd=/^(?:از|به|در|با|برای|بر|تا|و|یا|که|اگر|وقتی|بین|هر|یک|دو|سه|چهار|پنج|شش|هفت|هشت|نه|ده|بیست|سی|چهل|پنجاه|شصت|هفتاد|هشتاد|نود|صد|هزار|میلیون|ممیز|متر|کیلو|میلی)$/u;
   const weakStart=/^(?:است|هست|بود|شد|شود|می‌شود|می‌کند|کند|باشد|ثانیه|ولت|نیوتن|نیوتون|ژول|وات|گرم|مول|آمپر|اهم|درصد|متر|سانتی‌متر|کیلوگرم)$/u;
@@ -85,8 +84,10 @@ export function planVoiceSegments(text:string,max=130):{segments:string[];omitte
     if(!rest.length){omitted=true;return [];}
     return [words.slice(0,best).join(' '),...rest];
   };
-  const segments=sentences.filter(t=>/[آ-ی]/.test(t)).flatMap(split);
-  return {segments,omitted};
+  const segments:string[]=[];
+  for(const sentence of sentences){if(!/[آ-ی]/.test(sentence))continue;const planned=split(sentence);if(omitted||!planned.length)break;segments.push(...planned);}
+  // Only the verified contiguous speakable prefix survives an unsafe sentence.
+  return {segments,omitted:omitted||oversized};
 }
 export function voiceSegments(text:string,max=130):string[]{return planVoiceSegments(text,max).segments;}
 // Incremental boundary scanner. An open code fence is never consumed until

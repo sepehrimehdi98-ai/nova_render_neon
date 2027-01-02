@@ -88,3 +88,45 @@ test('unresolved speech candidate cannot hang indefinitely or synthesize after s
  const c=new VoiceConversation({waitForQuiet:s=>gate.wait(s),speechDeadlineMs:15,answer:async function*(q){yield{text:'پاسخ '+q+' کامل است.',approved:true};},synthesize:async t=>{n++;return new Blob([t]);},play:async()=>{},phase:p=>phase=p,onAnswer:t=>answer=t,onError:e=>assert.fail(e),onAudioError:e=>notices.push(e)});
  try{c.start();assert.equal(await c.submit('سؤال اول'),true);assert.match(answer,/اول/);assert.equal(n,0);assert.equal(phase,'listening');assert.equal(notices.length,1);gate.update(false);await quietWait(10);assert.equal(n,0);assert.equal(await c.submit('سؤال دوم'),true);assert.equal(n,1);assert.equal(phase,'listening');}finally{c.stop();}
 });
+
+import {planVoiceSegments} from './src/voice-turn.ts';
+const flowPause=ms=>new Promise(r=>setTimeout(r,ms));
+const flowUntil=async f=>{for(let i=0;i<200&&!f();i++)await flowPause(5);assert.ok(f());};
+test('unreadable middle sentence stops spoken prefix without reading a misleading later sentence',async()=>{
+ const first='آب از سطح مایع تبخیر می‌شود.',third='این نکته در زندگی روزمره مهم است.';
+ const long='این یک توضیح بسیار طولانی '+('با عبارت‌های پیوسته و دشوار '.repeat(7)).trim()+' است.';
+ const plan=planVoiceSegments(first+' '+long+' '+third);
+ assert.deepEqual(plan.segments,[first]);assert.equal(plan.omitted,true);
+ const giant='ا'.repeat(145)+'.';assert.deepEqual(planVoiceSegments(first+' '+giant+' '+third).segments,[first]);
+ const played=[],notices=[];let answer='';
+ const c=new VoiceConversation({answer:async function*(){yield{text:first+' ',approved:true};yield{text:long+' ',approved:true};yield{text:third,approved:true};},synthesize:async t=>new Blob([t]),play:async b=>played.push(await b.text()),phase(){},onAnswer:t=>answer=t,onError:e=>assert.fail(e),onAudioError:e=>notices.push(e)});
+ c.start();assert.equal(await c.submit('توضیح کامل بده'),true);assert.deepEqual(played,[first]);assert.equal(answer,first+' '+long+' '+third);assert.equal(notices.length,1);assert.match(notices[0],/متن کامل/);c.stop();
+});
+test('twelve continuous detailed turns preserve exact approved sentence order, one synth lease and one playback; rejected segment recovers next turn',async()=>{
+ let phase='',answer='',synthActive=0,playActive=0,maxSynth=0,maxPlay=0,n=0;const notices=[],errors=[],metrics=[];const played=[],currentSpoken=[];
+ const c=new VoiceConversation({answer:async function*(q){const id=q.match(/\d+/)[0];for(let j=1;j<=4;j++){yield{text:'در پاسخ '+id+' نکته آموزشی '+j+' به صورت کامل توضیح داده می‌شود. ',approved:true};await flowPause(1);}},synthesize:async(t)=>{synthActive++;maxSynth=Math.max(maxSynth,synthActive);n++;try{await flowPause(4);if(t.includes('پاسخ 6 نکته آموزشی 2'))throw Error('pronunciation_unverified');return new Blob([t]);}finally{synthActive--;}},
+ play:async b=>{playActive++;maxPlay=Math.max(maxPlay,playActive);try{const t=await b.text();assert.equal(currentSpoken.at(-1),t);played.push(t);await flowPause(8);}finally{playActive--;}},
+ phase:p=>phase=p,onAnswer:t=>answer=t,onSpoken:t=>{if(t){assert.ok(answer.includes(t));currentSpoken.push(t);}},onError:e=>errors.push(e),onAudioError:e=>notices.push(e)});
+ c.start();try{for(let i=1;i<=12;i++){const before=played.length,started=performance.now();answer='';assert.equal(await c.submit('توضیح کامل سؤال '+i),true);assert.equal(phase,'listening');assert.match(answer,/نکته آموزشی 4/);const count=played.length-before;assert.equal(count,i===6?1:4);
+   metrics.push({turn:i,elapsedMs:Math.round(performance.now()-started),played:count});
+  }
+  assert.equal(played.length,45);assert.equal(n,46);assert.equal(new Set(played).size,45);assert.equal(maxSynth,1);assert.equal(maxPlay,1);assert.deepEqual(errors,[]);assert.equal(notices.length,1);console.log('accelerated 12-turn controlled timing',JSON.stringify(metrics));
+ }finally{c.stop();}
+});
+test('inter-segment silence deadline cancels pending audio and keeps complete streamed text, next turn recovers',async()=>{
+ let phase='',answer='',releaseSecond,n=0,cancelledSecond=false;const played=[],errors=[],notices=[];
+ const c=new VoiceConversation({interSegmentWaitDeadlineMs:20,totalAudioWaitDeadlineMs:200,speechDeadlineMs:150,answer:async function*(q){yield{text:'نکته اول '+q+' کامل است. نکته دوم '+q+' کامل است. نکته سوم '+q+' کامل است.',approved:true};},synthesize:async(t,s)=>{n++;if(t.includes('دوم سؤال اول')){s.addEventListener('abort',()=>{cancelledSecond=true;releaseSecond?.();},{once:true});await new Promise(r=>releaseSecond=r);}return new Blob([t]);},play:async b=>{played.push(await b.text());},phase:p=>phase=p,onAnswer:t=>answer=t,onError:e=>errors.push(e),onAudioError:e=>notices.push(e)});
+ c.start();try{const began=performance.now();assert.equal(await c.submit('سؤال اول'),true);assert.ok(performance.now()-began<130,'silence deadline must beat per-synthesis timeout');assert.equal(phase,'listening');assert.match(answer,/سوم سؤال اول/);assert.equal(cancelledSecond,true);assert.equal(played.length,1);assert.equal(n,2);assert.equal(notices.length,1);assert.deepEqual(errors,[]);
+  assert.equal(await c.submit('سؤال دوم'),true);assert.equal(played.length,4);assert.equal(n,5);assert.equal(phase,'listening');
+ }finally{c.stop();}
+});
+test('audio wait budget is not elapsed playback time and cannot truncate legitimate speaking',async()=>{
+ let count=0,phase='';const notices=[],errors=[];const c=new VoiceConversation({totalAudioWaitDeadlineMs:20,answer:async function*(){yield{text:'جمله اول کامل است. جمله دوم کامل است.',approved:true};},synthesize:async t=>new Blob([t]),play:async()=>{count++;await flowPause(40);},phase:p=>phase=p,onAnswer(){},onError:e=>errors.push(e),onAudioError:e=>notices.push(e)});
+ c.start();const start=performance.now();assert.equal(await c.submit('توضیح بده'),true);assert.ok(performance.now()-start>=80);assert.equal(count,2);assert.equal(phase,'listening');assert.deepEqual(notices,[]);assert.deepEqual(errors,[]);c.stop();
+});
+test('interrupt during long answer playback cancels queued stale audio and keeps next long turn ordered',async()=>{
+ const spoken=[],played=[];let began,phase='',active=0,peak=0;const ready=new Promise(r=>began=r);let calls=0;
+ const c=new VoiceConversation({answer:async function*(q){yield{text:'یک '+q+' کامل است. دو '+q+' کامل است. سه '+q+' کامل است.',approved:true};},synthesize:async t=>new Blob([t]),play:async(b,s)=>{active++;peak=Math.max(peak,active);const t=await b.text();played.push(t);if(++calls===1){began();await new Promise(r=>s.addEventListener('abort',r,{once:true}));}active--;},phase:p=>phase=p,onAnswer(){},onSpoken:t=>{if(t)spoken.push(t)},onError:e=>assert.fail(e)});
+ c.start();try{const old=c.submit('سؤال اول');await ready;c.interrupt();assert.equal(await old,false);assert.equal(await c.submit('سؤال دوم'),true);assert.equal(phase,'listening');assert.equal(peak,1);assert.equal(played.length,4);assert.match(played[0],/سؤال اول/);assert.ok(played.slice(1).every(t=>t.includes('سؤال دوم')));assert.deepEqual(spoken,played);
+ }finally{c.stop();}
+});
