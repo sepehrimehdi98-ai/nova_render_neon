@@ -29,8 +29,11 @@ try{
    if([390,1440].includes(width)&&['listening','thinking','speaking'].includes(phase))await page.screenshot({path:'wave-test-screens/'+width+'-'+phase+'.png'});
   }
   await page.evaluate(()=>window.setMotion('speaking',0));await page.waitForTimeout(500);
-  const a=await canvas.evaluate(c=>c.toDataURL());await page.evaluate(()=>window.setMotion('speaking',1));await page.waitForTimeout(500);
-  assert.notEqual(a,await canvas.evaluate(c=>c.toDataURL()));
+  const extent=()=>canvas.evaluate(c=>{const ctx=c.getContext('2d'),{data}=ctx.getImageData(0,0,c.width,c.height);let lo=c.height,hi=0;for(let y=0;y<c.height;y++){for(let x=0;x<c.width;x++){if(data[(y*c.width+x)*4+3]>50){lo=Math.min(lo,y);hi=Math.max(hi,y);break;}}}return hi-lo;});
+  const quiet=await extent();await page.evaluate(()=>window.setMotion('speaking',1));await page.waitForTimeout(135);
+  const loud=await extent();assert.ok(loud>quiet*1.6,`audio onset: ${quiet}→${loud}`);
+  await page.evaluate(()=>window.setMotion('speaking',0));await page.waitForTimeout(450);assert.ok(await extent()<loud*.75);
+  console.log('measured canvas extent: '+quiet+'→'+loud+'px within 135ms before release');
   await page.getByRole('button',{name:'توقف پاسخ صوتی'}).click();await page.waitForFunction(()=>document.querySelector('.nvoice')?.dataset.phase==='listening');
   await page.getByRole('button',{name:'پایان گفت‌وگو'}).click();await page.waitForFunction(()=>document.querySelector('.nvoice')?.dataset.phase==='stopped');
   await page.waitForTimeout(160);const still=await canvas.evaluate(c=>c.toDataURL());await page.waitForTimeout(220);assert.equal(still,await canvas.evaluate(c=>c.toDataURL()));

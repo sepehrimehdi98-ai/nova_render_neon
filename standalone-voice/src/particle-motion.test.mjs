@@ -43,3 +43,15 @@ test('motion smoothly morphs between the selected listening, constellation and s
  for(const state of [listening,thinking,speaking,midway])assert.equal(particleFrame(400,270,2,state).length,360);
  assert.notDeepEqual(particleFrame(400,270,2,listening),particleFrame(400,270,2,thinking));
 });
+
+test('envelope tracks a short syllable within 100ms and releases independently of shape',()=>{
+ const zero=motionTarget({phase:'speaking',level:0}),peak=motionTarget({phase:'speaking',level:1});
+ let s=zero;for(let i=0;i<6;i++)s=easeMotion(s,peak,17);
+ assert.ok(s.energy>.85,'audio onset must respond within 102ms');
+ const after=easeMotion(s,zero,125);assert.ok(after.energy<.38&&after.energy>.25);
+ assert.ok(easeMotion(after,zero,250).energy<.06);
+});
+test('direction transition preserves particle positions at identical travel',()=>{
+ const a=motionTarget({phase:'speaking',level:.6}),b={...a,direction:-1};
+ assert.deepEqual(particleFrame(400,220,10,a,.22),particleFrame(400,220,10,b,.22));
+});

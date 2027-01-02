@@ -1,7 +1,7 @@
 name: Verify standalone Nova presentation candidate
 on:
   push:
-    branches: [stage/voice-conversation-release-20270101, stage/voice-pause-presentation-20270101, stage/voice-sentence-sync-20270101, stage/voice-grammar-presentation-20270101, stage/voice-resilience-presentation-20270101]
+    branches: [stage/voice-conversation-release-20270101, stage/voice-pause-presentation-20270101, stage/voice-sentence-sync-20270101, stage/voice-grammar-presentation-20270101, stage/voice-resilience-presentation-20270101, stage/voice-motion-sync-20270102]
 permissions:
   contents: read
 jobs:
